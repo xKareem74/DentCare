@@ -1269,15 +1269,54 @@ handleRead('db-global-search', (event, query, limit) => {
 // Auto-updater (only in packaged app)
 let autoUpdater = null;
 
+// Is there somewhere real to check for updates?
+//
+// package.json shipped `publish: { owner: 'your-username', repo: 'dentcare' }`
+// — a placeholder from the electron-builder template that was never replaced.
+// Every packaged install therefore called out to a repository that does not
+// exist, failed, and logged it where nobody looks: the app looked like it had
+// an update channel while being permanently frozen at its installed version.
+//
+// Rather than pretend, the feed is now opt-in. Set DENTCARE_UPDATE_FEED to a
+// generic electron-updater feed URL, or restore a real `publish` block in
+// package.json, and this wires itself up again.
+function getUpdateFeed() {
+  const configured = process.env.DENTCARE_UPDATE_FEED;
+  if (configured) return { provider: 'generic', url: configured };
+
+  try {
+    const { build } = require('../package.json');
+    const publish = build && build.publish;
+    if (publish && publish.owner && !/your-username/i.test(publish.owner)) {
+      return publish;
+    }
+  } catch {
+    /* package.json is not readable from an asar in every layout */
+  }
+  return null;
+}
+
 function setupAutoUpdater(win) {
   if (!app.isPackaged) {
     log('info', 'Skipping auto-updater in development mode');
     return;
   }
 
+  const feed = getUpdateFeed();
+  if (!feed) {
+    log(
+      'info',
+      'No update feed configured — automatic updates are off. ' +
+        'Set DENTCARE_UPDATE_FEED or add a publish block to package.json to enable them.'
+    );
+    return;
+  }
+
   try {
     const { autoUpdater: updater } = require('electron-updater');
     autoUpdater = updater;
+    autoUpdater.setFeedURL(feed);
+    log('info', `Update feed: ${feed.provider}`);
     
     autoUpdater.logger = {
       info: (msg) => log('info', `[AutoUpdater] ${msg}`),
