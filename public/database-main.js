@@ -93,6 +93,10 @@ function initDatabase(userDataPath) {
     const dbPath = path.join(dataPath, 'database.db');
     db = new Database(dbPath);
     db.pragma('journal_mode = WAL');
+    // Every FOREIGN KEY in the schema below was inert: SQLite defaults this
+    // off, and it is a per-connection setting, so it has to be set on every
+    // open. With it off, deleting a parent row silently orphaned its children.
+    db.pragma('foreign_keys = ON');
 
     // Create tables
     db.exec(`
@@ -387,6 +391,8 @@ function initDatabase(userDataPath) {
 
     // Run migrations
     migrateSchema();
+    createIndexes();
+    reportForeignKeyViolations();
 
     // Seed initial data if empty
     seedPatients();
@@ -398,6 +404,68 @@ function initDatabase(userDataPath) {
   } catch (error) {
     console.error('[Database] Initialization failed:', error.message);
     return false;
+  }
+}
+
+/**
+ * Indexes. The schema had none at all, so every lookup by patient_id, every
+ * day's appointment list and every audit-log page was a full table scan.
+ * These also matter for foreign key enforcement: without an index on the child
+ * side, deleting a parent row scans the whole child table.
+ *
+ * Cheap and idempotent, so this runs on every start.
+ */
+function createIndexes() {
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_billing_patient           ON billing(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_billing_service_date      ON billing(service_date);
+    CREATE INDEX IF NOT EXISTS idx_appointments_date         ON appointments(appointment_date);
+    CREATE INDEX IF NOT EXISTS idx_appointments_patient      ON appointments(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_appointments_series       ON appointments(series_id);
+    CREATE INDEX IF NOT EXISTS idx_treatment_plans_patient   ON treatment_plans(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_prescriptions_patient     ON prescriptions(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_patient_notes_patient     ON patient_notes(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_patient_images_patient    ON patient_images(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_patient_instr_patient     ON patient_instructions(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_patient_reminders_patient ON patient_reminders(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_patient_reminders_status  ON patient_reminders(status);
+    CREATE INDEX IF NOT EXISTS idx_lab_requests_patient      ON lab_requests(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_lab_requests_lab          ON lab_requests(lab_id);
+    CREATE INDEX IF NOT EXISTS idx_lab_requests_status       ON lab_requests(status);
+    CREATE INDEX IF NOT EXISTS idx_payment_plans_patient     ON payment_plans(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_payment_plans_billing     ON payment_plans(billing_id);
+    CREATE INDEX IF NOT EXISTS idx_payment_inst_plan         ON payment_installments(plan_id);
+    CREATE INDEX IF NOT EXISTS idx_expenses_date             ON expenses(expense_date);
+    CREATE INDEX IF NOT EXISTS idx_expenses_inventory        ON expenses(inventory_id);
+    CREATE INDEX IF NOT EXISTS idx_activity_log_timestamp    ON activity_log(timestamp);
+    CREATE INDEX IF NOT EXISTS idx_activity_log_user         ON activity_log(user_id);
+  `);
+}
+
+/**
+ * Reports rows whose parent no longer exists — orphans created while foreign
+ * keys were unenforced. They are logged, not deleted: unreachable clinical and
+ * financial records are not ours to discard silently. Enabling enforcement
+ * does not validate existing rows, so these stay harmless until someone
+ * decides what to do with them.
+ */
+function reportForeignKeyViolations() {
+  try {
+    const violations = db.pragma('foreign_key_check');
+    if (violations.length > 0) {
+      const bySource = {};
+      violations.forEach((v) => {
+        bySource[v.table] = (bySource[v.table] || 0) + 1;
+      });
+      console.warn(
+        '[Database] Pre-existing orphan rows (foreign keys were previously unenforced):',
+        Object.entries(bySource).map(([t, n]) => `${t}=${n}`).join(', ')
+      );
+    }
+    return violations.length;
+  } catch (e) {
+    console.warn('[Database] foreign_key_check failed:', e.message);
+    return 0;
   }
 }
 
@@ -800,6 +868,15 @@ function deletePatient(id) {
   const exists = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
   if (!exists) return { deleted: false };
   db.transaction(() => {
+    // Deleted in dependency order, deepest first: payment_installments
+    // reference payment_plans, and payment_plans reference both patients and
+    // billing — so the plans have to go before the billing rows they point at.
+    db.prepare(
+      `DELETE FROM payment_installments WHERE plan_id IN
+         (SELECT id FROM payment_plans WHERE patient_id = ?)`
+    ).run(patientId);
+    db.prepare('DELETE FROM payment_plans WHERE patient_id = ?').run(patientId);
+
     db.prepare('DELETE FROM dental_charts WHERE patient_id = ?').run(patientId);
     db.prepare('DELETE FROM treatment_plans WHERE patient_id = ?').run(patientId);
     db.prepare('DELETE FROM prescriptions WHERE patient_id = ?').run(patientId);
@@ -1022,7 +1099,14 @@ function updateBillingStatus(id, status, paidAmount) {
 }
 
 function deleteBillingItem(id) {
-  db.prepare('DELETE FROM billing WHERE id = ?').run(toNumber(id));
+  const billingId = toNumber(id);
+  db.transaction(() => {
+    // Detach any payment plan built on this charge rather than deleting the
+    // plan: losing a payment schedule because one line was removed would be
+    // worse than leaving it unlinked.
+    db.prepare('UPDATE payment_plans SET billing_id = NULL WHERE billing_id = ?').run(billingId);
+    db.prepare('DELETE FROM billing WHERE id = ?').run(billingId);
+  })();
 }
 
 function getPatientImages(patientId) {
@@ -1570,7 +1654,13 @@ function updateInventoryItem(id, item) {
 }
 
 function deleteInventoryItem(id) {
-  db.prepare('DELETE FROM inventory WHERE id = ?').run(toNumber(id));
+  const itemId = toNumber(id);
+  db.transaction(() => {
+    // Keep the expense; it still happened, it just no longer points at a
+    // stock item.
+    db.prepare('UPDATE expenses SET inventory_id = NULL WHERE inventory_id = ?').run(itemId);
+    db.prepare('DELETE FROM inventory WHERE id = ?').run(itemId);
+  })();
 }
 
 function adjustInventoryStock(id, adjustment) {
@@ -1761,7 +1851,12 @@ function updateLab(id, lab) {
 }
 
 function deleteLab(id) {
-  db.prepare('DELETE FROM labs WHERE id = ?').run(toNumber(id));
+  const labId = toNumber(id);
+  db.transaction(() => {
+    // Lab requests are clinical history; unlink them rather than losing them.
+    db.prepare('UPDATE lab_requests SET lab_id = NULL WHERE lab_id = ?').run(labId);
+    db.prepare('DELETE FROM labs WHERE id = ?').run(labId);
+  })();
 }
 
 // ============================================
@@ -1998,7 +2093,14 @@ async function updateUser(id, user) {
 }
 
 function deleteUser(id) {
-  db.prepare('DELETE FROM users WHERE id = ?').run(toNumber(id));
+  const userId = toNumber(id);
+  db.transaction(() => {
+    // The audit log outlives the account it describes — that is the point of
+    // an audit log — so detach the rows rather than cascading. `username` is
+    // denormalised onto each entry, so the trail stays readable.
+    db.prepare('UPDATE activity_log SET user_id = NULL WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+  })();
 }
 
 async function authenticateUser(username, password) {

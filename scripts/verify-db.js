@@ -169,6 +169,55 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('status is derived, not trusted',
         db.getBillingItems(pid).find((i) => i.id === over).status, 'paid');
 
+  console.log('\n--- foreign keys are enforced, and deletes still work (ARCH-2) ---');
+  check('a child row cannot reference a missing parent', (() => {
+    try { db.addBillingItem(999999, { description: 'orphan', amount: 10 }); return 'allowed'; }
+    catch (e) { return /FOREIGN KEY/i.test(e.message) ? 'refused' : 'other: ' + e.message; }
+  })(), 'refused');
+
+  // A patient with a row in every child table must still delete cleanly.
+  const doomed = db.addPatient({ first_name: 'Doomed', last_name: 'Patient' });
+  const bill = db.addBillingItem(doomed, { description: 'x', amount: 10 });
+  db.addAppointment({ patient_id: doomed, appointment_date: '2030-01-01', appointment_time: '09:00', duration: 30, type: 'Checkup' });
+  db.addTreatmentPlan(doomed, { procedure_name: 'x', status: 'planned' });
+  db.addPrescription(doomed, { medication: 'x' });
+  db.addPatientNote(doomed, { note: 'x' });
+  db.addPatientReminder(doomed, { type: 'recall', title: 'x', due_date: '2030-01-01' });
+  db.upsertDentalChart(doomed, JSON.stringify({}));
+  db.addPaymentPlan({ patient_id: doomed, billing_id: bill, total_amount: 10, installments: 2, installment_amount: 5 });
+  check('deleting a fully-populated patient succeeds', db.deletePatient(doomed), { deleted: true });
+  check('  ...and leaves no billing behind', db.getBillingItems(doomed).length, 0);
+  check('  ...and leaves no payment plan behind', db.getPaymentPlans(doomed).length, 0);
+
+  // Deletes that would now be blocked by a reference, if unhandled.
+  const keeper = db.addPatient({ first_name: 'Keeper', last_name: 'Patient' });
+  const labId = db.addLab({ name: 'Doomed Lab' });
+  db.addLabRequest({ patient_id: keeper, lab_id: labId, request_type: 'crown' });
+  check('deleting a lab with requests succeeds', (() => {
+    try { db.deleteLab(labId); return 'ok'; } catch (e) { return e.message; }
+  })(), 'ok');
+  check('  ...and the request survives, unlinked', db.getLabRequests(keeper).length, 1);
+
+  const invId = db.addInventoryItem({ name: 'Doomed Stock', quantity: 1 });
+  db.addExpense({ category: 'Supplies', amount: 5, expense_date: '2026-09-01', inventory_id: invId });
+  check('deleting stock referenced by an expense succeeds', (() => {
+    try { db.deleteInventoryItem(invId); return 'ok'; } catch (e) { return e.message; }
+  })(), 'ok');
+
+  console.log('\n--- the planner actually uses the new indexes ---');
+  // The module does not expose its handle, so read the plan over a second
+  // read-only connection to the same file.
+  const Sqlite = require('better-sqlite3');
+  const ro = new Sqlite(db.getDatabasePath(), { readonly: true });
+  const plan = (sql) => ro.prepare('EXPLAIN QUERY PLAN ' + sql).all().map((r) => r.detail).join(' | ');
+  const usesIndex = (sql, idx) => plan(sql).includes(idx);
+  check('billing by patient', usesIndex('SELECT * FROM billing WHERE patient_id = 1', 'idx_billing_patient'), true);
+  check('appointments by date', usesIndex("SELECT * FROM appointments WHERE appointment_date = '2030-01-01'", 'idx_appointments_date'), true);
+  check('appointments by patient', usesIndex('SELECT * FROM appointments WHERE patient_id = 1', 'idx_appointments_patient'), true);
+  check('activity log by time', usesIndex('SELECT * FROM activity_log ORDER BY timestamp DESC LIMIT 10', 'idx_activity_log_timestamp'), true);
+  check('lab requests by patient', usesIndex('SELECT * FROM lab_requests WHERE patient_id = 1', 'idx_lab_requests_patient'), true);
+  ro.close();
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);
