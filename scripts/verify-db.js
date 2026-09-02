@@ -324,6 +324,13 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('a fully discounted line is born paid',
         db.getBillingItems(bp).find((i) => i.id === freeItem).status, 'paid');
 
+  console.log('\n--- migrations are transactional and recorded (ARCH-3) ---');
+  check('the applied schema version is recorded', typeof db.getSchemaVersion(), 'number');
+  check('foreign keys are back on after migrating', (() => {
+    try { db.addBillingItem(888888, { description: 'orphan', amount: 1 }); return 'enforcement off'; }
+    catch (e) { return /FOREIGN KEY/i.test(e.message) ? 'enforcement on' : e.message; }
+  })(), 'enforcement on');
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

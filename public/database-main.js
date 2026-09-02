@@ -391,7 +391,24 @@ function initDatabase(userDataPath) {
     }
 
     // Run migrations
-    migrateSchema();
+    // Migrations run in a transaction: they were a bare sequence of ALTER
+    // TABLEs, so a failure part way through left the database half-migrated
+    // with only the pre-migration backup to fall back on. SQLite can roll back
+    // DDL, so either all of them land or none do.
+    //
+    // The pragma cannot be changed inside a transaction, and a schema change
+    // under enforcement can trip on rows that were legal before, so it is
+    // lifted for the duration and restored afterwards.
+    db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        migrateSchema();
+        recordSchemaVersion();
+      })();
+    } finally {
+      db.pragma('foreign_keys = ON');
+    }
+
     createIndexes();
     reportForeignKeyViolations();
 
@@ -468,6 +485,22 @@ function reportForeignKeyViolations() {
     console.warn('[Database] foreign_key_check failed:', e.message);
     return 0;
   }
+}
+
+// The applied-migration marker. Deliberately a record rather than a gate:
+// migrateSchema() is idempotent and inspects the live schema, so it does not
+// need a version to decide what to run. This exists so a support question
+// ("what shipped against this database?") has an answer.
+const SCHEMA_VERSION = 1;
+
+function recordSchemaVersion() {
+  setSetting('schema_version', String(SCHEMA_VERSION));
+  setSetting('schema_migrated_at', new Date().toISOString());
+}
+
+function getSchemaVersion() {
+  const stored = getSetting('schema_version');
+  return stored === null ? null : Number(stored);
 }
 
 function migrateSchema() {
@@ -2530,6 +2563,7 @@ module.exports = {
   getDatabasePath,
   backupDatabaseTo,
   getDatabaseTableCounts,
+  getSchemaVersion,
   generatePatientCode,
   findDuplicatePatients,
   getPatients,

@@ -3,6 +3,7 @@ import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
+  Pagination,
   totalBilled as sumBilled,
   totalCollected as sumCollected,
   totalOutstanding as sumOutstanding,
@@ -213,6 +214,11 @@ function GlobalBilling() {
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  // The table rendered every filtered row. After a couple of years of
+  // billing that is thousands of DOM nodes on a screen people leave open all
+  // day, so it pages like the patient list does.
+  const [page, setPage] = useState(1);
+  const ROWS_PER_PAGE = 50;
   const [sortBy, setSortBy] = useState('date');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -278,6 +284,14 @@ function GlobalBilling() {
       }
     });
   }, [items, search, statusFilter, dateFrom, dateTo, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ROWS_PER_PAGE));
+  const pageRows = filtered.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE);
+
+  // A filter change can leave you past the end of the new result set.
+  useEffect(() => {
+    if (page > totalPages) setPage(1);
+  }, [page, totalPages]);
 
   const overdueInFiltered = filtered.filter(itemIsOverdue).length;
   const allSelected = filtered.length > 0 && filtered.every((r) => selectedIds.has(r.id));
@@ -740,7 +754,7 @@ function GlobalBilling() {
                           </TableCell>
                         </TableRow>
                       ) : (
-                        filtered.map((item) => {
+                        pageRows.map((item) => {
                           const overdue = itemIsOverdue(item);
                           const styles = getStatusStyles(item.status, overdue);
                           const label = overdue ? 'overdue' : item.status;
@@ -919,6 +933,31 @@ function GlobalBilling() {
                     </TableBody>
                   </Table>
                 </TableContainer>
+                {totalPages > 1 && (
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      px: 2,
+                      py: 1.5,
+                      borderTop: 1,
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <Typography variant="caption" color="text.secondary">
+                      Showing {(page - 1) * ROWS_PER_PAGE + 1}&ndash;
+                      {Math.min(page * ROWS_PER_PAGE, filtered.length)} of {filtered.length}
+                    </Typography>
+                    <Pagination
+                      count={totalPages}
+                      page={page}
+                      onChange={(event, value) => setPage(value)}
+                      size="small"
+                      shape="rounded"
+                    />
+                  </Box>
+                )}
               </Card>
             </motion.div>
 
