@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Box,
   Button,
@@ -9,7 +10,7 @@ import {
   IconButton,
   Stack,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import EventIcon from '@mui/icons-material/Event';
 import AddIcon from '@mui/icons-material/Add';
@@ -23,7 +24,11 @@ import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import { format, parseISO, isPast, isToday, isFuture } from 'date-fns';
 import { motion } from 'framer-motion';
-import { getAppointmentsAsync, updateAppointmentAsync, updatePatient } from '../../services/database';
+import {
+  getAppointmentsAsync,
+  updateAppointmentAsync,
+  updatePatient,
+} from '../../services/database';
 import { gradients } from '../../theme';
 
 // Format 24-hour time to 12-hour format
@@ -39,20 +44,10 @@ const formatTime = (time24) => {
   return `${hour12}:${minutes.toString().padStart(2, '0')} ${period}`;
 };
 
-const getStatusColor = (status) => {
-  switch (status) {
-    case 'completed':
-      return { bg: '#ecfdf5', color: '#059669' };
-    case 'cancelled':
-      return { bg: '#fef2f2', color: '#dc2626' };
-    case 'no-show':
-      return { bg: '#fffbeb', color: '#d97706' };
-    default:
-      return { bg: '#eff6ff', color: '#2563eb' };
-  }
-};
-
 function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
+  // One shared definition — see src/theme/statusTokens.js.
+  const getStatusColor = useStatusStyles().appointment;
+
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -60,7 +55,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
     setLoading(true);
     const allAppointments = await getAppointmentsAsync();
     const patientAppointments = allAppointments
-      .filter(apt => apt.patient_id === patientId)
+      .filter((apt) => apt.patient_id === patientId)
       .sort((a, b) => {
         // Sort by date descending (newest first), but upcoming first
         const dateA = parseISO(a.appointment_date);
@@ -99,14 +94,14 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
     }
   };
 
-  const upcomingAppointments = appointments.filter(apt => {
+  const upcomingAppointments = appointments.filter((apt) => {
     const date = parseISO(apt.appointment_date);
     return (isFuture(date) || isToday(date)) && apt.status === 'scheduled';
   });
 
-  const pastAppointments = appointments.filter(apt => {
+  const pastAppointments = appointments.filter((apt) => {
     const date = parseISO(apt.appointment_date);
-    return isPast(date) && !isToday(date) || apt.status !== 'scheduled';
+    return (isPast(date) && !isToday(date)) || apt.status !== 'scheduled';
   });
 
   return (
@@ -121,19 +116,23 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
           <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Stack direction="row" spacing={1.5} alignItems="center">
-                <Box sx={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 2,
-                  background: gradients.secondary,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
+                <Box
+                  sx={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 2,
+                    background: gradients.secondary,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <EventIcon sx={{ color: 'white', fontSize: 18 }} />
                 </Box>
                 <Box>
-                  <Typography variant="subtitle1" fontWeight={700}>Appointments History</Typography>
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    Appointments History
+                  </Typography>
                   <Typography variant="caption" color="text.secondary">
                     {appointments.length} total appointments
                   </Typography>
@@ -174,7 +173,11 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                 {/* Upcoming Appointments */}
                 {upcomingAppointments.length > 0 && (
                   <Box>
-                    <Typography variant="caption" color="primary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                    <Typography
+                      variant="caption"
+                      color="primary"
+                      sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}
+                    >
                       Upcoming ({upcomingAppointments.length})
                     </Typography>
                     <Stack spacing={1.5} sx={{ mt: 1.5 }}>
@@ -190,20 +193,34 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                               p: 2,
                               borderRadius: 2,
                               border: isAptToday ? '2px solid #8b5cf6' : '1px solid #e2e8f0',
-                              bgcolor: isAptToday ? '#faf5ff' : 'white'
+                              bgcolor: isAptToday ? '#faf5ff' : 'white',
                             }}
                           >
-                            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                            <Stack
+                              direction="row"
+                              justifyContent="space-between"
+                              alignItems="flex-start"
+                            >
                               <Box>
                                 <Stack direction="row" spacing={1} alignItems="center">
                                   <Typography variant="subtitle2" fontWeight={700}>
                                     {isAptToday ? 'Today' : format(aptDate, 'EEE, MMM d, yyyy')}
                                   </Typography>
                                   {isAptToday && (
-                                    <Chip label="Today" size="small" color="primary" sx={{ height: 20, fontSize: 10 }} />
+                                    <Chip
+                                      label="Today"
+                                      size="small"
+                                      color="primary"
+                                      sx={{ height: 20, fontSize: 10 }}
+                                    />
                                   )}
                                 </Stack>
-                                <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                                <Stack
+                                  direction="row"
+                                  spacing={1}
+                                  alignItems="center"
+                                  sx={{ mt: 0.5 }}
+                                >
                                   <AccessTimeIcon sx={{ fontSize: 14, color: '#94a3b8' }} />
                                   <Typography variant="body2" color="text.secondary">
                                     {formatTime(apt.appointment_time)}
@@ -211,18 +228,41 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                   </Typography>
                                 </Stack>
                                 {apt.type && (
-                                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                                  <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                    sx={{ display: 'block', mt: 0.5 }}
+                                  >
                                     {apt.type}
                                   </Typography>
                                 )}
                                 {apt.procedure_name && (
-                                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5 }}>
+                                  <Stack
+                                    direction="row"
+                                    spacing={0.5}
+                                    alignItems="center"
+                                    sx={{ mt: 0.5 }}
+                                  >
                                     <MedicalServicesIcon sx={{ fontSize: 14, color: '#8b5cf6' }} />
-                                    <Typography variant="body2" color="text.secondary" fontSize={13}>
-                                      {apt.procedure_code && `${apt.procedure_code} - `}{apt.procedure_name}
+                                    <Typography
+                                      variant="body2"
+                                      color="text.secondary"
+                                      fontSize={13}
+                                    >
+                                      {apt.procedure_code && `${apt.procedure_code} - `}
+                                      {apt.procedure_name}
                                     </Typography>
                                     {apt.procedure_cost > 0 && (
-                                      <Chip label={`£${apt.procedure_cost}`} size="small" sx={{ height: 18, fontSize: 10, bgcolor: '#f0fdf4', color: '#16a34a' }} />
+                                      <Chip
+                                        label={`£${apt.procedure_cost}`}
+                                        size="small"
+                                        sx={{
+                                          height: 18,
+                                          fontSize: 10,
+                                          bgcolor: '#f0fdf4',
+                                          color: '#16a34a',
+                                        }}
+                                      />
                                     )}
                                   </Stack>
                                 )}
@@ -231,7 +271,11 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                 <Chip
                                   label={apt.status}
                                   size="small"
-                                  sx={{ fontWeight: 600, bgcolor: statusColors.bg, color: statusColors.color }}
+                                  sx={{
+                                    fontWeight: 600,
+                                    bgcolor: statusColors.bg,
+                                    color: statusColors.color,
+                                  }}
                                 />
                                 <Tooltip title="Mark Completed">
                                   <IconButton
@@ -263,7 +307,11 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                               </Stack>
                             </Stack>
                             {apt.notes && (
-                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{ display: 'block', mt: 1 }}
+                              >
                                 Note: {apt.notes}
                               </Typography>
                             )}
@@ -277,7 +325,11 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                 {/* Past Appointments */}
                 {pastAppointments.length > 0 && (
                   <Box>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}
+                    >
                       Past ({pastAppointments.length})
                     </Typography>
                     <Stack spacing={1} sx={{ mt: 1.5 }}>
@@ -292,13 +344,18 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                               p: 1.5,
                               borderRadius: 2,
                               bgcolor: '#f8fafc',
-                              border: '1px solid #f1f5f9'
+                              border: '1px solid #f1f5f9',
                             }}
                           >
-                            <Stack direction="row" justifyContent="space-between" alignItems="center">
+                            <Stack
+                              direction="row"
+                              justifyContent="space-between"
+                              alignItems="center"
+                            >
                               <Box>
                                 <Typography variant="body2" fontWeight={600}>
-                                  {format(aptDate, 'MMM d, yyyy')} at {formatTime(apt.appointment_time)}
+                                  {format(aptDate, 'MMM d, yyyy')} at{' '}
+                                  {formatTime(apt.appointment_time)}
                                 </Typography>
                                 {apt.type && (
                                   <Typography variant="caption" color="text.secondary">
@@ -306,9 +363,14 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                   </Typography>
                                 )}
                                 {apt.procedure_name && (
-                                  <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                    sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}
+                                  >
                                     <MedicalServicesIcon sx={{ fontSize: 12, color: '#8b5cf6' }} />
-                                    {apt.procedure_code && `${apt.procedure_code} - `}{apt.procedure_name}
+                                    {apt.procedure_code && `${apt.procedure_code} - `}
+                                    {apt.procedure_name}
                                     {apt.procedure_cost > 0 && ` (£${apt.procedure_cost})`}
                                   </Typography>
                                 )}
@@ -317,7 +379,13 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                 <Chip
                                   label={apt.status}
                                   size="small"
-                                  sx={{ height: 22, fontSize: 11, fontWeight: 600, bgcolor: statusColors.bg, color: statusColors.color }}
+                                  sx={{
+                                    height: 22,
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    bgcolor: statusColors.bg,
+                                    color: statusColors.color,
+                                  }}
                                 />
                                 {(apt.status === 'cancelled' || apt.status === 'no-show') && (
                                   <Tooltip title="Reschedule">
@@ -358,7 +426,11 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                         );
                       })}
                       {pastAppointments.length > 10 && (
-                        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', display: 'block' }}>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ textAlign: 'center', display: 'block' }}
+                        >
                           + {pastAppointments.length - 10} more appointments
                         </Typography>
                       )}

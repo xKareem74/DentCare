@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Alert,
   Avatar,
@@ -14,7 +15,7 @@ import {
   Stack,
   Tooltip,
   Typography,
-  useTheme
+  useTheme,
 } from '@mui/material';
 import EventIcon from '@mui/icons-material/Event';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
@@ -67,6 +68,9 @@ const itemVariants = animations.item;
 const headerVariants = animations.header;
 
 function Dashboard() {
+  // One shared definition — see src/theme/statusTokens.js.
+  const getStatusColor = useStatusStyles().appointment;
+
   const navigate = useNavigate();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -79,7 +83,7 @@ function Dashboard() {
     pendingBilling: 0,
     upcomingAppointments: [],
     completedToday: 0,
-    weeklyRevenue: 0
+    weeklyRevenue: 0,
   });
   const [patientsMap, setPatientsMap] = useState({});
   const [lowStockItems, setLowStockItems] = useState([]);
@@ -104,7 +108,7 @@ function Dashboard() {
     // Get completed appointments today
     let completedToday = 0;
     try {
-      completedToday = await getCompletedAppointmentsTodayAsync() || 0;
+      completedToday = (await getCompletedAppointmentsTodayAsync()) || 0;
     } catch (e) {
       completedToday = 0;
     }
@@ -115,10 +119,11 @@ function Dashboard() {
       const now = new Date();
       const weekStart = startOfWeek(now, { weekStartsOn: 0 });
       const weekEnd = endOfWeek(now, { weekStartsOn: 0 });
-      weeklyRevenue = await getWeeklyRevenueAsync({
-        start: format(weekStart, 'yyyy-MM-dd'),
-        end: format(weekEnd, 'yyyy-MM-dd')
-      }) || 0;
+      weeklyRevenue =
+        (await getWeeklyRevenueAsync({
+          start: format(weekStart, 'yyyy-MM-dd'),
+          end: format(weekEnd, 'yyyy-MM-dd'),
+        })) || 0;
     } catch (e) {
       weeklyRevenue = 0;
     }
@@ -132,7 +137,7 @@ function Dashboard() {
       pendingBilling: getPendingBillingTotal(),
       upcomingAppointments: todayApts,
       completedToday,
-      weeklyRevenue
+      weeklyRevenue,
     });
 
     // Load additional data
@@ -145,18 +150,22 @@ function Dashboard() {
     try {
       const overdue = await getOverdueBillingPatientsAsync(30);
       setOverdueBalances(overdue);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
 
     try {
       const reminders = await getAllPendingRemindersAsync();
       setPendingReminders(reminders || []);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
 
     // Build activity feed from recent data
     try {
       const [allApts, billingItems] = await Promise.all([
         getAppointmentsAsync(),
-        getAllBillingItemsAsync()
+        getAllBillingItemsAsync(),
       ]);
 
       const activities = [];
@@ -165,29 +174,33 @@ function Dashboard() {
       [...allApts]
         .sort((a, b) => (b.appointment_date || '').localeCompare(a.appointment_date || ''))
         .slice(0, 15)
-        .forEach(apt => {
+        .forEach((apt) => {
           const patient = map[apt.patient_id];
-          const patientName = patient ? `${patient.first_name} ${patient.last_name}` : `Patient #${apt.patient_id}`;
+          const patientName = patient
+            ? `${patient.first_name} ${patient.last_name}`
+            : `Patient #${apt.patient_id}`;
           activities.push({
             id: `apt-${apt.id}`,
             type: apt.status === 'completed' ? 'appointment_completed' : 'appointment_scheduled',
             title: patientName,
-            description: apt.procedure_name || `${(apt.status || 'scheduled').charAt(0).toUpperCase() + (apt.status || 'scheduled').slice(1)} appointment`,
-            timestamp: apt.appointment_date
+            description:
+              apt.procedure_name ||
+              `${(apt.status || 'scheduled').charAt(0).toUpperCase() + (apt.status || 'scheduled').slice(1)} appointment`,
+            timestamp: apt.appointment_date,
           });
         });
 
       // Recent payments
       (billingItems || [])
-        .filter(item => item.status === 'paid')
+        .filter((item) => item.status === 'paid')
         .slice(0, 5)
-        .forEach(item => {
+        .forEach((item) => {
           activities.push({
             id: `bill-${item.id}`,
             type: 'payment_received',
             title: `£${parseFloat(item.amount || 0).toLocaleString()} received`,
             description: item.patient_name || '',
-            timestamp: item.created_at || ''
+            timestamp: item.created_at || '',
           });
         });
 
@@ -195,13 +208,13 @@ function Dashboard() {
       [...patients]
         .sort((a, b) => (b.id || 0) - (a.id || 0))
         .slice(0, 5)
-        .forEach(p => {
+        .forEach((p) => {
           activities.push({
             id: `patient-${p.id}`,
             type: 'patient_added',
             title: `${p.first_name} ${p.last_name}`,
             description: 'Patient registered',
-            timestamp: p.created_at || p.last_visit || ''
+            timestamp: p.created_at || p.last_visit || '',
           });
         });
 
@@ -255,16 +268,15 @@ function Dashboard() {
     return 'Good evening';
   };
 
-  const doctorName = clinicInfo.doctorName || 'Doctor';
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'completed': return { bg: '#ecfdf5', color: '#059669' };
-      case 'cancelled': return { bg: '#fef2f2', color: '#dc2626' };
-      case 'no-show': return { bg: '#fffbeb', color: '#d97706' };
-      default: return { bg: '#eff6ff', color: '#2563eb' };
-    }
-  };
+  // The shipped default was the literal string 'Dr. ' — a placeholder prefix
+  // that is truthy, so `|| 'Doctor'` never fired and every new clinic was
+  // greeted "Good evening, Dr. !". Strip any title the user typed and add one
+  // back, so 'Smith', 'Dr Smith' and 'Dr. Smith' all read the same.
+  const configuredName = (clinicInfo.doctorName || '')
+    .trim()
+    .replace(/^dr\.?\s*/i, '')
+    .trim();
+  const doctorName = configuredName ? `Dr. ${configuredName}` : 'Doctor';
 
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible">
@@ -287,8 +299,9 @@ function Dashboard() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'radial-gradient(circle at 100% 0%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none'
+              background:
+                'radial-gradient(circle at 100% 0%, rgba(255,255,255,0.15) 0%, transparent 50%)',
+              pointerEvents: 'none',
             },
             '&::after': {
               content: '""',
@@ -299,8 +312,8 @@ function Dashboard() {
               height: 200,
               borderRadius: '50%',
               background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none'
-            }
+              pointerEvents: 'none',
+            },
           }}
         >
           <Stack
@@ -321,7 +334,7 @@ function Dashboard() {
                   fontWeight={800}
                   sx={{
                     letterSpacing: '-0.02em',
-                    textShadow: '0 2px 10px rgba(0,0,0,0.2)'
+                    textShadow: '0 2px 10px rgba(0,0,0,0.2)',
                   }}
                 >
                   {greeting()}, {doctorName}!
@@ -341,7 +354,7 @@ function Dashboard() {
                       background: 'rgba(255,255,255,0.2)',
                       px: 1,
                       py: 0.25,
-                      borderRadius: 1
+                      borderRadius: 1,
                     }}
                   >
                     {stats.todayAppointments} appointment{stats.todayAppointments !== 1 ? 's' : ''}
@@ -375,13 +388,13 @@ function Dashboard() {
                     boxShadow: '0 4px 15px rgba(0,0,0,0.15)',
                     border: '2px solid rgba(255,255,255,0.4)',
                     '& .MuiSvgIcon-root': {
-                      color: '#ffffff !important'
+                      color: '#ffffff !important',
                     },
                     '&:hover': {
                       background: 'rgba(255,255,255,0.3) !important',
                       boxShadow: '0 8px 25px rgba(0,0,0,0.2)',
-                      borderColor: 'rgba(255,255,255,0.6)'
-                    }
+                      borderColor: 'rgba(255,255,255,0.6)',
+                    },
                   }}
                 >
                   Add Patient
@@ -405,8 +418,8 @@ function Dashboard() {
                     border: '2px solid rgba(255,255,255,0.5) !important',
                     '&:hover': {
                       backgroundColor: 'rgba(255,255,255,0.2) !important',
-                      border: '2px solid rgba(255,255,255,0.8) !important'
-                    }
+                      border: '2px solid rgba(255,255,255,0.8) !important',
+                    },
                   }}
                 >
                   New Appointment
@@ -473,7 +486,7 @@ function Dashboard() {
             sx={{
               mb: 2,
               borderRadius: 2,
-              '& .MuiAlert-icon': { alignItems: 'center' }
+              '& .MuiAlert-icon': { alignItems: 'center' },
             }}
             icon={<WarningIcon />}
             action={
@@ -484,7 +497,7 @@ function Dashboard() {
           >
             <Typography variant="body2" fontWeight={500}>
               {lowStockItems.length} item{lowStockItems.length > 1 ? 's' : ''} low on stock
-              {lowStockItems.length <= 3 && ': ' + lowStockItems.map(i => i.name).join(', ')}
+              {lowStockItems.length <= 3 && ': ' + lowStockItems.map((i) => i.name).join(', ')}
             </Typography>
           </Alert>
         </motion.div>
@@ -496,7 +509,7 @@ function Dashboard() {
             sx={{
               mb: 2,
               borderRadius: 2,
-              '& .MuiAlert-icon': { alignItems: 'center' }
+              '& .MuiAlert-icon': { alignItems: 'center' },
             }}
             icon={<ScienceIcon />}
             action={
@@ -518,7 +531,7 @@ function Dashboard() {
             sx={{
               mb: 2,
               borderRadius: 2,
-              '& .MuiAlert-icon': { alignItems: 'center' }
+              '& .MuiAlert-icon': { alignItems: 'center' },
             }}
             icon={<AttachMoneyIcon />}
             action={
@@ -528,133 +541,255 @@ function Dashboard() {
             }
           >
             <Typography variant="body2" fontWeight={500}>
-              {overdueBalances.patientCount} patient{overdueBalances.patientCount !== 1 ? 's' : ''} with overdue balance
-              {' '}— total £{Math.round(overdueBalances.totalAmount).toLocaleString()} past due
+              {overdueBalances.patientCount} patient{overdueBalances.patientCount !== 1 ? 's' : ''}{' '}
+              with overdue balance — total £
+              {Math.round(overdueBalances.totalAmount).toLocaleString()} past due
             </Typography>
           </Alert>
         </motion.div>
       )}
 
       {/* Reminders Widget */}
-      {pendingReminders.length > 0 && (() => {
-        const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
-        const REMINDER_ICONS = { call: '📞', appointment: '📅', checkup: '🔍', xray: '🩻', prescription: '💊', other: '📋' };
-        const REMINDER_COLORS = { call: '#3b82f6', appointment: '#8b5cf6', checkup: '#10b981', xray: '#f59e0b', prescription: '#ec4899', other: '#64748b' };
-        const overdueList = pendingReminders.filter(r => r.due_date < today);
-        const todayList = pendingReminders.filter(r => r.due_date === today);
-        const displayList = [...overdueList, ...todayList].slice(0, 5);
-        const totalCount = pendingReminders.length;
-        return (
-          <motion.div variants={itemVariants}>
-            <Card sx={{ borderRadius: 3, border: '1px solid #fde68a', bgcolor: '#fffbeb', mb: 2 }}>
-              <CardContent sx={{ p: 0 }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 2.5, py: 1.75 }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center">
-                    <Box sx={{ width: 32, height: 32, borderRadius: 2, bgcolor: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <NotificationsActiveIcon sx={{ color: 'white', fontSize: 17 }} />
-                    </Box>
-                    <Box>
-                      <Typography variant="subtitle2" fontWeight={700}>
-                        Reminders Due
-                        {overdueList.length > 0 && <Typography component="span" sx={{ ml: 1, fontSize: 11, fontWeight: 700, color: '#ef4444' }}>· {overdueList.length} overdue</Typography>}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {totalCount} pending across all patients
-                      </Typography>
-                    </Box>
-                  </Stack>
-                  <Button size="small" endIcon={<ArrowForwardIcon sx={{ fontSize: 13 }} />}
-                    onClick={() => navigate('/reminders')}
-                    sx={{ color: '#92400e', fontSize: 12, textTransform: 'none' }}>
-                    View All
-                  </Button>
-                </Stack>
-                <Divider sx={{ borderColor: '#fde68a' }} />
-                <Stack spacing={0}>
-                  {displayList.map((r, i) => {
-                    const isOverdue = r.due_date < today;
-                    const isToday2 = r.due_date === today;
-                    const color = REMINDER_COLORS[r.type] || '#64748b';
-                    return (
-                      <Box key={r.id} sx={{ px: 2.5, py: 1.25, borderBottom: i < displayList.length - 1 ? '1px solid #fef3c7' : 'none' }}>
-                        <Stack direction="row" justifyContent="space-between" alignItems="center">
-                          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography fontSize={18} lineHeight={1}>{REMINDER_ICONS[r.type] || '📋'}</Typography>
-                            <Box sx={{ minWidth: 0, flex: 1 }}>
-                              <Typography variant="body2" fontWeight={600} noWrap>{r.title}</Typography>
-                              <Stack direction="row" spacing={0.75} alignItems="center">
-                                <Typography
-                                  variant="caption"
-                                  sx={{ fontWeight: 600, color: isOverdue ? '#ef4444' : isToday2 ? '#f59e0b' : 'text.secondary' }}
-                                >
-                                  {isOverdue ? '⚠ Overdue · ' : isToday2 ? '· Today · ' : ''}
-                                  {r.first_name} {r.last_name}
-                                  {r.patient_code ? ` (${r.patient_code})` : ''}
-                                </Typography>
-                              </Stack>
-                            </Box>
-                          </Stack>
-                          <Stack direction="row" spacing={0.5}>
-                            <Tooltip title="Mark done">
-                              <IconButton size="small" sx={{ color: '#16a34a' }}
-                                onClick={() => { updateReminderStatus(r.id, 'completed'); setPendingReminders(prev => prev.filter(x => x.id !== r.id)); }}>
-                                <CheckCircleIcon sx={{ fontSize: 18 }} />
-                              </IconButton>
-                            </Tooltip>
-                            <Tooltip title="Dismiss">
-                              <IconButton size="small" sx={{ opacity: 0.5 }}
-                                onClick={() => { updateReminderStatus(r.id, 'dismissed'); setPendingReminders(prev => prev.filter(x => x.id !== r.id)); }}>
-                                <DoDisturbIcon sx={{ fontSize: 18 }} />
-                              </IconButton>
-                            </Tooltip>
-                            <Tooltip title="Open patient">
-                              <Button size="small" variant="text"
-                                onClick={() => navigate(`/patients/${r.patient_id}?tab=reminders`)}
-                                sx={{ minWidth: 0, px: 1, fontSize: 11, color: '#92400e', textTransform: 'none' }}>
-                                Open
-                              </Button>
-                            </Tooltip>
-                          </Stack>
-                        </Stack>
+      {pendingReminders.length > 0 &&
+        (() => {
+          const today = (() => {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          })();
+          const REMINDER_ICONS = {
+            call: '📞',
+            appointment: '📅',
+            checkup: '🔍',
+            xray: '🩻',
+            prescription: '💊',
+            other: '📋',
+          };
+          const REMINDER_COLORS = {
+            call: '#3b82f6',
+            appointment: '#8b5cf6',
+            checkup: '#10b981',
+            xray: '#f59e0b',
+            prescription: '#ec4899',
+            other: '#64748b',
+          };
+          const overdueList = pendingReminders.filter((r) => r.due_date < today);
+          const todayList = pendingReminders.filter((r) => r.due_date === today);
+          const displayList = [...overdueList, ...todayList].slice(0, 5);
+          const totalCount = pendingReminders.length;
+          return (
+            <motion.div variants={itemVariants}>
+              <Card
+                sx={{ borderRadius: 3, border: '1px solid #fde68a', bgcolor: '#fffbeb', mb: 2 }}
+              >
+                <CardContent sx={{ p: 0 }}>
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                    sx={{ px: 2.5, py: 1.75 }}
+                  >
+                    <Stack direction="row" spacing={1.5} alignItems="center">
+                      <Box
+                        sx={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 2,
+                          bgcolor: '#f59e0b',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <NotificationsActiveIcon sx={{ color: 'white', fontSize: 17 }} />
                       </Box>
-                    );
-                  })}
-                  {totalCount > 5 && (
-                    <Box sx={{ px: 2.5, py: 1.25, textAlign: 'center' }}>
-                      <Typography variant="caption" color="text.secondary">
-                        + {totalCount - 5} more · <Typography component="span" variant="caption" sx={{ color: '#92400e', cursor: 'pointer', fontWeight: 600 }} onClick={() => navigate('/reminders')}>View all</Typography>
-                      </Typography>
-                    </Box>
-                  )}
-                </Stack>
-              </CardContent>
-            </Card>
-          </motion.div>
-        );
-      })()}
+                      <Box>
+                        <Typography variant="subtitle2" fontWeight={700}>
+                          Reminders Due
+                          {overdueList.length > 0 && (
+                            <Typography
+                              component="span"
+                              sx={{ ml: 1, fontSize: 11, fontWeight: 700, color: '#ef4444' }}
+                            >
+                              · {overdueList.length} overdue
+                            </Typography>
+                          )}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {totalCount} pending across all patients
+                        </Typography>
+                      </Box>
+                    </Stack>
+                    <Button
+                      size="small"
+                      endIcon={<ArrowForwardIcon sx={{ fontSize: 13 }} />}
+                      onClick={() => navigate('/reminders')}
+                      sx={{ color: '#92400e', fontSize: 12, textTransform: 'none' }}
+                    >
+                      View All
+                    </Button>
+                  </Stack>
+                  <Divider sx={{ borderColor: '#fde68a' }} />
+                  <Stack spacing={0}>
+                    {displayList.map((r, i) => {
+                      const isOverdue = r.due_date < today;
+                      const isToday2 = r.due_date === today;
+                      const color = REMINDER_COLORS[r.type] || '#64748b';
+                      return (
+                        <Box
+                          key={r.id}
+                          sx={{
+                            px: 2.5,
+                            py: 1.25,
+                            borderBottom: i < displayList.length - 1 ? '1px solid #fef3c7' : 'none',
+                          }}
+                        >
+                          <Stack direction="row" justifyContent="space-between" alignItems="center">
+                            <Stack
+                              direction="row"
+                              spacing={1.5}
+                              alignItems="center"
+                              sx={{ flex: 1, minWidth: 0 }}
+                            >
+                              <Typography fontSize={18} lineHeight={1}>
+                                {REMINDER_ICONS[r.type] || '📋'}
+                              </Typography>
+                              <Box sx={{ minWidth: 0, flex: 1 }}>
+                                <Typography variant="body2" fontWeight={600} noWrap>
+                                  {r.title}
+                                </Typography>
+                                <Stack direction="row" spacing={0.75} alignItems="center">
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      fontWeight: 600,
+                                      color: isOverdue
+                                        ? '#ef4444'
+                                        : isToday2
+                                          ? '#f59e0b'
+                                          : 'text.secondary',
+                                    }}
+                                  >
+                                    {isOverdue ? '⚠ Overdue · ' : isToday2 ? '· Today · ' : ''}
+                                    {r.first_name} {r.last_name}
+                                    {r.patient_code ? ` (${r.patient_code})` : ''}
+                                  </Typography>
+                                </Stack>
+                              </Box>
+                            </Stack>
+                            <Stack direction="row" spacing={0.5}>
+                              <Tooltip title="Mark done">
+                                <IconButton
+                                  size="small"
+                                  sx={{ color: '#16a34a' }}
+                                  onClick={() => {
+                                    updateReminderStatus(r.id, 'completed');
+                                    setPendingReminders((prev) =>
+                                      prev.filter((x) => x.id !== r.id)
+                                    );
+                                  }}
+                                >
+                                  <CheckCircleIcon sx={{ fontSize: 18 }} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Dismiss">
+                                <IconButton
+                                  size="small"
+                                  sx={{ opacity: 0.5 }}
+                                  onClick={() => {
+                                    updateReminderStatus(r.id, 'dismissed');
+                                    setPendingReminders((prev) =>
+                                      prev.filter((x) => x.id !== r.id)
+                                    );
+                                  }}
+                                >
+                                  <DoDisturbIcon sx={{ fontSize: 18 }} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Open patient">
+                                <Button
+                                  size="small"
+                                  variant="text"
+                                  onClick={() =>
+                                    navigate(`/patients/${r.patient_id}?tab=reminders`)
+                                  }
+                                  sx={{
+                                    minWidth: 0,
+                                    px: 1,
+                                    fontSize: 11,
+                                    color: '#92400e',
+                                    textTransform: 'none',
+                                  }}
+                                >
+                                  Open
+                                </Button>
+                              </Tooltip>
+                            </Stack>
+                          </Stack>
+                        </Box>
+                      );
+                    })}
+                    {totalCount > 5 && (
+                      <Box sx={{ px: 2.5, py: 1.25, textAlign: 'center' }}>
+                        <Typography variant="caption" color="text.secondary">
+                          + {totalCount - 5} more ·{' '}
+                          <Typography
+                            component="span"
+                            variant="caption"
+                            sx={{ color: '#92400e', cursor: 'pointer', fontWeight: 600 }}
+                            onClick={() => navigate('/reminders')}
+                          >
+                            View all
+                          </Typography>
+                        </Typography>
+                      </Box>
+                    )}
+                  </Stack>
+                </CardContent>
+              </Card>
+            </motion.div>
+          );
+        })()}
 
       {/* Today's Schedule + Activity Feed */}
       <Grid container spacing={3} sx={{ mt: 0 }}>
         <Grid size={{ xs: 12, md: 7 }}>
           <motion.div variants={itemVariants}>
-            <Card sx={{ borderRadius: 3, border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}`, height: '100%' }}>
+            <Card
+              sx={{
+                borderRadius: 3,
+                border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}`,
+                height: '100%',
+              }}
+            >
               <CardContent sx={{ p: 0 }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 2.5, pb: 0 }}>
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  sx={{ p: 2.5, pb: 0 }}
+                >
                   <Stack direction="row" spacing={1.5} alignItems="center">
-                    <Box sx={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 2,
-                      background: gradients.primary,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}>
+                    <Box
+                      sx={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 2,
+                        background: gradients.primary,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
                       <CalendarTodayIcon sx={{ color: 'white', fontSize: 18 }} />
                     </Box>
                     <Box>
-                      <Typography variant="subtitle1" fontWeight={600}>Today's Schedule</Typography>
-                      <Typography variant="caption" color="text.secondary">{stats.upcomingAppointments.length} appointment{stats.upcomingAppointments.length !== 1 ? 's' : ''} today</Typography>
+                      <Typography variant="subtitle1" fontWeight={600}>
+                        Today's Schedule
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {stats.upcomingAppointments.length} appointment
+                        {stats.upcomingAppointments.length !== 1 ? 's' : ''} today
+                      </Typography>
                     </Box>
                   </Stack>
                   <Button
@@ -670,7 +805,9 @@ function Dashboard() {
                 {stats.upcomingAppointments.length === 0 ? (
                   <Box sx={{ p: 4, textAlign: 'center' }}>
                     <ScheduleIcon sx={{ fontSize: 40, color: colors.neutral[300], mb: 1 }} />
-                    <Typography color="text.secondary" variant="body2">No appointments scheduled for today</Typography>
+                    <Typography color="text.secondary" variant="body2">
+                      No appointments scheduled for today
+                    </Typography>
                   </Box>
                 ) : (
                   <Stack sx={{ p: 1 }}>
@@ -697,42 +834,81 @@ function Dashboard() {
                             transition: 'all 0.15s',
                             '&:hover': {
                               bgcolor: isDark ? 'rgba(255,255,255,0.03)' : colors.neutral[50],
-                              transform: 'translateX(2px)'
-                            }
+                              transform: 'translateX(2px)',
+                            },
                           }}
                         >
-                          <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-                            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
-                              <Avatar sx={{
-                                width: 38, height: 38,
-                                background: isAptToday ? gradients.primary : isDark ? colors.neutral[700] : colors.neutral[200],
-                                color: isAptToday ? 'white' : colors.neutral[600],
-                                fontSize: 13, fontWeight: 600
-                              }}>
-                                {patient ? `${patient.first_name?.[0] || '?'}${patient.last_name?.[0] || ''}` : '?'}
+                          <Stack
+                            direction="row"
+                            justifyContent="space-between"
+                            alignItems="flex-start"
+                          >
+                            <Stack
+                              direction="row"
+                              spacing={1.5}
+                              alignItems="center"
+                              sx={{ minWidth: 0, flex: 1 }}
+                            >
+                              <Avatar
+                                sx={{
+                                  width: 38,
+                                  height: 38,
+                                  background: isAptToday
+                                    ? gradients.primary
+                                    : isDark
+                                      ? colors.neutral[700]
+                                      : colors.neutral[200],
+                                  color: isAptToday ? 'white' : colors.neutral[600],
+                                  fontSize: 13,
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {patient
+                                  ? `${patient.first_name?.[0] || '?'}${patient.last_name?.[0] || ''}`
+                                  : '?'}
                               </Avatar>
                               <Box sx={{ minWidth: 0 }}>
                                 <Stack direction="row" spacing={1} alignItems="center">
                                   <Typography variant="body2" fontWeight={600} noWrap>
-                                    {patient ? `${patient.first_name} ${patient.last_name}` : `Patient #${apt.patient_id}`}
+                                    {patient
+                                      ? `${patient.first_name} ${patient.last_name}`
+                                      : `Patient #${apt.patient_id}`}
                                   </Typography>
                                   <Chip
                                     label={apt.status || 'scheduled'}
                                     size="small"
                                     sx={{
-                                      height: 18, fontSize: 10, fontWeight: 600,
-                                      bgcolor: statusColors.bg, color: statusColors.color,
-                                      textTransform: 'capitalize'
+                                      height: 18,
+                                      fontSize: 10,
+                                      fontWeight: 600,
+                                      bgcolor: statusColors.bg,
+                                      color: statusColors.color,
+                                      textTransform: 'capitalize',
                                     }}
                                   />
                                 </Stack>
-                                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
-                                  <AccessTimeIcon sx={{ fontSize: 12, color: colors.neutral[400] }} />
-                                  <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ fontSize: 11 }}>
+                                <Stack
+                                  direction="row"
+                                  spacing={0.5}
+                                  alignItems="center"
+                                  sx={{ mt: 0.25 }}
+                                >
+                                  <AccessTimeIcon
+                                    sx={{ fontSize: 12, color: colors.neutral[400] }}
+                                  />
+                                  <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                    fontWeight={500}
+                                    sx={{ fontSize: 11 }}
+                                  >
                                     {formatTime(apt.appointment_time)}
                                   </Typography>
                                   {apt.duration && (
-                                    <Typography variant="caption" sx={{ fontSize: 10, color: colors.neutral[400] }}>
+                                    <Typography
+                                      variant="caption"
+                                      sx={{ fontSize: 10, color: colors.neutral[400] }}
+                                    >
                                       • {apt.duration}min
                                     </Typography>
                                   )}
@@ -743,17 +919,31 @@ function Dashboard() {
 
                           {/* Procedure Box */}
                           {apt.procedure_name && (
-                            <Box sx={{
-                              mt: 1, ml: 6.5, p: 0.75,
-                              borderRadius: 1.5,
-                              bgcolor: procedureColor ? `${procedureColor}10` : '#faf5ff',
-                              border: `1px solid ${procedureColor ? `${procedureColor}25` : '#f3e8ff'}`
-                            }}>
+                            <Box
+                              sx={{
+                                mt: 1,
+                                ml: 6.5,
+                                p: 0.75,
+                                borderRadius: 1.5,
+                                bgcolor: procedureColor ? `${procedureColor}10` : '#faf5ff',
+                                border: `1px solid ${procedureColor ? `${procedureColor}25` : '#f3e8ff'}`,
+                              }}
+                            >
                               <Stack direction="row" spacing={0.75} alignItems="center">
-                                <MedicalServicesIcon sx={{ fontSize: 13, color: procedureColor || '#8b5cf6' }} />
-                                <Typography variant="caption" fontWeight={600} sx={{ fontSize: 11, color: procedureColor || '#6d28d9', flex: 1 }} noWrap>
+                                <MedicalServicesIcon
+                                  sx={{ fontSize: 13, color: procedureColor || '#8b5cf6' }}
+                                />
+                                <Typography
+                                  variant="caption"
+                                  fontWeight={600}
+                                  sx={{ fontSize: 11, color: procedureColor || '#6d28d9', flex: 1 }}
+                                  noWrap
+                                >
                                   {apt.procedure_code && (
-                                    <Box component="span" sx={{ fontWeight: 500, opacity: 0.7, mr: 0.5 }}>
+                                    <Box
+                                      component="span"
+                                      sx={{ fontWeight: 500, opacity: 0.7, mr: 0.5 }}
+                                    >
                                       {apt.procedure_code}
                                     </Box>
                                   )}
@@ -763,7 +953,14 @@ function Dashboard() {
                                   <Chip
                                     label={`£${apt.procedure_cost}`}
                                     size="small"
-                                    sx={{ height: 18, fontSize: 10, fontWeight: 700, bgcolor: '#ecfdf5', color: '#059669', flexShrink: 0 }}
+                                    sx={{
+                                      height: 18,
+                                      fontSize: 10,
+                                      fontWeight: 700,
+                                      bgcolor: '#ecfdf5',
+                                      color: '#059669',
+                                      flexShrink: 0,
+                                    }}
                                   />
                                 )}
                               </Stack>
@@ -773,23 +970,71 @@ function Dashboard() {
                           {/* Quick Actions */}
                           {apt.status === 'scheduled' && (
                             <Stack direction="row" spacing={0.5} sx={{ mt: 1, pl: 6.5 }}>
-                              <Button size="small" startIcon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
-                                onClick={(e) => { e.stopPropagation(); handleQuickStatusChange(apt, 'completed', e); }}
-                                sx={{ fontSize: 10, py: 0.25, px: 1, borderRadius: 3, bgcolor: '#ecfdf5', color: '#059669', textTransform: 'none', minWidth: 0, '&:hover': { bgcolor: '#d1fae5' } }}>
+                              <Button
+                                size="small"
+                                startIcon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleQuickStatusChange(apt, 'completed', e);
+                                }}
+                                sx={{
+                                  fontSize: 10,
+                                  py: 0.25,
+                                  px: 1,
+                                  borderRadius: 3,
+                                  bgcolor: '#ecfdf5',
+                                  color: '#059669',
+                                  textTransform: 'none',
+                                  minWidth: 0,
+                                  '&:hover': { bgcolor: '#d1fae5' },
+                                }}
+                              >
                                 Done
                               </Button>
-                              <Button size="small" startIcon={<CancelIcon sx={{ fontSize: 14 }} />}
-                                onClick={(e) => { e.stopPropagation(); handleQuickStatusChange(apt, 'cancelled', e); }}
-                                sx={{ fontSize: 10, py: 0.25, px: 1, borderRadius: 3, bgcolor: '#fef2f2', color: '#ef4444', textTransform: 'none', minWidth: 0, '&:hover': { bgcolor: '#fee2e2' } }}>
+                              <Button
+                                size="small"
+                                startIcon={<CancelIcon sx={{ fontSize: 14 }} />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleQuickStatusChange(apt, 'cancelled', e);
+                                }}
+                                sx={{
+                                  fontSize: 10,
+                                  py: 0.25,
+                                  px: 1,
+                                  borderRadius: 3,
+                                  bgcolor: '#fef2f2',
+                                  color: '#ef4444',
+                                  textTransform: 'none',
+                                  minWidth: 0,
+                                  '&:hover': { bgcolor: '#fee2e2' },
+                                }}
+                              >
                                 Cancel
                               </Button>
                             </Stack>
                           )}
                           {(apt.status === 'cancelled' || apt.status === 'no-show') && (
                             <Stack direction="row" spacing={0.5} sx={{ mt: 1, pl: 6.5 }}>
-                              <Button size="small" startIcon={<PlayArrowIcon sx={{ fontSize: 14 }} />}
-                                onClick={(e) => { e.stopPropagation(); handleQuickStatusChange(apt, 'scheduled', e); }}
-                                sx={{ fontSize: 10, py: 0.25, px: 1, borderRadius: 3, bgcolor: '#eff6ff', color: '#3b82f6', textTransform: 'none', minWidth: 0, '&:hover': { bgcolor: '#dbeafe' } }}>
+                              <Button
+                                size="small"
+                                startIcon={<PlayArrowIcon sx={{ fontSize: 14 }} />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleQuickStatusChange(apt, 'scheduled', e);
+                                }}
+                                sx={{
+                                  fontSize: 10,
+                                  py: 0.25,
+                                  px: 1,
+                                  borderRadius: 3,
+                                  bgcolor: '#eff6ff',
+                                  color: '#3b82f6',
+                                  textTransform: 'none',
+                                  minWidth: 0,
+                                  '&:hover': { bgcolor: '#dbeafe' },
+                                }}
+                              >
                                 Reschedule
                               </Button>
                             </Stack>
@@ -812,14 +1057,18 @@ function Dashboard() {
 
       <ConfirmDialog
         open={statusConfirm.open}
-        title={statusConfirm.newStatus === 'completed' ? 'Mark as Completed?' : 'Cancel Appointment?'}
+        title={
+          statusConfirm.newStatus === 'completed' ? 'Mark as Completed?' : 'Cancel Appointment?'
+        }
         message={
           statusConfirm.newStatus === 'completed'
             ? `Mark ${statusConfirm.apt?.patient_name || 'this appointment'} as completed?`
             : `Cancel the appointment for ${statusConfirm.apt?.patient_name || 'this patient'}?`
         }
         variant={statusConfirm.newStatus === 'cancelled' ? 'warning' : 'question'}
-        confirmLabel={statusConfirm.newStatus === 'completed' ? 'Mark Complete' : 'Cancel Appointment'}
+        confirmLabel={
+          statusConfirm.newStatus === 'completed' ? 'Mark Complete' : 'Cancel Appointment'
+        }
         onConfirm={confirmStatusChange}
         onCancel={() => setStatusConfirm({ open: false, apt: null, newStatus: null })}
       />

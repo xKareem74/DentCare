@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { useStatusStyles } from '../../theme/statusTokens';
 import {
   totalBilled as sumBilled,
   totalCollected as sumCollected,
@@ -84,18 +85,6 @@ function fmtAmt(v) {
 
 function itemIsOverdue(item) {
   return item.due_date && item.due_date < today && item.status !== 'paid';
-}
-
-function getStatusStyles(status, overdue) {
-  if (overdue) return { bg: '#fff1f2', color: '#be123c' };
-  switch (status) {
-    case 'paid':
-      return { bg: '#ecfdf5', color: '#059669' };
-    case 'partial':
-      return { bg: '#fffbeb', color: '#d97706' };
-    default:
-      return { bg: '#fef2f2', color: '#dc2626' };
-  }
 }
 
 function exportCSV(rows) {
@@ -222,6 +211,9 @@ function SummaryCards({ items }) {
 }
 
 function GlobalBilling() {
+  // One shared definition — see src/theme/statusTokens.js.
+  const getStatusStyles = useStatusStyles().billing;
+
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const canManageBilling = hasPermission('manage_billing');

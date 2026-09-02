@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useStatusStyles } from '../../theme/statusTokens';
 import {
   totalBilled as sumBilled,
   totalCollected as sumCollected,
@@ -68,18 +69,6 @@ function isOverdue(item) {
   return item.due_date && item.due_date < today && item.status !== 'paid';
 }
 
-function getStatusStyles(status, overdue) {
-  if (overdue) return { bg: '#fff1f2', color: '#be123c' };
-  switch (status) {
-    case 'paid':
-      return { bg: '#ecfdf5', color: '#059669' };
-    case 'partial':
-      return { bg: '#fffbeb', color: '#d97706' };
-    default:
-      return { bg: '#fef2f2', color: '#dc2626' };
-  }
-}
-
 function SummaryBar({ items }) {
   // One shared definition — see public/billing-math.js.
   const totalBilled = sumBilled(items);
@@ -122,6 +111,9 @@ function SummaryBar({ items }) {
 }
 
 function Billing({ patientId }) {
+  // One shared definition — see src/theme/statusTokens.js.
+  const getStatusStyles = useStatusStyles().billing;
+
   const { clinicInfo } = useClinicInfoContext();
   const [items, setItems] = useState([]);
   const [addOpen, setAddOpen] = useState(false);
