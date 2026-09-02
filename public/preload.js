@@ -113,8 +113,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDataPath: () => getDataPath(),
   getUserDataPath: () => getUserDataPath(),
   
-  // Session sync with main process (for server-side permission enforcement)
-  setSession: (userId) => ipcRenderer.invoke('set-session', userId),
+  // Session state. Main owns this: it is established by a successful sign-in
+  // inside the main process, never asserted by the renderer.
+  getSession: () => ipcRenderer.invoke('get-session'),
   clearSession: () => ipcRenderer.invoke('clear-session'),
 
   // Logging

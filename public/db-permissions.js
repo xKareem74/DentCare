@@ -206,10 +206,13 @@ const DB_METHODS = {
   // --- users and audit ---------------------------------------------------
   // These rows carry password hashes and drive access control.
   getUsers: perm('manage_users'),
-  getUserById: perm('manage_users'),
+  // selfOnly: reading your own record back after editing your profile.
+  getUserById: { perm: 'manage_users', selfOnly: true },
   getUserByUsername: perm('manage_users'),
   addUser: permW('manage_users'),
-  updateUser: permW('manage_users'),
+  // selfOnly: you may edit your own name and email; main.js additionally
+  // refuses any role change without manage_users, to block self-promotion.
+  updateUser: { perm: 'manage_users', write: true, selfOnly: true },
   deleteUser: permW('manage_users'),
   changePassword: { perm: 'manage_users', write: true, selfOnly: true },
   logActivity: W,
@@ -219,6 +222,31 @@ const DB_METHODS = {
   // Deliberately absent, and therefore unreachable through either transport:
   //   initDatabase — startup only, takes a filesystem path
 };
+
+// IPC channel names are `db-` + the kebab-cased method name for all but three
+// methods, which were named before the convention settled.
+const CHANNEL_OVERRIDES = {
+  isDatabaseAvailable: 'db-is-available',
+  getDatabasePath: 'db-get-path',
+  deleteBuiltInProcedureTemplates: 'db-delete-builtin-procedure-templates'
+};
+
+function channelForMethod(method) {
+  if (CHANNEL_OVERRIDES[method]) return CHANNEL_OVERRIDES[method];
+  return 'db-' + method.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+const METHOD_BY_CHANNEL = Object.keys(DB_METHODS).reduce((index, method) => {
+  index[channelForMethod(method)] = method;
+  return index;
+}, {});
+
+/** The database method a `db-*` IPC channel maps to, or null if unregistered. */
+function methodForChannel(channel) {
+  return Object.prototype.hasOwnProperty.call(METHOD_BY_CHANNEL, channel)
+    ? METHOD_BY_CHANNEL[channel]
+    : null;
+}
 
 /** Does this role hold this permission? `all` is the admin superpower. */
 function roleHas(role, permission) {
@@ -261,6 +289,8 @@ function authorise(session, method, args = []) {
 
 module.exports = {
   ROLE_PERMISSIONS,
+  channelForMethod,
+  methodForChannel,
   DB_METHODS,
   roleHas,
   methodSpec,

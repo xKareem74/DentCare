@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, Notification, safeStorage, dialog } = requi
 const path = require('path');
 const fs = require('fs');
 const nodemailer = require('nodemailer');
+const { authorise, methodForChannel, roleHas } = require('./db-permissions.js');
 
 // Auto-reload renderer when webpack rebuilds (dev only)
 if (process.env.NODE_ENV === 'development') {
@@ -248,36 +249,63 @@ function initializeDatabase() {
 // Updated via 'set-session' IPC after login; cleared on logout.
 let currentSessionUserId = null;
 
-const ROLE_PERMISSIONS_MAIN = {
-  admin: ['all'],
-  provider: ['manage_billing', 'view_reports', 'view_inventory'],
-  receptionist: ['view_inventory'],
-};
-
-function hasMainPermission(action) {
-  if (!dbModule || !currentSessionUserId) return false;
+// Resolve the signed-in user to the { userId, role } shape authorise() expects.
+// Returns null when nobody is signed in, which authorise() treats as "may only
+// call preAuth methods".
+function currentSession() {
+  if (!dbModule || !currentSessionUserId) return null;
   const user = dbModule.getUserById(currentSessionUserId);
-  if (!user) return false;
-  const perms = ROLE_PERMISSIONS_MAIN[user.role] || [];
-  return perms.includes('all') || perms.includes(action);
+  return user ? { userId: user.id, role: user.role } : null;
 }
 
-function assertPermission(channel, action) {
-  if (!hasMainPermission(action)) {
-    log('warn', `[Security] Unauthorized IPC call to ${channel} by session user ${currentSessionUserId}`);
-    const err = new Error('Unauthorized');
-    err.code = 'UNAUTHORIZED';
-    throw err;
+function denied(decision, channel) {
+  log(
+    'warn',
+    `[Security] ${decision.error} on ${channel} (session user ${currentSessionUserId})`
+  );
+  const err = new Error(decision.error);
+  err.code = decision.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN';
+  return err;
+}
+
+// Wraps a db-* handler with the shared authorisation check. Every db-* channel
+// goes through this, so a handler cannot be registered without a permission:
+// a channel missing from db-permissions.js resolves to no method and is
+// refused outright.
+function guardDb(channel, handler) {
+  return async (event, ...args) => {
+    const method = methodForChannel(channel);
+    if (!method) {
+      throw denied({ error: `Unregistered channel: ${channel}`, status: 403 }, channel);
+    }
+    const decision = authorise(currentSession(), method, args);
+    if (!decision.ok) throw denied(decision, channel);
+    return handler(event, ...args);
+  };
+}
+
+// Requires a signed-in user for channels that are not db-* but still reach the
+// database (the avatar handlers write to the patients table).
+function requireSession(channel) {
+  if (!currentSession()) {
+    throw denied({ error: 'Authentication required', status: 401 }, channel);
   }
 }
 
 // IPC Handlers
 // Store write handler references so we can wrap them with broadcast() later
-// without accessing private ipcMain internals.
+// without accessing private ipcMain internals. The stored reference is the
+// guarded one, so the broadcast rewrap below cannot strip the check.
 const writeHandlers = new Map();
 function handleWrite(channel, handler) {
-  writeHandlers.set(channel, handler);
-  ipcMain.handle(channel, handler);
+  const guarded = guardDb(channel, handler);
+  writeHandlers.set(channel, guarded);
+  ipcMain.handle(channel, guarded);
+}
+
+// Read counterpart to handleWrite; every db-* read is registered through it.
+function handleRead(channel, handler) {
+  ipcMain.handle(channel, guardDb(channel, handler));
 }
 
 // Validate that a value is a positive integer (safe DB id)
@@ -286,11 +314,25 @@ function validateId(value) {
   return Number.isInteger(n) && n > 0;
 }
 
-// Session management IPC
-ipcMain.handle('set-session', (event, userId) => {
-  currentSessionUserId = userId ? Number(userId) : null;
+// Session management IPC.
+//
+// There is deliberately no 'set-session': the renderer used to hand main a
+// user id, which meant any renderer code could claim to be an admin and every
+// permission check below would believe it. The session is now established only
+// by a successful db-authenticate-user, inside main.
+//
+// 'get-session' replaces the old restore path, where the renderer read a user
+// id from sessionStorage and looked it up. Main already knows who is signed
+// in, so a renderer reload asks rather than asserts, and a main-process
+// restart correctly leaves nobody signed in.
+ipcMain.handle('get-session', () => {
+  const session = currentSession();
+  return session ? dbModule.getUserById(session.userId) : null;
 });
 ipcMain.handle('clear-session', () => {
+  if (currentSessionUserId) {
+    log('info', `[Auth] Session ended for user ${currentSessionUserId}`);
+  }
   currentSessionUserId = null;
 });
 
@@ -314,41 +356,41 @@ ipcMain.on('log', (event, level, message) => {
 // Database IPC Handlers
 // ============================================
 
-ipcMain.handle('db-is-available', () => {
+handleRead('db-is-available', () => {
   return dbInitialized && dbModule?.isDatabaseAvailable();
 });
 
-ipcMain.handle('db-get-path', () => {
+handleRead('db-get-path', () => {
   if (!dbInitialized || !dbModule) return 'Not initialized';
   return dbModule.getDatabasePath();
 });
 
-ipcMain.handle('db-generate-patient-code', () => {
+handleRead('db-generate-patient-code', () => {
   if (!dbModule) return null;
   return dbModule.generatePatientCode();
 });
 
-ipcMain.handle('db-find-duplicate-patients', (event, firstName, lastName, phone) => {
+handleRead('db-find-duplicate-patients', (event, firstName, lastName, phone) => {
   if (!dbModule) return [];
   return dbModule.findDuplicatePatients(firstName, lastName, phone);
 });
 
-ipcMain.handle('db-get-setting', (event, key) => {
+handleRead('db-get-setting', (event, key) => {
   if (!dbModule) return null;
   return dbModule.getSetting(key);
 });
 
-ipcMain.handle('db-set-setting', (event, key, value) => {
+handleRead('db-set-setting', (event, key, value) => {
   if (!dbModule) return;
   dbModule.setSetting(key, value);
 });
 
-ipcMain.handle('db-get-patients', () => {
+handleRead('db-get-patients', () => {
   if (!dbModule) return [];
   return dbModule.getPatients();
 });
 
-ipcMain.handle('db-get-patient-by-id', (event, id) => {
+handleRead('db-get-patient-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getPatientById(id);
 });
@@ -368,18 +410,17 @@ handleWrite('db-update-patient', (event, id, updates) => {
 });
 
 handleWrite('db-delete-patient', (event, id) => {
-  assertPermission('db-delete-patient', 'delete_patient');
   if (!validateId(id)) throw new Error('Invalid patient ID');
   if (!dbModule) return;
   return dbModule.deletePatient(id);
 });
 
-ipcMain.handle('db-get-dental-chart', (event, patientId) => {
+handleRead('db-get-dental-chart', (event, patientId) => {
   if (!dbModule) return null;
   return dbModule.getDentalChart(patientId);
 });
 
-ipcMain.handle('db-get-all-dental-charts', () => {
+handleRead('db-get-all-dental-charts', () => {
   if (!dbModule) return [];
   return dbModule.getAllDentalCharts();
 });
@@ -389,12 +430,12 @@ handleWrite('db-upsert-dental-chart', (event, patientId, chartData) => {
   return dbModule.upsertDentalChart(patientId, chartData);
 });
 
-ipcMain.handle('db-get-treatment-plans', (event, patientId) => {
+handleRead('db-get-treatment-plans', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getTreatmentPlans(patientId);
 });
 
-ipcMain.handle('db-get-all-treatment-plans', () => {
+handleRead('db-get-all-treatment-plans', () => {
   if (!dbModule) return [];
   return dbModule.getAllTreatmentPlans();
 });
@@ -414,12 +455,12 @@ handleWrite('db-delete-treatment-plan', (event, id) => {
   return dbModule.deleteTreatmentPlan(id);
 });
 
-ipcMain.handle('db-get-prescriptions', (event, patientId) => {
+handleRead('db-get-prescriptions', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getPrescriptions(patientId);
 });
 
-ipcMain.handle('db-get-all-prescriptions', () => {
+handleRead('db-get-all-prescriptions', () => {
   if (!dbModule) return [];
   return dbModule.getAllPrescriptions();
 });
@@ -439,7 +480,7 @@ handleWrite('db-delete-prescription', (event, id) => {
   return dbModule.deletePrescription(id);
 });
 
-ipcMain.handle('db-get-billing-items', (event, patientId) => {
+handleRead('db-get-billing-items', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getBillingItems(patientId);
 });
@@ -464,17 +505,17 @@ handleWrite('db-delete-billing-item', (event, id) => {
   return dbModule.deleteBillingItem(id);
 });
 
-ipcMain.handle('db-get-billing-balance', (event, id) => {
+handleRead('db-get-billing-balance', (event, id) => {
   if (!dbModule) return 0;
   return dbModule.getBillingBalance(id);
 });
 
-ipcMain.handle('db-get-patient-images', (event, patientId) => {
+handleRead('db-get-patient-images', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getPatientImages(patientId);
 });
 
-ipcMain.handle('db-get-all-patient-images', () => {
+handleRead('db-get-all-patient-images', () => {
   if (!dbModule) return [];
   return dbModule.getAllPatientImages();
 });
@@ -489,12 +530,12 @@ handleWrite('db-delete-patient-image', (event, id) => {
   return dbModule.deletePatientImage(id);
 });
 
-ipcMain.handle('db-get-appointments', (event, date) => {
+handleRead('db-get-appointments', (event, date) => {
   if (!dbModule) return [];
   return dbModule.getAppointments(date);
 });
 
-ipcMain.handle('db-get-appointments-by-patient', (event, patientId) => {
+handleRead('db-get-appointments-by-patient', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getAppointmentsByPatient(patientId);
 });
@@ -519,7 +560,7 @@ handleWrite('db-toggle-appointment-confirmed', (event, id, confirmed) => {
   return dbModule.toggleAppointmentConfirmed(id, confirmed);
 });
 
-ipcMain.handle('db-get-appointments-by-series', (event, seriesId) => {
+handleRead('db-get-appointments-by-series', (event, seriesId) => {
   if (!dbModule) return [];
   return dbModule.getAppointmentsBySeries(seriesId);
 });
@@ -538,6 +579,7 @@ handleWrite('db-delete-appointment-series', (event, seriesId, fromDate) => {
 const getAvatarsDir = () => path.join(app.getPath('userData'), 'avatars');
 
 ipcMain.handle('pick-avatar', async (event, patientId) => {
+  requireSession('pick-avatar');
   const win = BrowserWindow.fromWebContents(event.sender);
   const result = await dialog.showOpenDialog(win, {
     title: 'Select Patient Photo',
@@ -565,6 +607,7 @@ ipcMain.handle('pick-avatar', async (event, patientId) => {
 });
 
 ipcMain.handle('get-avatar', (event, avatarPath) => {
+  requireSession('get-avatar');
   if (!avatarPath || !fs.existsSync(avatarPath)) return null;
   try {
     const buf = fs.readFileSync(avatarPath);
@@ -577,6 +620,7 @@ ipcMain.handle('get-avatar', (event, avatarPath) => {
 });
 
 ipcMain.handle('remove-avatar', (event, patientId, avatarPath) => {
+  requireSession('remove-avatar');
   if (avatarPath && fs.existsSync(avatarPath)) {
     try { fs.unlinkSync(avatarPath); } catch { /* ignore */ }
   }
@@ -584,12 +628,12 @@ ipcMain.handle('remove-avatar', (event, patientId, avatarPath) => {
   return true;
 });
 
-ipcMain.handle('db-check-appointment-conflict', (event, date, time, duration, excludeId) => {
+handleRead('db-check-appointment-conflict', (event, date, time, duration, excludeId) => {
   if (!dbModule) return null;
   return dbModule.checkAppointmentConflict(date, time, duration, excludeId);
 });
 
-ipcMain.handle('db-get-patient-notes', (event, patientId) => {
+handleRead('db-get-patient-notes', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getPatientNotes(patientId);
 });
@@ -610,7 +654,7 @@ handleWrite('db-delete-patient-note', (event, noteId) => {
 });
 
 // Patient Instructions
-ipcMain.handle('db-get-patient-instructions', (event, patientId) => {
+handleRead('db-get-patient-instructions', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getPatientInstructions(patientId);
 });
@@ -626,17 +670,17 @@ handleWrite('db-delete-patient-instruction', (event, id) => {
 });
 
 // Patient Reminders
-ipcMain.handle('db-get-patient-reminders', (event, patientId) => {
+handleRead('db-get-patient-reminders', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getPatientReminders(patientId);
 });
 
-ipcMain.handle('db-get-all-pending-reminders', () => {
+handleRead('db-get-all-pending-reminders', () => {
   if (!dbModule) return [];
   return dbModule.getAllPendingReminders();
 });
 
-ipcMain.handle('db-get-pending-reminder-count', () => {
+handleRead('db-get-pending-reminder-count', () => {
   if (!dbModule) return 0;
   return dbModule.getPendingReminderCount();
 });
@@ -662,58 +706,58 @@ handleWrite('db-delete-reminder', (event, id) => {
 });
 
 // Analytics
-ipcMain.handle('db-get-patient-count', () => {
+handleRead('db-get-patient-count', () => {
   if (!dbModule) return 0;
   return dbModule.getPatientCount();
 });
 
-ipcMain.handle('db-get-today-appointment-count', () => {
+handleRead('db-get-today-appointment-count', () => {
   if (!dbModule) return 0;
   return dbModule.getTodayAppointmentCount();
 });
 
-ipcMain.handle('db-get-pending-billing-total', () => {
+handleRead('db-get-pending-billing-total', () => {
   if (!dbModule) return 0;
   return dbModule.getPendingBillingTotal();
 });
 
-ipcMain.handle('db-get-upcoming-appointments', (event, limit) => {
+handleRead('db-get-upcoming-appointments', (event, limit) => {
   if (!dbModule) return [];
   return dbModule.getUpcomingAppointments(limit);
 });
 
-ipcMain.handle('db-get-recent-patients', (event, limit) => {
+handleRead('db-get-recent-patients', (event, limit) => {
   if (!dbModule) return [];
   return dbModule.getRecentPatients(limit);
 });
 
-ipcMain.handle('db-get-all-billing-items', () => {
+handleRead('db-get-all-billing-items', () => {
   if (!dbModule) return [];
   return dbModule.getAllBillingItems();
 });
 
-ipcMain.handle('db-get-billing-stats', () => {
+handleRead('db-get-billing-stats', () => {
   if (!dbModule) return { totalOutstanding: 0, paidThisMonth: 0 };
   return dbModule.getBillingStats();
 });
 
-ipcMain.handle('db-get-appointment-stats', () => {
+handleRead('db-get-appointment-stats', () => {
   if (!dbModule) return { total: 0, completed: 0, cancelled: 0 };
   return dbModule.getAppointmentStats();
 });
 
-ipcMain.handle('db-get-treatment-stats', () => {
+handleRead('db-get-treatment-stats', () => {
   if (!dbModule) return [];
   return dbModule.getTreatmentStats();
 });
 
 // Procedure Templates
-ipcMain.handle('db-get-procedure-templates', () => {
+handleRead('db-get-procedure-templates', () => {
   if (!dbModule) return [];
   return dbModule.getProcedureTemplates();
 });
 
-ipcMain.handle('db-get-procedure-template-by-code', (event, code) => {
+handleRead('db-get-procedure-template-by-code', (event, code) => {
   if (!dbModule) return null;
   return dbModule.getProcedureTemplateByCode(code);
 });
@@ -738,7 +782,7 @@ handleWrite('db-delete-builtin-procedure-templates', () => {
   return dbModule.deleteBuiltInProcedureTemplates();
 });
 
-ipcMain.handle('db-get-procedure-template-count', () => {
+handleRead('db-get-procedure-template-count', () => {
   if (!dbModule) return 0;
   return dbModule.getProcedureTemplateCount();
 });
@@ -749,12 +793,12 @@ handleWrite('db-seed-procedure-templates', (event, procedures) => {
 });
 
 // Inventory
-ipcMain.handle('db-get-inventory-items', () => {
+handleRead('db-get-inventory-items', () => {
   if (!dbModule) return [];
   return dbModule.getInventoryItems();
 });
 
-ipcMain.handle('db-get-inventory-item-by-id', (event, id) => {
+handleRead('db-get-inventory-item-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getInventoryItemById(id);
 });
@@ -779,13 +823,13 @@ handleWrite('db-adjust-inventory-stock', (event, id, adjustment) => {
   return dbModule.adjustInventoryStock(id, adjustment);
 });
 
-ipcMain.handle('db-get-low-stock-items', () => {
+handleRead('db-get-low-stock-items', () => {
   if (!dbModule) return [];
   return dbModule.getLowStockItems();
 });
 
 // Expense Categories
-ipcMain.handle('db-get-expense-categories', () => {
+handleRead('db-get-expense-categories', () => {
   if (!dbModule) return [];
   return dbModule.getExpenseCategories();
 });
@@ -806,12 +850,12 @@ handleWrite('db-delete-expense-category', (event, id) => {
 });
 
 // Expenses
-ipcMain.handle('db-get-expenses', (event, dateRange) => {
+handleRead('db-get-expenses', (event, dateRange) => {
   if (!dbModule) return [];
   return dbModule.getExpenses(dateRange);
 });
 
-ipcMain.handle('db-get-expense-by-id', (event, id) => {
+handleRead('db-get-expense-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getExpenseById(id);
 });
@@ -831,28 +875,28 @@ handleWrite('db-delete-expense', (event, id) => {
   return dbModule.deleteExpense(id);
 });
 
-ipcMain.handle('db-get-expenses-by-category', (event, category, dateRange) => {
+handleRead('db-get-expenses-by-category', (event, category, dateRange) => {
   if (!dbModule) return [];
   return dbModule.getExpensesByCategory(category, dateRange);
 });
 
-ipcMain.handle('db-get-expense-summary', (event, dateRange) => {
+handleRead('db-get-expense-summary', (event, dateRange) => {
   if (!dbModule) return [];
   return dbModule.getExpenseSummary(dateRange);
 });
 
-ipcMain.handle('db-get-total-expenses', (event, dateRange) => {
+handleRead('db-get-total-expenses', (event, dateRange) => {
   if (!dbModule) return 0;
   return dbModule.getTotalExpenses(dateRange);
 });
 
 // Labs
-ipcMain.handle('db-get-labs', () => {
+handleRead('db-get-labs', () => {
   if (!dbModule) return [];
   return dbModule.getLabs();
 });
 
-ipcMain.handle('db-get-lab-by-id', (event, id) => {
+handleRead('db-get-lab-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getLabById(id);
 });
@@ -873,12 +917,12 @@ handleWrite('db-delete-lab', (event, id) => {
 });
 
 // Lab Requests
-ipcMain.handle('db-get-lab-requests', (event, patientId) => {
+handleRead('db-get-lab-requests', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getLabRequests(patientId);
 });
 
-ipcMain.handle('db-get-lab-request-by-id', (event, id) => {
+handleRead('db-get-lab-request-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getLabRequestById(id);
 });
@@ -898,59 +942,65 @@ handleWrite('db-delete-lab-request', (event, id) => {
   return dbModule.deleteLabRequest(id);
 });
 
-ipcMain.handle('db-get-lab-requests-by-status', (event, status) => {
+handleRead('db-get-lab-requests-by-status', (event, status) => {
   if (!dbModule) return [];
   return dbModule.getLabRequestsByStatus(status);
 });
 
-ipcMain.handle('db-get-pending-lab-requests', () => {
+handleRead('db-get-pending-lab-requests', () => {
   if (!dbModule) return [];
   return dbModule.getPendingLabRequests();
 });
 
-ipcMain.handle('db-get-lab-request-count', () => {
+handleRead('db-get-lab-request-count', () => {
   if (!dbModule) return 0;
   return dbModule.getLabRequestCount();
 });
 
-ipcMain.handle('db-get-pending-lab-request-count', () => {
+handleRead('db-get-pending-lab-request-count', () => {
   if (!dbModule) return 0;
   return dbModule.getPendingLabRequestCount();
 });
 
 // Settings
-ipcMain.handle('db-get-clinic-info', () => {
+handleRead('db-get-clinic-info', () => {
   if (!dbModule) return null;
   return dbModule.getClinicInfo();
 });
 
 handleWrite('db-set-clinic-info', (event, info) => {
-  assertPermission('db-set-clinic-info', 'manage_settings');
   if (!dbModule) return;
   return dbModule.setClinicInfo(info);
 });
 
 // Users
-ipcMain.handle('db-get-users', () => {
+handleRead('db-get-users', () => {
   if (!dbModule) return [];
   return dbModule.getUsers();
 });
 
-ipcMain.handle('db-get-user-by-id', (event, id) => {
+handleRead('db-get-user-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getUserById(id);
 });
 
-ipcMain.handle('db-get-user-by-username', (event, username) => {
+handleRead('db-get-user-by-username', (event, username) => {
   if (!dbModule) return null;
   return dbModule.getUserByUsername(username);
 });
 
-ipcMain.handle('db-authenticate-user', async (event, username, password) => {
+handleRead('db-authenticate-user', async (event, username, password) => {
   if (!dbModule) return null;
   try {
-    return await dbModule.authenticateUser(username, password);
+    const user = await dbModule.authenticateUser(username, password);
+    // Establishing the session here, rather than trusting a later call from
+    // the renderer, is what makes every permission check below meaningful.
+    currentSessionUserId = user ? user.id : null;
+    if (user) log('info', `[Auth] Session established for user ${user.id} (${user.role})`);
+    else log('warn', `[Auth] Failed sign-in attempt for "${username}"`);
+    return user;
   } catch (e) {
+    currentSessionUserId = null;
     log('error', `[Auth] authenticateUser failed: ${e.message}`);
     return null;
   }
@@ -962,7 +1012,6 @@ handleWrite('db-change-password', async (event, userId, currentPassword, newPass
 });
 
 handleWrite('db-add-user', async (event, user) => {
-  assertPermission('db-add-user', 'manage_users');
   if (!dbModule) return null;
   if (!user || typeof user !== 'object') throw new Error('Invalid user data');
   if (!user.username || !user.password || !user.role) throw new Error('username, password, and role are required');
@@ -973,11 +1022,15 @@ handleWrite('db-add-user', async (event, user) => {
 
 handleWrite('db-update-user', async (event, id, user) => {
   if (!validateId(id)) throw new Error('Invalid user ID');
-  // Allow users to update their own record (e.g. name/email); role changes need manage_users
-  const isSelf = currentSessionUserId && Number(id) === currentSessionUserId;
-  if (!isSelf) assertPermission('db-update-user', 'manage_users');
   if (!dbModule) return;
+  // The table's selfOnly flag already let this through for the caller's own
+  // record. Changing a role is different: without this check any signed-in
+  // user could promote their own account to admin.
   if (user?.role) {
+    const session = currentSession();
+    if (!roleHas(session?.role, 'manage_users')) {
+      throw denied({ error: 'Changing a role requires manage_users', status: 403 }, 'db-update-user');
+    }
     const validRoles = ['admin', 'provider', 'receptionist'];
     if (!validRoles.includes(user.role)) throw new Error('Invalid role');
   }
@@ -985,7 +1038,6 @@ handleWrite('db-update-user', async (event, id, user) => {
 });
 
 handleWrite('db-delete-user', (event, id) => {
-  assertPermission('db-delete-user', 'manage_users');
   if (!validateId(id)) throw new Error('Invalid user ID');
   if (!dbModule) return;
   return dbModule.deleteUser(id);
@@ -997,28 +1049,28 @@ handleWrite('db-log-activity', (event, activity) => {
   return dbModule.logActivity(activity);
 });
 
-ipcMain.handle('db-get-activity-log', (event, limit, userId, action, offset) => {
+handleRead('db-get-activity-log', (event, limit, userId, action, offset) => {
   if (!dbModule) return [];
   return dbModule.getActivityLog(limit, userId, action, offset);
 });
 
-ipcMain.handle('db-count-activity-log', (event, userId, action) => {
+handleRead('db-count-activity-log', (event, userId, action) => {
   if (!dbModule) return 0;
   return dbModule.countActivityLog(userId, action);
 });
 
-ipcMain.handle('db-get-overdue-billing-patients', (event, daysPastDue) => {
+handleRead('db-get-overdue-billing-patients', (event, daysPastDue) => {
   if (!dbModule) return { patientCount: 0, totalAmount: 0 };
   return dbModule.getOverdueBillingPatients(daysPastDue);
 });
 
 // Providers
-ipcMain.handle('db-get-providers', () => {
+handleRead('db-get-providers', () => {
   if (!dbModule) return [];
   return dbModule.getProviders();
 });
 
-ipcMain.handle('db-get-provider-by-id', (event, id) => {
+handleRead('db-get-provider-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getProviderById(id);
 });
@@ -1039,12 +1091,12 @@ handleWrite('db-delete-provider', (event, id) => {
 });
 
 // Payment Plans
-ipcMain.handle('db-get-payment-plans', (event, patientId) => {
+handleRead('db-get-payment-plans', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getPaymentPlans(patientId);
 });
 
-ipcMain.handle('db-get-payment-plan-by-id', (event, id) => {
+handleRead('db-get-payment-plan-by-id', (event, id) => {
   if (!dbModule) return null;
   return dbModule.getPaymentPlanById(id);
 });
@@ -1064,7 +1116,7 @@ handleWrite('db-delete-payment-plan', (event, id) => {
   return dbModule.deletePaymentPlan(id);
 });
 
-ipcMain.handle('db-get-payment-installments', (event, planId) => {
+handleRead('db-get-payment-installments', (event, planId) => {
   if (!dbModule) return [];
   return dbModule.getPaymentInstallments(planId);
 });
@@ -1080,7 +1132,7 @@ handleWrite('db-update-payment-installment', (event, id, installment) => {
 });
 
 // Global Search
-ipcMain.handle('db-global-search', (event, query, limit) => {
+handleRead('db-global-search', (event, query, limit) => {
   if (!dbModule) return { patients: [], appointments: [], billing: [] };
   return dbModule.globalSearch(query, limit);
 });

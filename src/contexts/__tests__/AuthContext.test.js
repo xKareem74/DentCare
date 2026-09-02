@@ -28,12 +28,17 @@ beforeEach(() => {
   window.electronAPI.database.getUserById.mockResolvedValue(null);
   window.electronAPI.database.getUsers.mockResolvedValue([]);
   window.electronAPI.database.authenticateUser.mockResolvedValue(null);
+  // The main process owns the session; the renderer asks who is signed in.
+  window.electronAPI.getSession = jest.fn().mockResolvedValue(null);
+  window.electronAPI.clearSession = jest.fn().mockResolvedValue(undefined);
 });
 
 describe('AuthContext — initial state', () => {
   it('starts unauthenticated after loading', async () => {
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
     expect(auth.isAuthenticated).toBe(false);
     expect(auth.user).toBeNull();
@@ -44,7 +49,9 @@ describe('AuthContext — login', () => {
   it('sets isAuthenticated on successful login', async () => {
     window.electronAPI.database.authenticateUser.mockResolvedValue(mockUser);
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
 
     let result;
@@ -57,22 +64,30 @@ describe('AuthContext — login', () => {
     expect(auth.user).toEqual(mockUser);
   });
 
-  it('stores session in sessionStorage on success', async () => {
+  it('leaves session ownership to the main process', async () => {
     window.electronAPI.database.authenticateUser.mockResolvedValue(mockUser);
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
 
-    await act(async () => { await auth.login('admin', 'admin123'); });
+    await act(async () => {
+      await auth.login('admin', 'admin123');
+    });
 
-    const stored = JSON.parse(sessionStorage.getItem('dentcare_session'));
-    expect(stored).toEqual({ userId: mockUser.id });
+    // Nothing is written to storage, and the renderer never tells main who it
+    // is — authenticateUser establishes the session inside main instead.
+    expect(sessionStorage.getItem('dentcare_session')).toBeNull();
+    expect(window.electronAPI.setSession).toBeUndefined();
   });
 
   it('returns error on wrong password', async () => {
     window.electronAPI.database.authenticateUser.mockResolvedValue(null);
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
 
     let result;
@@ -87,28 +102,42 @@ describe('AuthContext — login', () => {
 });
 
 describe('AuthContext — session restore', () => {
-  it('restores session from sessionStorage on mount', async () => {
-    sessionStorage.setItem('dentcare_session', JSON.stringify({ userId: 1 }));
-    window.electronAPI.database.getUserById.mockResolvedValue(mockUser);
+  it('restores the session the main process reports', async () => {
+    window.electronAPI.getSession.mockResolvedValue(mockUser);
 
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
 
     await waitFor(() => expect(auth.isLoading).toBe(false));
     expect(auth.isAuthenticated).toBe(true);
     expect(auth.user).toEqual(mockUser);
   });
 
-  it('clears invalid session from sessionStorage', async () => {
-    sessionStorage.setItem('dentcare_session', JSON.stringify({ userId: 99 }));
-    window.electronAPI.database.getUserById.mockResolvedValue(null);
+  it('stays signed out when main reports no session', async () => {
+    window.electronAPI.getSession.mockResolvedValue(null);
 
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
 
     await waitFor(() => expect(auth.isLoading).toBe(false));
     expect(auth.isAuthenticated).toBe(false);
-    expect(sessionStorage.getItem('dentcare_session')).toBeNull();
+    expect(auth.user).toBeNull();
+  });
+
+  it('stays signed out when the session lookup fails', async () => {
+    window.electronAPI.getSession.mockRejectedValue(new Error('IPC down'));
+
+    let auth;
+    renderAuth((v) => {
+      auth = v;
+    });
+
+    await waitFor(() => expect(auth.isLoading).toBe(false));
+    expect(auth.isAuthenticated).toBe(false);
   });
 });
 
@@ -116,12 +145,18 @@ describe('AuthContext — logout', () => {
   it('clears auth state and localStorage', async () => {
     window.electronAPI.database.authenticateUser.mockResolvedValue(mockUser);
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
-    await act(async () => { await auth.login('admin', 'admin123'); });
+    await act(async () => {
+      await auth.login('admin', 'admin123');
+    });
     expect(auth.isAuthenticated).toBe(true);
 
-    act(() => { auth.logout(); });
+    act(() => {
+      auth.logout();
+    });
 
     expect(auth.isAuthenticated).toBe(false);
     expect(auth.user).toBeNull();
@@ -133,9 +168,13 @@ describe('AuthContext — hasPermission', () => {
   it('admin has all permissions', async () => {
     window.electronAPI.database.authenticateUser.mockResolvedValue(mockUser);
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
-    await act(async () => { await auth.login('admin', 'admin123'); });
+    await act(async () => {
+      await auth.login('admin', 'admin123');
+    });
 
     expect(auth.hasPermission('delete_patient')).toBe(true);
     expect(auth.hasPermission('manage_expenses')).toBe(true);
@@ -145,9 +184,13 @@ describe('AuthContext — hasPermission', () => {
   it('provider has limited permissions', async () => {
     window.electronAPI.database.authenticateUser.mockResolvedValue(mockProvider);
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
-    await act(async () => { await auth.login('doc', 'pass'); });
+    await act(async () => {
+      await auth.login('doc', 'pass');
+    });
 
     expect(auth.hasPermission('view_reports')).toBe(true);
     expect(auth.hasPermission('delete_patient')).toBe(false);
@@ -157,9 +200,13 @@ describe('AuthContext — hasPermission', () => {
   it('receptionist has minimal permissions', async () => {
     window.electronAPI.database.authenticateUser.mockResolvedValue(mockReceptionist);
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
-    await act(async () => { await auth.login('rec', 'pass'); });
+    await act(async () => {
+      await auth.login('rec', 'pass');
+    });
 
     expect(auth.hasPermission('view_inventory')).toBe(true);
     expect(auth.hasPermission('view_reports')).toBe(false);
@@ -168,7 +215,9 @@ describe('AuthContext — hasPermission', () => {
 
   it('returns false when not logged in', async () => {
     let auth;
-    renderAuth((v) => { auth = v; });
+    renderAuth((v) => {
+      auth = v;
+    });
     await waitFor(() => expect(auth.isLoading).toBe(false));
 
     expect(auth.hasPermission('view_reports')).toBe(false);
