@@ -1,29 +1,109 @@
 /**
- * Express server module for local network access to DentCare
- * Allows browser clients on the LAN to use the same React UI
- * by forwarding database calls over HTTP to the main process dbModule.
+ * Express server for local network access to DentCare.
+ *
+ * Browser clients on the LAN run the same React bundle as the desktop app and
+ * reach the database over HTTP instead of IPC. Authorisation is shared with
+ * the IPC path via db-permissions.js, so both transports enforce the same
+ * rules.
+ *
+ * Transport note: this speaks plain HTTP. Sign-in credentials and patient data
+ * are readable by anyone able to observe the network, so it belongs on a
+ * trusted clinic LAN (WPA2/3, no guest access). Adding TLS is the next step if
+ * the network is shared.
  */
 
 const express = require('express');
 const path = require('path');
+const crypto = require('crypto');
+const { authorise, methodSpec } = require('./db-permissions.js');
 
-// Write-method pattern: methods that modify data
-const WRITE_PATTERN = /^(add|update|delete|upsert|set|adjust|seed|log)/;
+// Files in public/ that are server-side source, not browser assets. Without
+// this the static handler happily serves main.js and database-main.js — the
+// entire schema and business logic — to anyone on the network.
+const SERVER_ONLY_FILES = new Set([
+  'main.js',
+  'preload.js',
+  'database-main.js',
+  'db-permissions.js',
+  'server.js'
+]);
+
+// Sign-in throttling, per client address.
+const MAX_FAILED_ATTEMPTS = 10;
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+// Fallback idle timeout when the setting is absent. 0 means "never expire".
+const DEFAULT_SESSION_MINUTES = 30;
 
 /**
  * Start the Express server.
  * @param {object} dbModule - The database-main.js module
  * @param {number} port - Port to listen on (default 3000)
- * @param {function} onWrite - Callback when a browser client writes data (notifies Electron renderer)
+ * @param {function} onWrite - Called when a browser client writes; notifies the Electron renderer
+ * @param {function} log - Optional logger (level, message)
  * @returns {object} { server, broadcast }
  */
-function startServer(dbModule, port = 3000, onWrite) {
+function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
   const app = express();
 
-  // SSE client connections
-  const sseClients = [];
+  // ----- sessions ---------------------------------------------------------
+  // token -> { userId, role, username, expiresAt }
+  const sessions = new Map();
+  // client address -> { failures, lockedUntil }
+  const attempts = new Map();
 
-  // Debounced broadcast to avoid flooding during bulk operations
+  function idleTimeoutMs() {
+    try {
+      const raw = dbModule.getSetting('session_timeout_minutes');
+      const minutes = raw === null || raw === undefined ? DEFAULT_SESSION_MINUTES : Number(raw);
+      if (!Number.isFinite(minutes) || minutes <= 0) return 0; // never expire
+      return minutes * 60 * 1000;
+    } catch {
+      return DEFAULT_SESSION_MINUTES * 60 * 1000;
+    }
+  }
+
+  function createSession(user) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const ttl = idleTimeoutMs();
+    sessions.set(token, {
+      userId: user.id,
+      role: user.role,
+      username: user.username,
+      expiresAt: ttl ? Date.now() + ttl : Infinity
+    });
+    return token;
+  }
+
+  // Resolves the bearer token to a session, sliding its expiry on each use so
+  // an active client is not signed out mid-task.
+  function sessionFor(req) {
+    const header = req.get('authorization') || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return null;
+    const session = sessions.get(token);
+    if (!session) return null;
+    if (Date.now() > session.expiresAt) {
+      sessions.delete(token);
+      return null;
+    }
+    const ttl = idleTimeoutMs();
+    session.expiresAt = ttl ? Date.now() + ttl : Infinity;
+    return session;
+  }
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const [token, session] of sessions) {
+      if (now > session.expiresAt) sessions.delete(token);
+    }
+    for (const [addr, record] of attempts) {
+      if (record.lockedUntil && now > record.lockedUntil) attempts.delete(addr);
+    }
+  }, 60_000).unref();
+
+  // ----- change notifications --------------------------------------------
+  const sseClients = [];
   let broadcastTimer = null;
   function broadcast() {
     if (broadcastTimer) return;
@@ -32,69 +112,165 @@ function startServer(dbModule, port = 3000, onWrite) {
       const data = `data: ${JSON.stringify({ type: 'data-changed' })}\n\n`;
       for (let i = sseClients.length - 1; i >= 0; i--) {
         try {
-          sseClients[i].write(data);
-        } catch (e) {
+          sseClients[i].res.write(data);
+        } catch {
           sseClients.splice(i, 1);
         }
       }
     }, 500);
   }
 
-  // Parse JSON request bodies (limit to 10MB for image data)
   app.use(express.json({ limit: '10mb' }));
 
-  // Serve static files from the public directory (bundle.js, index.html, chunks, etc.)
-  const publicDir = path.join(__dirname);
-  app.use(express.static(publicDir));
+  // Never serve main-process source over the network.
+  app.use((req, res, next) => {
+    let name;
+    try {
+      name = path.basename(decodeURIComponent(req.path));
+    } catch {
+      return res.status(400).json({ error: 'Bad request' });
+    }
+    if (SERVER_ONLY_FILES.has(name)) return res.status(404).end();
+    return next();
+  });
 
-  // SSE endpoint for real-time data sync
+  app.use(express.static(path.join(__dirname)));
+
+  // ----- authentication ---------------------------------------------------
+
+  app.post('/api/auth/login', async (req, res) => {
+    const addr = req.ip || req.socket.remoteAddress || 'unknown';
+    const record = attempts.get(addr) || { failures: 0, lockedUntil: 0 };
+
+    if (record.lockedUntil && Date.now() < record.lockedUntil) {
+      const seconds = Math.ceil((record.lockedUntil - Date.now()) / 1000);
+      log('warn', `[Server] Sign-in blocked for ${addr}, ${seconds}s remaining`);
+      return res
+        .status(429)
+        .json({ error: `Too many failed attempts. Try again in ${seconds} seconds.` });
+    }
+
+    const { username, password } = req.body || {};
+    if (typeof username !== 'string' || typeof password !== 'string') {
+      return res.status(400).json({ error: 'Username and password are required' });
+    }
+
+    let user = null;
+    try {
+      user = await dbModule.authenticateUser(username, password);
+    } catch (err) {
+      log('error', `[Server] authenticateUser failed: ${err.message}`);
+      return res.status(500).json({ error: 'Sign-in failed' });
+    }
+
+    if (!user) {
+      record.failures += 1;
+      if (record.failures >= MAX_FAILED_ATTEMPTS) {
+        record.lockedUntil = Date.now() + LOCKOUT_MS;
+        record.failures = 0;
+        log('warn', `[Server] Locking out ${addr} after repeated failures`);
+      }
+      attempts.set(addr, record);
+      // Deliberately vague: do not reveal whether the username exists.
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
+
+    attempts.delete(addr);
+    const token = createSession(user);
+    log('info', `[Server] ${username} signed in from ${addr}`);
+    return res.json({ token, user });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const header = req.get('authorization') || '';
+    if (header.startsWith('Bearer ')) sessions.delete(header.slice(7));
+    return res.json({ ok: true });
+  });
+
+  // Lets a reloaded browser client find out whether its stored token is still
+  // good, mirroring the desktop app's 'get-session'.
+  app.get('/api/auth/session', (req, res) => {
+    const session = sessionFor(req);
+    if (!session) return res.status(401).json({ error: 'Authentication required' });
+    return res.json({ user: dbModule.getUserById(session.userId) });
+  });
+
+  // ----- change stream ----------------------------------------------------
+
   app.get('/api/events', (req, res) => {
+    // The token arrives as a query parameter: EventSource cannot set headers.
+    const token = req.query.token;
+    const session = token ? sessions.get(token) : null;
+    if (!session || Date.now() > session.expiresAt) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
-      'Connection': 'keep-alive'
+      Connection: 'keep-alive'
     });
     res.write('\n');
-    sseClients.push(res);
+    const client = { res, token };
+    sseClients.push(client);
     req.on('close', () => {
-      const idx = sseClients.indexOf(res);
+      const idx = sseClients.indexOf(client);
       if (idx !== -1) sseClients.splice(idx, 1);
     });
   });
 
-  // Database RPC endpoint: POST /api/db/:method
-  // The client sends the actual dbModule function name directly.
+  // ----- database RPC -----------------------------------------------------
+
   app.post('/api/db/:method', (req, res) => {
     const method = req.params.method;
-    const { args } = req.body || {};
+    const args = Array.isArray(req.body && req.body.args) ? req.body.args : [];
 
-    // Check that the function exists on dbModule (and isn't initDatabase)
-    if (method === 'initDatabase' || typeof dbModule[method] !== 'function') {
-      return res.status(404).json({ error: 'Unknown method: ' + method });
+    // Sign-in has its own throttled route; allowing it here would be an
+    // unthrottled password oracle.
+    if (method === 'authenticateUser') {
+      return res.status(404).json({ error: 'Use /api/auth/login' });
+    }
+
+    const decision = authorise(sessionFor(req), method, args);
+    if (!decision.ok) {
+      if (decision.status !== 404) {
+        log('warn', `[Server] ${decision.error}: ${method}`);
+      }
+      return res.status(decision.status).json({ error: decision.error });
+    }
+
+    // Belt and braces: the table is the allow-list, but never dispatch to
+    // something that is not an own function of the module.
+    if (!Object.prototype.hasOwnProperty.call(dbModule, method) || typeof dbModule[method] !== 'function') {
+      return res.status(404).json({ error: `Unknown method: ${method}` });
     }
 
     try {
-      const result = dbModule[method](...(Array.isArray(args) ? args : []));
-      res.json({ result: result !== undefined ? result : null });
-
-      // If this was a write operation, broadcast to SSE clients and notify Electron
-      if (WRITE_PATTERN.test(method)) {
-        broadcast();
-        if (typeof onWrite === 'function') onWrite();
-      }
+      const result = dbModule[method](...args);
+      Promise.resolve(result)
+        .then((value) => {
+          res.json({ result: value === undefined ? null : value });
+          if (methodSpec(method).write) {
+            broadcast();
+            if (typeof onWrite === 'function') onWrite();
+          }
+        })
+        .catch((err) => {
+          log('error', `[Server] ${method} rejected: ${err.message}`);
+          res.status(500).json({ error: err.message });
+        });
     } catch (err) {
-      console.error('[Server] Error calling ' + method + ':', err.message);
+      log('error', `[Server] ${method} threw: ${err.message}`);
       res.status(500).json({ error: err.message });
     }
   });
 
-  // SPA fallback: serve index.html for any non-API GET request that isn't a static file
+  // SPA fallback for client-side routes.
   app.get('/{*splat}', (req, res) => {
-    res.sendFile(path.join(publicDir, 'index.html'));
+    res.sendFile(path.join(__dirname, 'index.html'));
   });
 
   const server = app.listen(port, '0.0.0.0', () => {
-    console.log('[INFO] Network server listening on port ' + port);
+    log('info', `[Server] Listening on port ${port}`);
   });
 
   return { server, broadcast };

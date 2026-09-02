@@ -1416,7 +1416,7 @@ app.whenReady().then(() => {
         }
       };
 
-      const result = startServer(dbModule, 3000, onWrite);
+      const result = startServer(dbModule, 3000, onWrite, log);
       broadcast = result.broadcast;
 
       // Log the LAN URL for the user
