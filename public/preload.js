@@ -344,6 +344,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
+  // Full backup: the database plus the image directories, unlike the partial
+  // JSON export in services/backup.js.
+  backupDatabase: () => ipcRenderer.invoke('backup-database'),
+
   // Avatar / photo management
   avatar: {
     pick: (patientId) => ipcRenderer.invoke('pick-avatar', patientId),

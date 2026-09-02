@@ -580,6 +580,56 @@ handleWrite('db-delete-appointment-series', (event, seriesId, fromDate) => {
   return dbModule.deleteAppointmentSeries(seriesId, fromDate);
 });
 
+// --- Full backup ---
+//
+// Writes a timestamped folder holding a consistent copy of the database plus
+// the image and avatar directories. The JSON export covers eight tables out of
+// twenty-one, so it cannot be the thing people rely on to not lose records.
+ipcMain.handle('backup-database', async (event) => {
+  requireSession('backup-database');
+  if (!dbModule) return { success: false, error: 'Database not available' };
+
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Choose where to save the backup',
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (result.canceled || !result.filePaths.length) return { success: false, canceled: true };
+
+  const target = path.join(result.filePaths[0], `dentcare-backup-${stamp}`);
+  try {
+    fs.mkdirSync(target, { recursive: true });
+    await dbModule.backupDatabaseTo(path.join(target, 'database.db'));
+
+    // Images live on disk and are only referenced by the database, so a
+    // database-only backup would restore rows pointing at missing files.
+    let filesCopied = 0;
+    for (const dir of ['avatars', 'patients']) {
+      const source = path.join(app.getPath('userData'), dir);
+      if (!fs.existsSync(source)) continue;
+      fs.cpSync(source, path.join(target, dir), { recursive: true });
+      filesCopied += 1;
+    }
+
+    const counts = dbModule.getDatabaseTableCounts();
+    fs.writeFileSync(
+      path.join(target, 'manifest.json'),
+      JSON.stringify(
+        { createdAt: new Date().toISOString(), appVersion: app.getVersion(), tables: counts },
+        null,
+        2
+      )
+    );
+
+    log('info', `[Backup] Written to ${target}`);
+    return { success: true, path: target, tables: counts, mediaDirs: filesCopied };
+  } catch (err) {
+    log('error', `[Backup] ${err.message}`);
+    return { success: false, error: err.message };
+  }
+});
+
 // --- Printing ---
 //
 // setWindowOpenHandler denies every popup, so the renderer's

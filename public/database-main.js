@@ -2088,6 +2088,31 @@ function getPendingLabRequestCount() {
   ).get().count;
 }
 
+/**
+ * Copy the whole database to a file, using SQLite's own backup API.
+ *
+ * The JSON export in services/backup.js covers eight tables out of twenty-one
+ * — it silently omits notes, instructions, reminders, inventory, expenses,
+ * categories, labs, lab requests, providers, payment plans, installments,
+ * users and settings — so restoring from it loses all of that. This copies
+ * everything, and is WAL-safe: db.backup() takes a consistent snapshot even
+ * while the app is running, which a plain file copy does not.
+ */
+function backupDatabaseTo(destPath) {
+  return db.backup(destPath);
+}
+
+function getDatabaseTableCounts() {
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .all();
+  const counts = {};
+  tables.forEach(({ name }) => {
+    counts[name] = db.prepare(`SELECT COUNT(*) AS n FROM "${name}"`).get().n;
+  });
+  return counts;
+}
+
 // ============================================
 // Settings Functions
 // ============================================
@@ -2499,6 +2524,8 @@ module.exports = {
   initDatabase,
   isDatabaseAvailable,
   getDatabasePath,
+  backupDatabaseTo,
+  getDatabaseTableCounts,
   generatePatientCode,
   findDuplicatePatients,
   getPatients,

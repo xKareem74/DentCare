@@ -291,6 +291,29 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('the unfiltered list carries it too',
         db.getAppointments().some((a) => a.patient_name === 'Nadia Farouk'), true);
 
+  console.log('\n--- backup copies the whole database (BUG-7) ---');
+  const counts = db.getDatabaseTableCounts();
+  check('every table is counted, not just the JSON export set',
+        Object.keys(counts).length >= 20, true);
+  const dest = path.join(tmp, 'backup-check.db');
+  await db.backupDatabaseTo(dest);
+  check('a backup file is written', fs.existsSync(dest), true);
+
+  const Sqlite2 = require('better-sqlite3');
+  const copy = new Sqlite2(dest, { readonly: true });
+  const copiedTables = copy
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    .all().map((r) => r.name);
+  check('the copy has the same tables', copiedTables.length, Object.keys(counts).length);
+  // Tables the JSON exporter omits entirely — the point of the finding.
+  ['patient_notes', 'inventory', 'expenses', 'labs', 'lab_requests',
+   'providers', 'payment_plans', 'users', 'settings'].forEach((t) => {
+    check(`  ${t} is in the backup`, copiedTables.includes(t), true);
+  });
+  check('row counts survive the copy',
+        copy.prepare('SELECT COUNT(*) AS n FROM patients').get().n, counts.patients);
+  copy.close();
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);
