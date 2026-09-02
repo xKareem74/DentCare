@@ -13,7 +13,7 @@ import {
   Menu,
   MenuItem,
   Stack,
-  Typography
+  Typography,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import PhoneIcon from '@mui/icons-material/Phone';
@@ -25,6 +25,7 @@ import MedicationIcon from '@mui/icons-material/Medication';
 import PrintIcon from '@mui/icons-material/Print';
 import EventIcon from '@mui/icons-material/Event';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import { formatCurrency } from '../../utils/currency';
 
 // Generate consistent color based on name
 const avatarColors = [
@@ -33,7 +34,7 @@ const avatarColors = [
   { bg: '#10b981', shadow: 'rgba(16, 185, 129, 0.3)' },
   { bg: '#f59e0b', shadow: 'rgba(245, 158, 11, 0.3)' },
   { bg: '#ec4899', shadow: 'rgba(236, 72, 153, 0.3)' },
-  { bg: '#14b8a6', shadow: 'rgba(20, 184, 166, 0.3)' }
+  { bg: '#14b8a6', shadow: 'rgba(20, 184, 166, 0.3)' },
 ];
 
 const getAvatarColor = (name) => {
@@ -54,7 +55,7 @@ function PatientCard({
 }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const menuOpen = Boolean(anchorEl);
-  
+
   const initials = `${patient.first_name?.[0] || ''}${patient.last_name?.[0] || ''}`.toUpperCase();
   const avatarColor = getAvatarColor(patient.first_name);
 
@@ -73,7 +74,7 @@ function PatientCard({
     handleMenuClose();
     if (action) action(patient);
   };
-  
+
   return (
     <Card
       onClick={onClick}
@@ -88,10 +89,12 @@ function PatientCard({
         boxShadow: isSelected ? '0 0 0 3px rgba(99,102,241,0.15)' : undefined,
         '&:hover': {
           transform: 'translateY(-4px)',
-          boxShadow: isSelected ? '0 0 0 3px rgba(99,102,241,0.15), 0 12px 24px -8px rgba(0,0,0,0.12)' : '0 12px 24px -8px rgba(0, 0, 0, 0.12)',
+          boxShadow: isSelected
+            ? '0 0 0 3px rgba(99,102,241,0.15), 0 12px 24px -8px rgba(0,0,0,0.12)'
+            : '0 12px 24px -8px rgba(0, 0, 0, 0.12)',
           borderColor: isSelected ? '#6366f1' : '#e2e8f0',
-          '& .patient-select-checkbox': { opacity: 1 }
-        }
+          '& .patient-select-checkbox': { opacity: 1 },
+        },
       }}
     >
       {/* Selection checkbox */}
@@ -106,7 +109,10 @@ function PatientCard({
             opacity: isSelected ? 1 : 0,
             transition: 'opacity 0.15s',
           }}
-          onClick={(e) => { e.stopPropagation(); onSelectToggle(patient.id); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectToggle(patient.id);
+          }}
         >
           <Checkbox
             checked={!!isSelected}
@@ -124,10 +130,10 @@ function PatientCard({
           left: 0,
           right: 0,
           height: 3,
-          background: `linear-gradient(90deg, ${avatarColor.bg} 0%, ${avatarColor.bg}88 100%)`
+          background: `linear-gradient(90deg, ${avatarColor.bg} 0%, ${avatarColor.bg}88 100%)`,
         }}
       />
-      
+
       <CardContent sx={{ p: 2.5, pt: 3 }}>
         <Stack spacing={2}>
           {/* Header with avatar and name */}
@@ -139,19 +145,19 @@ function PatientCard({
                 height: 50,
                 fontSize: 17,
                 fontWeight: 700,
-                boxShadow: `0 4px 12px ${avatarColor.shadow}`
+                boxShadow: `0 4px 12px ${avatarColor.shadow}`,
               }}
             >
               {initials || <PersonIcon />}
             </Avatar>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography 
-                variant="subtitle1" 
-                sx={{ 
-                  lineHeight: 1.3, 
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  lineHeight: 1.3,
                   fontWeight: 700,
-                  color: '#1e293b'
-                }} 
+                  color: '#1e293b',
+                }}
                 noWrap
               >
                 {patient.first_name} {patient.last_name}
@@ -166,7 +172,7 @@ function PatientCard({
                     fontWeight: 700,
                     bgcolor: '#e0e7ff',
                     color: '#4338ca',
-                    fontFamily: 'monospace'
+                    fontFamily: 'monospace',
                   }}
                 />
                 <Typography variant="caption" color="text.secondary">
@@ -174,13 +180,13 @@ function PatientCard({
                 </Typography>
               </Stack>
             </Box>
-            <IconButton 
-              size="small" 
+            <IconButton
+              size="small"
               onClick={handleMenuClick}
-              sx={{ 
+              sx={{
                 color: '#94a3b8',
                 transition: 'all 0.2s',
-                '&:hover': { color: avatarColor.bg, bgcolor: `${avatarColor.bg}15` }
+                '&:hover': { color: avatarColor.bg, bgcolor: `${avatarColor.bg}15` },
               }}
             >
               <MoreVertIcon sx={{ fontSize: 20 }} />
@@ -199,51 +205,63 @@ function PatientCard({
                   minWidth: 200,
                   borderRadius: 2,
                   boxShadow: '0 10px 40px rgba(0,0,0,0.15)',
-                  mt: 0.5
-                }
+                  mt: 0.5,
+                },
               }}
             >
               <MenuItem onClick={handleAction(onClick)} sx={{ py: 1.25 }}>
-                <ListItemIcon><OpenInNewIcon fontSize="small" sx={{ color: '#0ea5e9' }} /></ListItemIcon>
+                <ListItemIcon>
+                  <OpenInNewIcon fontSize="small" sx={{ color: '#0ea5e9' }} />
+                </ListItemIcon>
                 <ListItemText>View Details</ListItemText>
               </MenuItem>
               <Divider sx={{ my: 0.5 }} />
               <MenuItem onClick={handleAction(onAddProcedure)} sx={{ py: 1.25 }}>
-                <ListItemIcon><MedicalServicesIcon fontSize="small" sx={{ color: '#10b981' }} /></ListItemIcon>
+                <ListItemIcon>
+                  <MedicalServicesIcon fontSize="small" sx={{ color: '#10b981' }} />
+                </ListItemIcon>
                 <ListItemText>Add Procedure</ListItemText>
               </MenuItem>
               <MenuItem onClick={handleAction(onAddPrescription)} sx={{ py: 1.25 }}>
-                <ListItemIcon><MedicationIcon fontSize="small" sx={{ color: '#8b5cf6' }} /></ListItemIcon>
+                <ListItemIcon>
+                  <MedicationIcon fontSize="small" sx={{ color: '#8b5cf6' }} />
+                </ListItemIcon>
                 <ListItemText>Add Prescription</ListItemText>
               </MenuItem>
               <MenuItem onClick={handleAction(onAddAppointment)} sx={{ py: 1.25 }}>
-                <ListItemIcon><EventIcon fontSize="small" sx={{ color: '#f59e0b' }} /></ListItemIcon>
+                <ListItemIcon>
+                  <EventIcon fontSize="small" sx={{ color: '#f59e0b' }} />
+                </ListItemIcon>
                 <ListItemText>Book Appointment</ListItemText>
               </MenuItem>
               <MenuItem onClick={handleAction(onPrint)} sx={{ py: 1.25 }}>
-                <ListItemIcon><PrintIcon fontSize="small" sx={{ color: '#64748b' }} /></ListItemIcon>
+                <ListItemIcon>
+                  <PrintIcon fontSize="small" sx={{ color: '#64748b' }} />
+                </ListItemIcon>
                 <ListItemText>Print Summary</ListItemText>
               </MenuItem>
               <Divider sx={{ my: 0.5 }} />
               <MenuItem onClick={handleAction(onDelete)} sx={{ py: 1.25, color: 'error.main' }}>
-                <ListItemIcon><DeleteIcon fontSize="small" color="error" /></ListItemIcon>
+                <ListItemIcon>
+                  <DeleteIcon fontSize="small" color="error" />
+                </ListItemIcon>
                 <ListItemText>Delete Patient</ListItemText>
               </MenuItem>
             </Menu>
           </Stack>
-          
+
           {/* Contact info and status chips */}
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            {patient.balance > 0 && (
+            {patient.outstanding_balance > 0 && (
               <Chip
-                label={`£${patient.balance} due`}
+                label={`${formatCurrency(patient.outstanding_balance)} due`}
                 size="small"
                 sx={{
                   backgroundColor: '#fef3c7',
                   color: '#b45309',
                   fontWeight: 600,
                   fontSize: 11,
-                  height: 24
+                  height: 24,
                 }}
               />
             )}
@@ -258,7 +276,7 @@ function PatientCard({
                   fontSize: 11,
                   borderColor: '#e2e8f0',
                   color: '#64748b',
-                  '& .MuiChip-icon': { color: '#94a3b8' }
+                  '& .MuiChip-icon': { color: '#94a3b8' },
                 }}
               />
             )}
@@ -275,7 +293,7 @@ function PatientCard({
                   color: '#64748b',
                   maxWidth: 160,
                   '& .MuiChip-icon': { color: '#94a3b8' },
-                  '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' }
+                  '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' },
                 }}
               />
             )}
@@ -284,7 +302,9 @@ function PatientCard({
           {/* Patient Tags */}
           {(() => {
             const tags = patient.tags
-              ? (Array.isArray(patient.tags) ? patient.tags : JSON.parse(patient.tags || '[]'))
+              ? Array.isArray(patient.tags)
+                ? patient.tags
+                : JSON.parse(patient.tags || '[]')
               : [];
             return tags.length > 0 ? (
               <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
@@ -298,7 +318,7 @@ function PatientCard({
                       fontSize: 10,
                       fontWeight: 600,
                       bgcolor: '#e0e7ff',
-                      color: '#4338ca'
+                      color: '#4338ca',
                     }}
                   />
                 ))}
@@ -311,7 +331,7 @@ function PatientCard({
                       fontSize: 10,
                       fontWeight: 600,
                       bgcolor: '#f1f5f9',
-                      color: '#64748b'
+                      color: '#64748b',
                     }}
                   />
                 )}

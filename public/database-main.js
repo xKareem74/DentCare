@@ -6,6 +6,13 @@
 const path = require('path');
 const fs = require('fs');
 const bcrypt = require('bcryptjs');
+const {
+  outstanding: outstandingFor,
+  applyPayment,
+  SQL_OUTSTANDING,
+  SQL_COLLECTED,
+  SQL_CHARGE_DATE
+} = require('./billing-math.js');
 
 const BCRYPT_ROUNDS = 10;
 
@@ -673,12 +680,37 @@ function findDuplicatePatients(firstName, lastName, phone) {
   });
 }
 
+// patients.balance is written only at INSERT and never recomputed, so it has
+// been 0 for every patient created through the UI while the "£X due" chip, the
+// has-balance filter, the balance sort and the CSV export all read it. The
+// real figure is derived from billing instead and exposed as
+// `outstanding_balance`; the stored column is left in place but is no longer
+// read or written (see collectPatientFields).
+//
+// One grouped pass over billing rather than a correlated subquery per row.
 function getPatients() {
-  return db.prepare('SELECT * FROM patients ORDER BY last_name').all();
+  return db
+    .prepare(
+      `SELECT patients.*, COALESCE(owed.total, 0) AS outstanding_balance
+       FROM patients
+       LEFT JOIN (
+         SELECT patient_id, SUM(${SQL_OUTSTANDING}) AS total
+         FROM billing GROUP BY patient_id
+       ) AS owed ON owed.patient_id = patients.id
+       ORDER BY patients.last_name`
+    )
+    .all();
 }
 
 function getPatientById(id) {
-  return db.prepare('SELECT * FROM patients WHERE id = ?').get(toNumber(id));
+  return db
+    .prepare(
+      `SELECT patients.*,
+              (SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0)
+               FROM billing WHERE billing.patient_id = patients.id) AS outstanding_balance
+       FROM patients WHERE patients.id = ?`
+    )
+    .get(toNumber(id));
 }
 
 // Patient columns are read from the live schema rather than hardcoded. The
@@ -692,7 +724,9 @@ function getPatientColumns() {
     patientColumnsCache = db
       .prepare('PRAGMA table_info(patients)')
       .all()
-      .filter((col) => col.name !== 'id')
+      // `balance` is derived from billing (see getPatients); writing the stale
+    // stored column back would only spread confusion.
+    .filter((col) => col.name !== 'id' && col.name !== 'balance')
       .map((col) => ({
         name: col.name,
         numeric: /INT|REAL|NUMERIC|DECIMAL|DOUB|FLOA/i.test(col.type || '')
@@ -960,11 +994,31 @@ function updateBillingItem(id, updates) {
 }
 
 function updateBillingStatus(id, status, paidAmount) {
-  if (paidAmount !== null && paidAmount !== undefined) {
-    db.prepare('UPDATE billing SET status = ?, paid_amount = COALESCE(paid_amount, 0) + ? WHERE id = ?').run(status, parseFloat(paidAmount), toNumber(id));
-  } else {
-    db.prepare('UPDATE billing SET status = ? WHERE id = ?').run(status, toNumber(id));
+  const billingId = toNumber(id);
+
+  // Status-only change: honour what the caller asked for.
+  if (paidAmount === null || paidAmount === undefined) {
+    db.prepare('UPDATE billing SET status = ? WHERE id = ?').run(status, billingId);
+    return { accepted: 0, status };
   }
+
+  // Recording a payment. This used to be an unguarded
+  // `paid_amount = paid_amount + ?`, so a double-clicked payment posted twice
+  // and a line could be pushed past its total into credit. The amount is now
+  // clamped to what is still owed and the status is derived from the result
+  // rather than trusted from the caller — done in one transaction so a
+  // concurrent write cannot interleave between the read and the update.
+  return db.transaction(() => {
+    const item = db
+      .prepare('SELECT amount, discount, paid_amount FROM billing WHERE id = ?')
+      .get(billingId);
+    if (!item) return { accepted: 0, status: null, notFound: true };
+
+    const result = applyPayment(item, paidAmount);
+    db.prepare('UPDATE billing SET status = ?, paid_amount = ? WHERE id = ?')
+      .run(result.status, result.paid_amount, billingId);
+    return result;
+  })();
 }
 
 function deleteBillingItem(id) {
@@ -1326,7 +1380,11 @@ function getTodayAppointmentCount() {
 }
 
 function getPendingBillingTotal() {
-  const result = db.prepare("SELECT SUM(amount) as total FROM billing WHERE status != 'paid'").get();
+  // No status filter: a settled row contributes 0 by arithmetic, so this also
+  // copes with rows whose stored status drifted from their numbers.
+  const result = db
+    .prepare(`SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing`)
+    .get();
   return result.total || 0;
 }
 
@@ -1356,9 +1414,19 @@ function getBillingStats() {
   const now = new Date();
   const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   
-  const outstanding = db.prepare("SELECT SUM(amount) as total FROM billing WHERE status != 'paid'").get();
-  const paid = db.prepare("SELECT SUM(amount) as total FROM billing WHERE status = 'paid' AND created_at >= ?").get(startOfMonth);
-  
+  const outstanding = db
+    .prepare(`SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing`)
+    .get();
+  // "This month" means charges dated this month, not money received this
+  // month — the schema records no payment date. Previously this summed the
+  // full amount of fully-paid rows, so partial payments counted as nothing.
+  const paid = db
+    .prepare(
+      `SELECT COALESCE(SUM(${SQL_COLLECTED}), 0) AS total
+       FROM billing WHERE ${SQL_CHARGE_DATE} >= ?`
+    )
+    .get(startOfMonth);
+
   return {
     totalOutstanding: outstanding.total || 0,
     paidThisMonth: paid.total || 0
@@ -1444,11 +1512,10 @@ function seedProcedureTemplates(procedures) {
 }
 
 function getBillingBalance(id) {
-  const item = db.prepare('SELECT amount, paid_amount FROM billing WHERE id = ?').get(toNumber(id));
-  if (item) {
-    return parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0);
-  }
-  return 0;
+  const item = db
+    .prepare('SELECT amount, discount, paid_amount FROM billing WHERE id = ?')
+    .get(toNumber(id));
+  return item ? outstandingFor(item) : 0;
 }
 
 // ============================================

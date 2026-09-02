@@ -13,6 +13,7 @@ const path = require('path');
 
 const db = require('../public/database-main.js');
 const { authorise } = require('../public/db-permissions.js');
+const billing = require('../public/billing-math.js');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dentcare-verify-'));
 if (!db.initDatabase(tmp)) {
@@ -135,6 +136,38 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
 
   check('writes are flagged for broadcast', authorise(admin, 'addPatient').spec.write, true);
   check('reads are not flagged', Boolean(authorise(admin, 'getPatients').spec.write), false);
+
+  console.log('\n--- billing: the SQL mirrors agree with the JS (FIN-1) ---');
+  const pid = db.addPatient({ first_name: 'Bill', last_name: 'Payer' });
+  // A deliberately awkward ledger: a discounted line settled in full, a
+  // partial payment, an untouched charge, and a fully discounted line.
+  const rows = [
+    { description: 'discounted, settled', amount: 500, discount: 50, service_date: '2026-09-01' },
+    { description: 'part paid',           amount: 1000,              service_date: '2026-09-01' },
+    { description: 'untouched',           amount: 200,               service_date: '2026-09-01' },
+    { description: 'fully discounted',    amount: 100, discount: 100, service_date: '2026-09-01' }
+  ].map((r) => db.addBillingItem(pid, r));
+  db.updateBillingStatus(rows[0], null, 450);
+  db.updateBillingStatus(rows[1], null, 900);
+
+  const items = db.getBillingItems(pid);
+  check('outstanding: SQL matches JS', db.getPendingBillingTotal(), billing.totalOutstanding(items));
+  check('collected: SQL matches JS', db.getBillingStats().paidThisMonth, billing.totalCollected(items));
+  check('outstanding is the genuine shortfall', db.getPendingBillingTotal(), 300);
+  check('a discounted line settles at its net value', db.getBillingBalance(rows[0]), 0);
+  check('derived patient balance matches', db.getPatientById(pid).outstanding_balance, 300);
+  check('derived balance appears in the list query',
+        db.getPatients().find((p) => p.id === pid).outstanding_balance, 300);
+
+  console.log('\n--- billing: payments are clamped and idempotent (FIN-4) ---');
+  const over = db.addBillingItem(pid, { description: 'overpay me', amount: 100 });
+  check('a payment beyond the balance is clamped', db.updateBillingStatus(over, null, 999).accepted, 100);
+  check('  ...and the line is settled, not in credit', db.getBillingBalance(over), 0);
+  check('a repeated payment accepts nothing', db.updateBillingStatus(over, null, 999).accepted, 0);
+  check('  ...and paid_amount did not grow',
+        db.getBillingItems(pid).find((i) => i.id === over).paid_amount, 100);
+  check('status is derived, not trusted',
+        db.getBillingItems(pid).find((i) => i.id === over).status, 'paid');
 
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);

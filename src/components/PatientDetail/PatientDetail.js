@@ -60,6 +60,7 @@ import AppointmentsHistory from './AppointmentsHistory';
 import Timeline from './Timeline';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatCurrency } from '../../utils/currency';
 import {
   getTemplateForProcedureCategory,
   getCategoryFromProcedureCode,
@@ -522,9 +523,9 @@ function PatientDetail() {
                   </Typography>
                 </Box>
               )}
-              {patient.balance > 0 && (
+              {patient.outstanding_balance > 0 && (
                 <Chip
-                  label={`£${patient.balance} due`}
+                  label={`${formatCurrency(patient.outstanding_balance)} due`}
                   size="small"
                   sx={{
                     height: 28,

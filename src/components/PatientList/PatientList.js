@@ -28,7 +28,7 @@ import {
   Tooltip,
   Typography,
   IconButton,
-  useTheme
+  useTheme,
 } from '@mui/material';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
@@ -47,7 +47,16 @@ import { gradients, colors, animations } from '../../theme';
 import { motion } from 'framer-motion';
 import { subDays, parseISO, isAfter, format } from 'date-fns';
 import PatientCard from './PatientCard';
-import { addPatientAsync, getPatientsAsync, deletePatient, updatePatient, addTreatmentPlan, addPrescription, addAppointment, getProcedureTemplatesAsync } from '../../services/database';
+import {
+  addPatientAsync,
+  getPatientsAsync,
+  deletePatient,
+  updatePatient,
+  addTreatmentPlan,
+  addPrescription,
+  addAppointment,
+  getProcedureTemplatesAsync,
+} from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { CardGridSkeleton } from '../Common/Skeleton';
@@ -57,13 +66,14 @@ import PatientImportDialog from './PatientImportDialog';
 import PrescriptionEditor from '../PrescriptionEditor/PrescriptionEditor';
 import { validateRequired, validateEmail, validatePhone } from '../../utils/validation';
 import { useDataSync } from '../../hooks/useDataSync';
+import { formatCurrency } from '../../utils/currency';
 
 // Generate time slots in 12-hour format
 const generateTimeSlots = () => {
   const slots = [];
   for (let hour = 6; hour <= 21; hour++) {
     for (let min = 0; min < 60; min += 30) {
-      const h12 = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
+      const h12 = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
       const period = hour >= 12 ? 'PM' : 'AM';
       const label = `${h12}:${min.toString().padStart(2, '0')} ${period}`;
       const value = `${hour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
@@ -85,7 +95,7 @@ const initialForm = {
   medical_history: '',
   last_visit: '',
   balance: 0,
-  tags: []
+  tags: [],
 };
 
 // Patient tags - managed in Settings
@@ -99,13 +109,18 @@ const ITEMS_PER_PAGE_OPTIONS = [12, 24, 48];
 function PatientAvatar({ patient, sx = {} }) {
   const [src, setSrc] = useState(null);
   useEffect(() => {
-    if (!patient?.avatar_path) { setSrc(null); return; }
-    window.electronAPI?.avatar?.get?.(patient.avatar_path)
-      .then(url => setSrc(url || null))
+    if (!patient?.avatar_path) {
+      setSrc(null);
+      return;
+    }
+    window.electronAPI?.avatar
+      ?.get?.(patient.avatar_path)
+      .then((url) => setSrc(url || null))
       .catch(() => setSrc(null));
   }, [patient?.avatar_path]);
 
-  const initials = `${patient?.first_name?.[0] || ''}${patient?.last_name?.[0] || ''}`.toUpperCase();
+  const initials =
+    `${patient?.first_name?.[0] || ''}${patient?.last_name?.[0] || ''}`.toUpperCase();
   return (
     <Avatar src={src || undefined} sx={sx}>
       {!src && initials}
@@ -132,7 +147,7 @@ function PatientList() {
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(12);
   const [duplicateDialog, setDuplicateDialog] = useState({ open: false, duplicates: [] });
-  
+
   // Quick action states
   const [deleteDialog, setDeleteDialog] = useState({ open: false, patient: null });
   const [prescriptionDialog, setPrescriptionDialog] = useState({ open: false, patient: null });
@@ -145,11 +160,16 @@ function PatientList() {
   const [bulkTagSelection, setBulkTagSelection] = useState([]);
   const [importOpen, setImportOpen] = useState(false);
   const [procedures, setProcedures] = useState([]);
-  const [procedureForm, setProcedureForm] = useState({ procedure_code: '', procedure_name: '', cost: '', notes: '' });
+  const [procedureForm, setProcedureForm] = useState({
+    procedure_code: '',
+    procedure_name: '',
+    cost: '',
+    notes: '',
+  });
   const [appointmentForm, setAppointmentForm] = useState({
     appointment_date: format(new Date(), 'yyyy-MM-dd'),
     appointment_time: '16:00',
-    notes: ''
+    notes: '',
   });
 
   // DOB input mode: 'dob' for date picker, 'age' for age input
@@ -180,7 +200,11 @@ function PatientList() {
     if (deleteDialog.patient) {
       deletePatient(deleteDialog.patient.id);
       loadPatients();
-      setSnackbar({ open: true, message: `Patient ${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name} deleted`, severity: 'info' });
+      setSnackbar({
+        open: true,
+        message: `Patient ${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name} deleted`,
+        severity: 'info',
+      });
     }
     setDeleteDialog({ open: false, patient: null });
   };
@@ -196,7 +220,7 @@ function PatientList() {
         ...procedureForm,
         type: 'procedure',
         status: 'completed',
-        date_performed: format(new Date(), 'yyyy-MM-dd')
+        date_performed: format(new Date(), 'yyyy-MM-dd'),
       });
       setSnackbar({ open: true, message: 'Procedure added successfully', severity: 'success' });
       setProcedureDialog({ open: false, patient: null });
@@ -219,16 +243,20 @@ function PatientList() {
     setAppointmentForm({
       appointment_date: format(new Date(), 'yyyy-MM-dd'),
       appointment_time: '16:00',
-      notes: ''
+      notes: '',
     });
     setAppointmentDialog({ open: true, patient });
   };
 
   const saveAppointment = () => {
-    if (appointmentDialog.patient && appointmentForm.appointment_date && appointmentForm.appointment_time) {
+    if (
+      appointmentDialog.patient &&
+      appointmentForm.appointment_date &&
+      appointmentForm.appointment_time
+    ) {
       addAppointment({
         patient_id: appointmentDialog.patient.id,
-        ...appointmentForm
+        ...appointmentForm,
       });
       setSnackbar({ open: true, message: 'Appointment booked successfully', severity: 'success' });
       setAppointmentDialog({ open: false, patient: null });
@@ -280,7 +308,7 @@ function PatientList() {
             <div class="section-title">Patient Information</div>
             <div class="info-row"><span class="info-label">Date of Birth:</span><span class="info-value">${patient.dob || '—'}</span></div>
             <div class="info-row"><span class="info-label">Last Visit:</span><span class="info-value">${patient.last_visit || 'Never'}</span></div>
-            <div class="info-row"><span class="info-label">Balance:</span><span class="info-value">£${patient.balance || 0}</span></div>
+            <div class="info-row"><span class="info-label">Balance:</span><span class="info-value">${formatCurrency(patient.outstanding_balance)}</span></div>
           </div>
           
           <div class="section">
@@ -320,7 +348,7 @@ function PatientList() {
     const handleOpenNewPatient = () => {
       setOpen(true);
     };
-    
+
     window.addEventListener('openNewPatient', handleOpenNewPatient);
     return () => {
       window.removeEventListener('openNewPatient', handleOpenNewPatient);
@@ -330,10 +358,18 @@ function PatientList() {
   const thirtyDaysAgo = subDays(new Date(), 30);
 
   // Get all unique tags from patients for the filter dropdown
-  const allTags = [...new Set(patients.flatMap(p => {
-    if (!p.tags) return [];
-    return Array.isArray(p.tags) ? p.tags : (typeof p.tags === 'string' ? JSON.parse(p.tags) : []);
-  }))].sort();
+  const allTags = [
+    ...new Set(
+      patients.flatMap((p) => {
+        if (!p.tags) return [];
+        return Array.isArray(p.tags)
+          ? p.tags
+          : typeof p.tags === 'string'
+            ? JSON.parse(p.tags)
+            : [];
+      })
+    ),
+  ].sort();
 
   const filtered = patients
     .filter((patient) => {
@@ -343,25 +379,28 @@ function PatientList() {
       const phone = (patient.phone || '').toLowerCase();
       const email = (patient.email || '').toLowerCase();
       const patientCode = (patient.patient_code || '').toLowerCase();
-      const matchesSearch = name.includes(searchLower) || 
-                           phone.includes(searchLower) || 
-                           email.includes(searchLower) ||
-                           patientCode.includes(searchLower);
-      
+      const matchesSearch =
+        name.includes(searchLower) ||
+        phone.includes(searchLower) ||
+        email.includes(searchLower) ||
+        patientCode.includes(searchLower);
+
       if (!matchesSearch) return false;
-      
+
       // Tag filter
       if (tagFilter) {
-        const patientTags = patient.tags 
-          ? (Array.isArray(patient.tags) ? patient.tags : JSON.parse(patient.tags || '[]'))
+        const patientTags = patient.tags
+          ? Array.isArray(patient.tags)
+            ? patient.tags
+            : JSON.parse(patient.tags || '[]')
           : [];
         if (!patientTags.includes(tagFilter)) return false;
       }
-      
+
       // Category filter
       switch (filter) {
         case 'with_balance':
-          return patient.balance > 0;
+          return patient.outstanding_balance > 0;
         case 'recent':
           if (!patient.last_visit) return false;
           try {
@@ -397,7 +436,7 @@ function PatientList() {
         case 'code':
           return (a.patient_code || '').localeCompare(b.patient_code || '');
         case 'balance':
-          return (b.balance || 0) - (a.balance || 0);
+          return (b.outstanding_balance || 0) - (a.outstanding_balance || 0);
         case 'name_asc':
         default:
           return `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`);
@@ -413,7 +452,7 @@ function PatientList() {
   };
 
   const hasFilters = search || filter !== 'all' || tagFilter || sortBy !== 'name_asc';
-  
+
   const handleTagFilterChange = (value) => {
     setTagFilter(value);
     setPage(1);
@@ -450,7 +489,18 @@ function PatientList() {
   };
 
   const handleExportCSV = () => {
-    const headers = ['Patient Code', 'First Name', 'Last Name', 'Date of Birth', 'Phone', 'Email', 'Address', 'Last Visit', 'Balance', 'Tags'];
+    const headers = [
+      'Patient Code',
+      'First Name',
+      'Last Name',
+      'Date of Birth',
+      'Phone',
+      'Email',
+      'Address',
+      'Last Visit',
+      'Balance',
+      'Tags',
+    ];
     const rows = filtered.map((p) => [
       p.patient_code || '',
       p.first_name || '',
@@ -460,8 +510,8 @@ function PatientList() {
       p.email || '',
       `"${(p.address || '').replace(/"/g, '""')}"`,
       p.last_visit || '',
-      p.balance || 0,
-      `"${(Array.isArray(p.tags) ? p.tags : (typeof p.tags === 'string' ? JSON.parse(p.tags || '[]') : [])).join(', ')}"`,
+      (p.outstanding_balance || 0).toFixed(2),
+      `"${(Array.isArray(p.tags) ? p.tags : typeof p.tags === 'string' ? JSON.parse(p.tags || '[]') : []).join(', ')}"`,
     ]);
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -503,7 +553,18 @@ function PatientList() {
 
   const handleBulkExportCSV = () => {
     const selectedPatients = filtered.filter((p) => selectedIds.has(p.id));
-    const headers = ['Patient Code', 'First Name', 'Last Name', 'Date of Birth', 'Phone', 'Email', 'Address', 'Last Visit', 'Balance', 'Tags'];
+    const headers = [
+      'Patient Code',
+      'First Name',
+      'Last Name',
+      'Date of Birth',
+      'Phone',
+      'Email',
+      'Address',
+      'Last Visit',
+      'Balance',
+      'Tags',
+    ];
     const rows = selectedPatients.map((p) => [
       p.patient_code || '',
       p.first_name || '',
@@ -513,8 +574,8 @@ function PatientList() {
       p.email || '',
       `"${(p.address || '').replace(/"/g, '""')}"`,
       p.last_visit || '',
-      p.balance || 0,
-      `"${(Array.isArray(p.tags) ? p.tags : (typeof p.tags === 'string' ? JSON.parse(p.tags || '[]') : [])).join(', ')}"`,
+      (p.outstanding_balance || 0).toFixed(2),
+      `"${(Array.isArray(p.tags) ? p.tags : typeof p.tags === 'string' ? JSON.parse(p.tags || '[]') : []).join(', ')}"`,
     ]);
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -531,35 +592,43 @@ function PatientList() {
   const handleBulkAddTag = () => {
     if (bulkTagSelection.length === 0) return;
     const count = selectedIds.size;
-    filtered.filter((p) => selectedIds.has(p.id)).forEach((patient) => {
-      const existing = Array.isArray(patient.tags)
-        ? patient.tags
-        : (typeof patient.tags === 'string' ? JSON.parse(patient.tags || '[]') : []);
-      const merged = [...new Set([...existing, ...bulkTagSelection])];
-      updatePatient(patient.id, { tags: JSON.stringify(merged) });
-    });
+    filtered
+      .filter((p) => selectedIds.has(p.id))
+      .forEach((patient) => {
+        const existing = Array.isArray(patient.tags)
+          ? patient.tags
+          : typeof patient.tags === 'string'
+            ? JSON.parse(patient.tags || '[]')
+            : [];
+        const merged = [...new Set([...existing, ...bulkTagSelection])];
+        updatePatient(patient.id, { tags: JSON.stringify(merged) });
+      });
     setBulkTagDialog(false);
     setBulkTagSelection([]);
     setSelectedIds(new Set());
     setTimeout(() => loadPatients(), 300);
-    setSnackbar({ open: true, message: `Tags applied to ${count} patient${count !== 1 ? 's' : ''}`, severity: 'success' });
+    setSnackbar({
+      open: true,
+      message: `Tags applied to ${count} patient${count !== 1 ? 's' : ''}`,
+      severity: 'success',
+    });
   };
 
   const validateForm = () => {
     const newErrors = {};
-    
+
     const firstNameError = validateRequired(form.first_name, 'First name');
     if (firstNameError) newErrors.first_name = firstNameError;
-    
+
     const lastNameError = validateRequired(form.last_name, 'Last name');
     if (lastNameError) newErrors.last_name = lastNameError;
-    
+
     const emailError = validateEmail(form.email);
     if (emailError) newErrors.email = emailError;
-    
+
     const phoneError = validatePhone(form.phone);
     if (phoneError) newErrors.phone = phoneError;
-    
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -591,7 +660,9 @@ function PatientList() {
           return;
         }
       }
-    } catch { /* duplicate check unavailable — proceed to save */ }
+    } catch {
+      /* duplicate check unavailable — proceed to save */
+    }
 
     try {
       const id = await addPatientAsync(form);
@@ -614,11 +685,7 @@ function PatientList() {
   };
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={animations.container}
-    >
+    <motion.div initial="hidden" animate="visible" variants={animations.container}>
       {/* Enhanced Header */}
       <motion.div variants={animations.header}>
         <Paper
@@ -638,8 +705,9 @@ function PatientList() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'radial-gradient(circle at 100% 0%, rgba(255,255,255,0.12) 0%, transparent 50%)',
-              pointerEvents: 'none'
+              background:
+                'radial-gradient(circle at 100% 0%, rgba(255,255,255,0.12) 0%, transparent 50%)',
+              pointerEvents: 'none',
             },
             '&::after': {
               content: '""',
@@ -650,11 +718,16 @@ function PatientList() {
               height: 150,
               borderRadius: '50%',
               background: 'rgba(255,255,255,0.06)',
-              pointerEvents: 'none'
-            }
+              pointerEvents: 'none',
+            },
           }}
         >
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ position: 'relative', zIndex: 1 }}>
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            sx={{ position: 'relative', zIndex: 1 }}
+          >
             <Stack direction="row" spacing={2} alignItems="center">
               <motion.div
                 initial={{ scale: 0, rotate: -180 }}
@@ -671,7 +744,7 @@ function PatientList() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)'
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
                   }}
                 >
                   <PeopleAltIcon sx={{ fontSize: 28 }} />
@@ -693,7 +766,16 @@ function PatientList() {
                   transition={{ delay: 0.03, duration: 0.2 }}
                 >
                   <Typography variant="body1" sx={{ opacity: 0.95, fontWeight: 500 }}>
-                    <Box component="span" sx={{ fontWeight: 700, background: 'rgba(255,255,255,0.2)', px: 1, py: 0.25, borderRadius: 1 }}>
+                    <Box
+                      component="span"
+                      sx={{
+                        fontWeight: 700,
+                        background: 'rgba(255,255,255,0.2)',
+                        px: 1,
+                        py: 0.25,
+                        borderRadius: 1,
+                      }}
+                    >
                       {patients.length}
                     </Box>{' '}
                     total patients
@@ -725,13 +807,13 @@ function PatientList() {
                   boxShadow: '0 4px 15px rgba(0,0,0,0.15)',
                   border: '2px solid rgba(255,255,255,0.4)',
                   '& .MuiSvgIcon-root': {
-                    color: '#ffffff !important'
+                    color: '#ffffff !important',
                   },
                   '&:hover': {
                     background: 'rgba(255,255,255,0.3) !important',
                     boxShadow: '0 8px 25px rgba(0,0,0,0.2)',
-                    borderColor: 'rgba(255,255,255,0.6)'
-                  }
+                    borderColor: 'rgba(255,255,255,0.6)',
+                  },
                 }}
               >
                 Add Patient
@@ -744,15 +826,31 @@ function PatientList() {
       {/* Recent Patients */}
       {(() => {
         const recentPatients = [...patients]
-          .filter(p => p.last_visit)
+          .filter((p) => p.last_visit)
           .sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || ''))
           .slice(0, 5);
         if (recentPatients.length === 0) return null;
         return (
           <motion.div variants={animations.item}>
-            <Card sx={{ mb: 3, borderRadius: 2.5, border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}` }}>
+            <Card
+              sx={{
+                mb: 3,
+                borderRadius: 2.5,
+                border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}`,
+              }}
+            >
               <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                <Typography variant="subtitle2" fontWeight={700} color="text.secondary" sx={{ mb: 1.5, textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: 11 }}>
+                <Typography
+                  variant="subtitle2"
+                  fontWeight={700}
+                  color="text.secondary"
+                  sx={{
+                    mb: 1.5,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    fontSize: 11,
+                  }}
+                >
                   Recent Patients
                 </Typography>
                 <Stack direction="row" spacing={2} sx={{ overflowX: 'auto', pb: 0.5 }}>
@@ -771,19 +869,27 @@ function PatientList() {
                         transition: 'all 0.15s',
                         '&:hover': {
                           bgcolor: isDark ? 'rgba(255,255,255,0.04)' : colors.neutral[50],
-                          transform: 'translateY(-2px)'
-                        }
+                          transform: 'translateY(-2px)',
+                        },
                       }}
                     >
-                      <PatientAvatar patient={patient} sx={{
-                        width: 40,
-                        height: 40,
-                        background: gradients.secondary,
-                        fontSize: 14,
-                        fontWeight: 600,
-                        mb: 0.75
-                      }} />
-                      <Typography variant="body2" fontWeight={600} noWrap sx={{ maxWidth: 100, textAlign: 'center', fontSize: 12 }}>
+                      <PatientAvatar
+                        patient={patient}
+                        sx={{
+                          width: 40,
+                          height: 40,
+                          background: gradients.secondary,
+                          fontSize: 14,
+                          fontWeight: 600,
+                          mb: 0.75,
+                        }}
+                      />
+                      <Typography
+                        variant="body2"
+                        fontWeight={600}
+                        noWrap
+                        sx={{ maxWidth: 100, textAlign: 'center', fontSize: 12 }}
+                      >
                         {patient.first_name} {patient.last_name}
                       </Typography>
                       <Stack direction="row" spacing={0.25} alignItems="center" sx={{ mt: 0.25 }}>
@@ -802,115 +908,124 @@ function PatientList() {
       })()}
 
       {/* Search and Filters */}
-      <Card sx={{ p: 2, mb: 3, borderRadius: 2.5, border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}` }}>
-      <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap alignItems="center">
-        <TextField
-          placeholder="Search by name, code, phone, or email"
-          value={search}
-          onChange={(event) => handleSearchChange(event.target.value)}
-          sx={{ width: 320 }}
-          size="small"
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon fontSize="small" />
-              </InputAdornment>
-            )
-          }}
-        />
-        <FormControl size="small" sx={{ minWidth: 150 }}>
-          <InputLabel>Filter</InputLabel>
-          <Select
-            value={filter}
-            label="Filter"
-            onChange={(e) => handleFilterChange(e.target.value)}
-          >
-            <MenuItem value="all">All Patients</MenuItem>
-            <MenuItem value="with_balance">With Balance</MenuItem>
-            <MenuItem value="recent">Recent Visits (30d)</MenuItem>
-            <MenuItem value="no_recent">No Recent Visit</MenuItem>
-          </Select>
-        </FormControl>
-        {allTags.length > 0 && (
-          <FormControl size="small" sx={{ minWidth: 130 }}>
-            <InputLabel>Tag</InputLabel>
+      <Card
+        sx={{
+          p: 2,
+          mb: 3,
+          borderRadius: 2.5,
+          border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}`,
+        }}
+      >
+        <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap alignItems="center">
+          <TextField
+            placeholder="Search by name, code, phone, or email"
+            value={search}
+            onChange={(event) => handleSearchChange(event.target.value)}
+            sx={{ width: 320 }}
+            size="small"
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>Filter</InputLabel>
             <Select
-              value={tagFilter}
-              label="Tag"
-              onChange={(e) => handleTagFilterChange(e.target.value)}
+              value={filter}
+              label="Filter"
+              onChange={(e) => handleFilterChange(e.target.value)}
             >
-              <MenuItem value="">All Tags</MenuItem>
-              {allTags.map((tag) => (
-                <MenuItem key={tag} value={tag}>{tag}</MenuItem>
+              <MenuItem value="all">All Patients</MenuItem>
+              <MenuItem value="with_balance">With Balance</MenuItem>
+              <MenuItem value="recent">Recent Visits (30d)</MenuItem>
+              <MenuItem value="no_recent">No Recent Visit</MenuItem>
+            </Select>
+          </FormControl>
+          {allTags.length > 0 && (
+            <FormControl size="small" sx={{ minWidth: 130 }}>
+              <InputLabel>Tag</InputLabel>
+              <Select
+                value={tagFilter}
+                label="Tag"
+                onChange={(e) => handleTagFilterChange(e.target.value)}
+              >
+                <MenuItem value="">All Tags</MenuItem>
+                {allTags.map((tag) => (
+                  <MenuItem key={tag} value={tag}>
+                    {tag}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>Sort By</InputLabel>
+            <Select
+              value={sortBy}
+              label="Sort By"
+              onChange={(e) => handleSortChange(e.target.value)}
+            >
+              <MenuItem value="name_asc">Name (A-Z)</MenuItem>
+              <MenuItem value="name_desc">Name (Z-A)</MenuItem>
+              <MenuItem value="last_visit">Last Visit</MenuItem>
+              <MenuItem value="recent">Most Recent</MenuItem>
+              <MenuItem value="code">Patient Code</MenuItem>
+              <MenuItem value="balance">Balance</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 100 }}>
+            <InputLabel>Per Page</InputLabel>
+            <Select value={itemsPerPage} label="Per Page" onChange={handleItemsPerPageChange}>
+              {ITEMS_PER_PAGE_OPTIONS.map((option) => (
+                <MenuItem key={option} value={option}>
+                  {option}
+                </MenuItem>
               ))}
             </Select>
           </FormControl>
-        )}
-        <FormControl size="small" sx={{ minWidth: 150 }}>
-          <InputLabel>Sort By</InputLabel>
-          <Select
-            value={sortBy}
-            label="Sort By"
-            onChange={(e) => handleSortChange(e.target.value)}
-          >
-            <MenuItem value="name_asc">Name (A-Z)</MenuItem>
-            <MenuItem value="name_desc">Name (Z-A)</MenuItem>
-            <MenuItem value="last_visit">Last Visit</MenuItem>
-            <MenuItem value="recent">Most Recent</MenuItem>
-            <MenuItem value="code">Patient Code</MenuItem>
-            <MenuItem value="balance">Balance</MenuItem>
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 100 }}>
-          <InputLabel>Per Page</InputLabel>
-          <Select
-            value={itemsPerPage}
-            label="Per Page"
-            onChange={handleItemsPerPageChange}
-          >
-            {ITEMS_PER_PAGE_OPTIONS.map((option) => (
-              <MenuItem key={option} value={option}>{option}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        {hasFilters && (
+          {hasFilters && (
+            <Button size="small" startIcon={<ClearIcon />} onClick={clearFilters}>
+              Clear
+            </Button>
+          )}
           <Button
             size="small"
-            startIcon={<ClearIcon />}
-            onClick={clearFilters}
+            startIcon={<FileUploadIcon />}
+            onClick={() => setImportOpen(true)}
+            variant="outlined"
           >
-            Clear
+            Import CSV
           </Button>
-        )}
-        <Button
-          size="small"
-          startIcon={<FileUploadIcon />}
-          onClick={() => setImportOpen(true)}
-          variant="outlined"
-        >
-          Import CSV
-        </Button>
-        <Button
-          size="small"
-          startIcon={<FileDownloadIcon />}
-          onClick={handleExportCSV}
-          variant="outlined"
-        >
-          Export CSV
-        </Button>
-        <Tooltip title={selectedIds.size === paginatedPatients.length ? 'Deselect all' : 'Select all on page'}>
-          <IconButton size="small" onClick={handleSelectAll}>
-            {selectedIds.size === paginatedPatients.length && paginatedPatients.length > 0
-              ? <CheckBoxIcon fontSize="small" sx={{ color: '#6366f1' }} />
-              : <CheckBoxOutlineBlankIcon fontSize="small" />}
-          </IconButton>
-        </Tooltip>
-        <Chip
-          label={`${filtered.length} of ${patients.length} patients`}
-          size="small"
-          sx={{ bgcolor: colors.primary[50], color: colors.primary.main, fontWeight: 600 }}
-        />
-      </Stack>
+          <Button
+            size="small"
+            startIcon={<FileDownloadIcon />}
+            onClick={handleExportCSV}
+            variant="outlined"
+          >
+            Export CSV
+          </Button>
+          <Tooltip
+            title={
+              selectedIds.size === paginatedPatients.length ? 'Deselect all' : 'Select all on page'
+            }
+          >
+            <IconButton size="small" onClick={handleSelectAll}>
+              {selectedIds.size === paginatedPatients.length && paginatedPatients.length > 0 ? (
+                <CheckBoxIcon fontSize="small" sx={{ color: '#6366f1' }} />
+              ) : (
+                <CheckBoxOutlineBlankIcon fontSize="small" />
+              )}
+            </IconButton>
+          </Tooltip>
+          <Chip
+            label={`${filtered.length} of ${patients.length} patients`}
+            size="small"
+            sx={{ bgcolor: colors.primary[50], color: colors.primary.main, fontWeight: 600 }}
+          />
+        </Stack>
       </Card>
 
       {/* Bulk Action Bar */}
@@ -922,7 +1037,7 @@ function PatientList() {
             p: 1.5,
             borderRadius: 2,
             background: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
-            color: 'white'
+            color: 'white',
           }}
         >
           <Stack direction="row" spacing={1.5} alignItems="center">
@@ -933,7 +1048,11 @@ function PatientList() {
               size="small"
               startIcon={<FileDownloadIcon />}
               onClick={handleBulkExportCSV}
-              sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' } }}
+              sx={{
+                color: 'white',
+                borderColor: 'rgba(255,255,255,0.5)',
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' },
+              }}
               variant="outlined"
             >
               Export CSV
@@ -941,8 +1060,15 @@ function PatientList() {
             <Button
               size="small"
               startIcon={<LocalOfferIcon />}
-              onClick={() => { setBulkTagSelection([]); setBulkTagDialog(true); }}
-              sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' } }}
+              onClick={() => {
+                setBulkTagSelection([]);
+                setBulkTagDialog(true);
+              }}
+              sx={{
+                color: 'white',
+                borderColor: 'rgba(255,255,255,0.5)',
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' },
+              }}
               variant="outlined"
             >
               Add Tag
@@ -952,13 +1078,21 @@ function PatientList() {
                 size="small"
                 startIcon={<DeleteSweepIcon />}
                 onClick={() => setBulkDeleteDialog(true)}
-                sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' } }}
+                sx={{
+                  color: 'white',
+                  borderColor: 'rgba(255,255,255,0.5)',
+                  '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' },
+                }}
                 variant="outlined"
               >
                 Delete Selected
               </Button>
             )}
-            <IconButton size="small" onClick={() => setSelectedIds(new Set())} sx={{ color: 'white' }}>
+            <IconButton
+              size="small"
+              onClick={() => setSelectedIds(new Set())}
+              sx={{ color: 'white' }}
+            >
               <CloseIcon fontSize="small" />
             </IconButton>
           </Stack>
@@ -1001,18 +1135,19 @@ function PatientList() {
               </Grid>
             )}
           </Grid>
-          
+
           {/* Pagination Controls */}
           {totalPages > 1 && (
-            <Stack 
-              direction="row" 
-              justifyContent="center" 
-              alignItems="center" 
+            <Stack
+              direction="row"
+              justifyContent="center"
+              alignItems="center"
               spacing={2}
               sx={{ mt: 4, mb: 2 }}
             >
               <Typography variant="body2" color="text.secondary">
-                Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, filtered.length)} of {filtered.length}
+                Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, filtered.length)} of{' '}
+                {filtered.length}
               </Typography>
               <Pagination
                 count={totalPages}
@@ -1028,12 +1163,7 @@ function PatientList() {
         </>
       )}
 
-      <Dialog
-        open={open}
-        onClose={handleClose}
-        fullWidth
-        maxWidth="sm"
-      >
+      <Dialog open={open} onClose={handleClose} fullWidth maxWidth="sm">
         <DialogTitle>Add Patient</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
@@ -1178,17 +1308,29 @@ function PatientList() {
         onClose={() => setDeleteDialog({ open: false, patient: null })}
         onConfirm={confirmDeletePatient}
         title="Delete Patient"
-        message={deleteDialog.patient ? `Are you sure you want to delete ${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name}? This will also delete all associated records (appointments, prescriptions, treatment plans, etc.). This action cannot be undone.` : ''}
+        message={
+          deleteDialog.patient
+            ? `Are you sure you want to delete ${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name}? This will also delete all associated records (appointments, prescriptions, treatment plans, etc.). This action cannot be undone.`
+            : ''
+        }
         confirmText="Delete"
         variant="danger"
       />
 
       {/* Bulk Tag Dialog */}
-      <Dialog open={bulkTagDialog} onClose={() => setBulkTagDialog(false)} maxWidth="xs" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+      <Dialog
+        open={bulkTagDialog}
+        onClose={() => setBulkTagDialog(false)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
+      >
         <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
           <Stack direction="row" alignItems="center" spacing={1}>
             <LocalOfferIcon sx={{ color: '#7c3aed' }} />
-            <span>Add Tag to {selectedIds.size} Patient{selectedIds.size !== 1 ? 's' : ''}</span>
+            <span>
+              Add Tag to {selectedIds.size} Patient{selectedIds.size !== 1 ? 's' : ''}
+            </span>
           </Stack>
         </DialogTitle>
         <DialogContent>
@@ -1251,7 +1393,7 @@ function PatientList() {
         onClose={() => setDuplicateDialog({ open: false, duplicates: [] })}
         onConfirm={savePatient}
         title="Possible Duplicate Patient"
-        message={`A patient with a similar name or phone number already exists:\n${duplicateDialog.duplicates.map(p => `• ${p.first_name} ${p.last_name} (${p.phone || 'no phone'})`).join('\n')}\n\nSave anyway?`}
+        message={`A patient with a similar name or phone number already exists:\n${duplicateDialog.duplicates.map((p) => `• ${p.first_name} ${p.last_name} (${p.phone || 'no phone'})`).join('\n')}\n\nSave anyway?`}
         confirmText="Save Anyway"
         variant="warning"
       />
@@ -1264,28 +1406,30 @@ function PatientList() {
         fullWidth
       >
         <DialogTitle>
-          Add Procedure {procedureDialog.patient && `- ${procedureDialog.patient.first_name} ${procedureDialog.patient.last_name}`}
+          Add Procedure{' '}
+          {procedureDialog.patient &&
+            `- ${procedureDialog.patient.first_name} ${procedureDialog.patient.last_name}`}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <Autocomplete
               options={procedures}
-              getOptionLabel={(option) => option.code ? `${option.code} - ${option.name}` : ''}
-              value={procedures.find(p => p.code === procedureForm.procedure_code) || null}
+              getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
+              value={procedures.find((p) => p.code === procedureForm.procedure_code) || null}
               onChange={(event, newValue) => {
                 if (newValue) {
                   setProcedureForm({
                     ...procedureForm,
                     procedure_code: newValue.code,
                     procedure_name: newValue.name,
-                    cost: newValue.cost || ''
+                    cost: newValue.cost || '',
                   });
                 } else {
                   setProcedureForm({
                     ...procedureForm,
                     procedure_code: '',
                     procedure_name: '',
-                    cost: ''
+                    cost: '',
                   });
                 }
               }}
@@ -1333,8 +1477,8 @@ function PatientList() {
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={() => setProcedureDialog({ open: false, patient: null })}>Cancel</Button>
-          <Button 
-            variant="contained" 
+          <Button
+            variant="contained"
             onClick={saveProcedure}
             disabled={!procedureForm.procedure_name}
           >
@@ -1351,14 +1495,16 @@ function PatientList() {
       />
 
       {/* Add Appointment Dialog */}
-      <Dialog 
-        open={appointmentDialog.open} 
+      <Dialog
+        open={appointmentDialog.open}
         onClose={() => setAppointmentDialog({ open: false, patient: null })}
         maxWidth="sm"
         fullWidth
       >
         <DialogTitle>
-          Book Appointment {appointmentDialog.patient && `- ${appointmentDialog.patient.first_name} ${appointmentDialog.patient.last_name}`}
+          Book Appointment{' '}
+          {appointmentDialog.patient &&
+            `- ${appointmentDialog.patient.first_name} ${appointmentDialog.patient.last_name}`}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
@@ -1366,7 +1512,9 @@ function PatientList() {
               label="Date"
               type="date"
               value={appointmentForm.appointment_date}
-              onChange={(e) => setAppointmentForm({ ...appointmentForm, appointment_date: e.target.value })}
+              onChange={(e) =>
+                setAppointmentForm({ ...appointmentForm, appointment_date: e.target.value })
+              }
               InputLabelProps={{ shrink: true }}
               fullWidth
               size="small"
@@ -1375,7 +1523,9 @@ function PatientList() {
               label="Time"
               select
               value={appointmentForm.appointment_time}
-              onChange={(e) => setAppointmentForm({ ...appointmentForm, appointment_time: e.target.value })}
+              onChange={(e) =>
+                setAppointmentForm({ ...appointmentForm, appointment_time: e.target.value })
+              }
               fullWidth
               size="small"
             >
@@ -1397,9 +1547,11 @@ function PatientList() {
           </Stack>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setAppointmentDialog({ open: false, patient: null })}>Cancel</Button>
-          <Button 
-            variant="contained" 
+          <Button onClick={() => setAppointmentDialog({ open: false, patient: null })}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
             onClick={saveAppointment}
             disabled={!appointmentForm.appointment_date || !appointmentForm.appointment_time}
           >
@@ -1429,7 +1581,11 @@ function PatientList() {
         onClose={() => setImportOpen(false)}
         onImported={() => {
           loadPatients();
-          setSnackbar({ open: true, message: 'Patients imported successfully', severity: 'success' });
+          setSnackbar({
+            open: true,
+            message: 'Patients imported successfully',
+            severity: 'success',
+          });
         }}
       />
     </motion.div>

@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
+  totalBilled as sumBilled,
+  totalCollected as sumCollected,
+  totalOutstanding as sumOutstanding,
+  outstanding as outstandingFor,
+} from '../../../public/billing-math';
+import {
   Box,
   Button,
   Card,
@@ -65,25 +71,31 @@ function isOverdue(item) {
 function getStatusStyles(status, overdue) {
   if (overdue) return { bg: '#fff1f2', color: '#be123c' };
   switch (status) {
-    case 'paid':    return { bg: '#ecfdf5', color: '#059669' };
-    case 'partial': return { bg: '#fffbeb', color: '#d97706' };
-    default:        return { bg: '#fef2f2', color: '#dc2626' };
+    case 'paid':
+      return { bg: '#ecfdf5', color: '#059669' };
+    case 'partial':
+      return { bg: '#fffbeb', color: '#d97706' };
+    default:
+      return { bg: '#fef2f2', color: '#dc2626' };
   }
 }
 
 function SummaryBar({ items }) {
-  const totalBilled    = items.reduce((s, i) => s + parseFloat(i.amount || 0), 0);
-  const totalCollected = items.reduce((s, i) => s + parseFloat(i.paid_amount || 0), 0);
-  const outstanding    = items
-    .filter((i) => i.status !== 'paid')
-    .reduce((s, i) => s + Math.max(0, parseFloat(i.amount || 0) - parseFloat(i.paid_amount || 0)), 0);
-  const overdueCount   = items.filter(isOverdue).length;
+  // One shared definition — see public/billing-math.js.
+  const totalBilled = sumBilled(items);
+  const totalCollected = sumCollected(items);
+  const outstanding = sumOutstanding(items);
+  const overdueCount = items.filter(isOverdue).length;
 
   const stats = [
-    { label: 'Total Billed',    value: `£${totalBilled.toFixed(2)}`,    color: '#0f172a' },
-    { label: 'Collected',       value: `£${totalCollected.toFixed(2)}`, color: '#059669' },
-    { label: 'Outstanding',     value: `£${outstanding.toFixed(2)}`,    color: '#d97706' },
-    { label: 'Overdue Items',   value: overdueCount,                    color: overdueCount > 0 ? '#be123c' : '#94a3b8' },
+    { label: 'Total Billed', value: `£${totalBilled.toFixed(2)}`, color: '#0f172a' },
+    { label: 'Collected', value: `£${totalCollected.toFixed(2)}`, color: '#059669' },
+    { label: 'Outstanding', value: `£${outstanding.toFixed(2)}`, color: '#d97706' },
+    {
+      label: 'Overdue Items',
+      value: overdueCount,
+      color: overdueCount > 0 ? '#be123c' : '#94a3b8',
+    },
   ];
 
   return (
@@ -91,7 +103,12 @@ function SummaryBar({ items }) {
       {stats.map((s) => (
         <Card key={s.label} sx={{ flex: 1, borderRadius: 2 }}>
           <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-            <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              fontWeight={600}
+              sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}
+            >
               {s.label}
             </Typography>
             <Typography variant="h6" fontWeight={700} sx={{ color: s.color, mt: 0.25 }}>
@@ -126,7 +143,7 @@ function Billing({ patientId }) {
       setPatientInsurance({
         insurer_name: p.insurer_name,
         policy_number: p.policy_number,
-        coverage_percent: p.coverage_percent || 0
+        coverage_percent: p.coverage_percent || 0,
       });
     } else {
       setPatientInsurance(null);
@@ -134,7 +151,9 @@ function Billing({ patientId }) {
     loadItems();
   }, [patientId]);
 
-  useEffect(() => { loadItems(); }, [loadItems]);
+  useEffect(() => {
+    loadItems();
+  }, [loadItems]);
   useDataSync(loadItems);
 
   const handleAdd = async (form) => {
@@ -159,18 +178,15 @@ function Billing({ patientId }) {
 
   const handlePayment = (item) => {
     setSelectedItem(item);
-    const remaining = parseFloat(item.amount) - parseFloat(item.paid_amount || 0);
-    setPaymentAmount(Math.max(0, remaining).toFixed(2));
+    setPaymentAmount(outstandingFor(item).toFixed(2));
     setPaymentOpen(true);
   };
 
   const handlePaymentSubmit = () => {
     if (!selectedItem || !paymentAmount) return;
-    const payAmt    = parseFloat(paymentAmount);
-    const nowPaid   = parseFloat(selectedItem.paid_amount || 0) + payAmt;
-    const total     = parseFloat(selectedItem.amount);
-    const newStatus = nowPaid >= total ? 'paid' : 'partial';
-    updateBillingStatus(selectedItem.id, newStatus, payAmt);
+    // The database clamps the amount and derives the status; passing one
+    // here would only be a guess it overrides.
+    updateBillingStatus(selectedItem.id, null, parseFloat(paymentAmount));
     loadItems();
     setPaymentOpen(false);
     setSelectedItem(null);
@@ -183,21 +199,35 @@ function Billing({ patientId }) {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+    >
       {/* Summary bar */}
       {items.length > 0 && <SummaryBar items={items} />}
 
       {/* Header */}
       <Card sx={{ mb: 3, borderRadius: 3 }}>
         <CardContent sx={{ p: 2.5 }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} spacing={2}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', sm: 'center' }}
+            spacing={2}
+          >
             <Stack direction="row" spacing={1.5} alignItems="center">
-              <Box sx={{
-                width: 40, height: 40, borderRadius: 2,
-                background: gradients.secondary,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
+              <Box
+                sx={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 2,
+                  background: gradients.secondary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <PaymentIcon sx={{ color: 'white', fontSize: 20 }} />
               </Box>
               <Typography variant="subtitle1" fontWeight={700}>
@@ -209,21 +239,34 @@ function Billing({ patientId }) {
                 <>
                   <Button
                     startIcon={<DownloadIcon sx={{ fontSize: 16 }} />}
-                    variant="outlined" size="small"
-                    onClick={() => { const p = getPatientById(patientId); downloadInvoicePDF(p, items, clinicInfo); }}
+                    variant="outlined"
+                    size="small"
+                    onClick={() => {
+                      const p = getPatientById(patientId);
+                      downloadInvoicePDF(p, items, clinicInfo);
+                    }}
                   >
                     Download PDF
                   </Button>
                   <Button
                     startIcon={<ReceiptIcon sx={{ fontSize: 16 }} />}
-                    variant="outlined" size="small"
-                    onClick={() => { const p = getPatientById(patientId); printInvoice(p, items, clinicInfo); }}
+                    variant="outlined"
+                    size="small"
+                    onClick={() => {
+                      const p = getPatientById(patientId);
+                      printInvoice(p, items, clinicInfo);
+                    }}
                   >
                     Invoice
                   </Button>
                 </>
               )}
-              <Button startIcon={<AddIcon />} variant="contained" size="small" onClick={() => setAddOpen(true)}>
+              <Button
+                startIcon={<AddIcon />}
+                variant="contained"
+                size="small"
+                onClick={() => setAddOpen(true)}
+              >
                 Add Charge
               </Button>
             </Stack>
@@ -234,22 +277,33 @@ function Billing({ patientId }) {
       {/* Items list */}
       <Stack spacing={2}>
         {items.map((item, index) => {
-          const overdue      = isOverdue(item);
+          const overdue = isOverdue(item);
           const statusStyles = getStatusStyles(item.status, overdue);
-          const statusLabel  = overdue ? 'overdue' : item.status;
-          const remaining    = parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0);
+          const statusLabel = overdue ? 'overdue' : item.status;
+          const remaining = parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0);
 
           return (
-            <motion.div key={item.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }}>
-              <Card sx={{
-                borderRadius: 3,
-                transition: 'all 0.2s',
-                '&:hover': { boxShadow: 3 },
-                borderLeft: overdue ? '4px solid #be123c' : undefined,
-              }}>
+            <motion.div
+              key={item.id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * 0.05 }}
+            >
+              <Card
+                sx={{
+                  borderRadius: 3,
+                  transition: 'all 0.2s',
+                  '&:hover': { boxShadow: 3 },
+                  borderLeft: overdue ? '4px solid #be123c' : undefined,
+                }}
+              >
                 <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
-
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="flex-start"
+                    spacing={2}
+                  >
                     {/* Left: info */}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
@@ -262,7 +316,11 @@ function Billing({ patientId }) {
                           {item.description}
                         </Typography>
                         {item.category && (
-                          <Chip label={item.category} size="small" sx={{ height: 18, fontSize: 10, bgcolor: '#f1f5f9' }} />
+                          <Chip
+                            label={item.category}
+                            size="small"
+                            sx={{ height: 18, fontSize: 10, bgcolor: '#f1f5f9' }}
+                          />
                         )}
                       </Stack>
 
@@ -273,7 +331,10 @@ function Billing({ patientId }) {
                         {item.due_date && (
                           <>
                             <Divider orientation="vertical" flexItem />
-                            <Typography variant="caption" sx={{ color: overdue ? '#be123c' : 'text.secondary' }}>
+                            <Typography
+                              variant="caption"
+                              sx={{ color: overdue ? '#be123c' : 'text.secondary' }}
+                            >
                               Due {formatDate(item.due_date)}
                             </Typography>
                           </>
@@ -282,8 +343,12 @@ function Billing({ patientId }) {
                           <>
                             <Divider orientation="vertical" flexItem />
                             <Tooltip title="Insurance / Patient split">
-                              <Typography variant="caption" sx={{ color: '#6366f1', fontWeight: 600 }}>
-                                Ins: £{parseFloat(item.insurance_portion || 0).toFixed(2)} | Pat: £{parseFloat(item.patient_portion || 0).toFixed(2)}
+                              <Typography
+                                variant="caption"
+                                sx={{ color: '#6366f1', fontWeight: 600 }}
+                              >
+                                Ins: £{parseFloat(item.insurance_portion || 0).toFixed(2)} | Pat: £
+                                {parseFloat(item.patient_portion || 0).toFixed(2)}
                               </Typography>
                             </Tooltip>
                           </>
@@ -299,14 +364,22 @@ function Billing({ patientId }) {
                       </Stack>
 
                       {item.notes && (
-                        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block', fontStyle: 'italic' }}>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ mt: 0.5, display: 'block', fontStyle: 'italic' }}
+                        >
                           {item.notes}
                         </Typography>
                       )}
 
                       {item.status === 'partial' && (
-                        <Typography variant="caption" sx={{ color: '#d97706', fontWeight: 600, mt: 0.5, display: 'block' }}>
-                          £{parseFloat(item.paid_amount || 0).toFixed(2)} paid · £{Math.max(0, remaining).toFixed(2)} remaining
+                        <Typography
+                          variant="caption"
+                          sx={{ color: '#d97706', fontWeight: 600, mt: 0.5, display: 'block' }}
+                        >
+                          £{parseFloat(item.paid_amount || 0).toFixed(2)} paid · £
+                          {Math.max(0, remaining).toFixed(2)} remaining
                         </Typography>
                       )}
                     </Box>
@@ -327,29 +400,59 @@ function Billing({ patientId }) {
                       <Chip
                         label={statusLabel}
                         size="small"
-                        sx={{ fontWeight: 600, fontSize: 11, height: 24, bgcolor: statusStyles.bg, color: statusStyles.color }}
+                        sx={{
+                          fontWeight: 600,
+                          fontSize: 11,
+                          height: 24,
+                          bgcolor: statusStyles.bg,
+                          color: statusStyles.color,
+                        }}
                       />
 
                       <Stack direction="row" spacing={0.5}>
                         {item.status !== 'paid' && (
                           <Tooltip title="Record payment">
-                            <IconButton size="small" onClick={() => handlePayment(item)} sx={{ bgcolor: '#ecfdf5', color: '#059669', '&:hover': { bgcolor: '#d1fae5' } }}>
+                            <IconButton
+                              size="small"
+                              onClick={() => handlePayment(item)}
+                              sx={{
+                                bgcolor: '#ecfdf5',
+                                color: '#059669',
+                                '&:hover': { bgcolor: '#d1fae5' },
+                              }}
+                            >
                               <CheckCircleIcon sx={{ fontSize: 18 }} />
                             </IconButton>
                           </Tooltip>
                         )}
                         <Tooltip title="Edit charge">
-                          <IconButton size="small" onClick={() => setEditItem(item)} sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}>
+                          <IconButton
+                            size="small"
+                            onClick={() => setEditItem(item)}
+                            sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}
+                          >
                             <EditIcon sx={{ fontSize: 18 }} />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="Print item invoice">
-                          <IconButton size="small" onClick={() => handlePrint(item)} sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}>
+                          <IconButton
+                            size="small"
+                            onClick={() => handlePrint(item)}
+                            sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}
+                          >
                             <PrintIcon sx={{ fontSize: 18 }} />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="Delete">
-                          <IconButton size="small" onClick={() => setDeleteDialog({ open: true, id: item.id })} sx={{ bgcolor: '#fef2f2', color: '#dc2626', '&:hover': { bgcolor: '#fee2e2' } }}>
+                          <IconButton
+                            size="small"
+                            onClick={() => setDeleteDialog({ open: true, id: item.id })}
+                            sx={{
+                              bgcolor: '#fef2f2',
+                              color: '#dc2626',
+                              '&:hover': { bgcolor: '#fee2e2' },
+                            }}
+                          >
                             <DeleteIcon sx={{ fontSize: 18 }} />
                           </IconButton>
                         </Tooltip>
@@ -368,7 +471,12 @@ function Billing({ patientId }) {
       </Stack>
 
       {/* Add dialog */}
-      <BillingEditor open={addOpen} onClose={() => setAddOpen(false)} onSave={handleAdd} patientInsurance={patientInsurance} />
+      <BillingEditor
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSave={handleAdd}
+        patientInsurance={patientInsurance}
+      />
 
       {/* Edit dialog */}
       <BillingEditor
@@ -380,20 +488,28 @@ function Billing({ patientId }) {
       />
 
       {/* Payment dialog */}
-      <Dialog open={paymentOpen} onClose={() => setPaymentOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+      <Dialog
+        open={paymentOpen}
+        onClose={() => setPaymentOpen(false)}
+        PaperProps={{ sx: { borderRadius: 3 } }}
+      >
         <DialogTitle sx={{ fontWeight: 700 }}>Record Payment</DialogTitle>
         <DialogContent>
           <Stack spacing={2.5} sx={{ mt: 1, minWidth: 320 }}>
             <Stack direction="row" spacing={2}>
               <Box sx={{ p: 2, bgcolor: '#f1f5f9', borderRadius: 2, flex: 1 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Total</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                  Total
+                </Typography>
                 <Typography variant="h6" fontWeight={600}>
                   £{parseFloat(selectedItem?.amount || 0).toFixed(2)}
                 </Typography>
               </Box>
               {parseFloat(selectedItem?.paid_amount || 0) > 0 && (
                 <Box sx={{ p: 2, bgcolor: '#ecfdf5', borderRadius: 2, flex: 1 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Already Paid</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                    Already Paid
+                  </Typography>
                   <Typography variant="h6" fontWeight={600} color="#059669">
                     £{parseFloat(selectedItem?.paid_amount || 0).toFixed(2)}
                   </Typography>
@@ -403,13 +519,17 @@ function Billing({ patientId }) {
             {selectedItem?.insurance_portion > 0 && (
               <Stack direction="row" spacing={2}>
                 <Box sx={{ p: 2, bgcolor: '#eef2ff', borderRadius: 2, flex: 1 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Insurance</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                    Insurance
+                  </Typography>
                   <Typography variant="h6" fontWeight={600} color="#6366f1">
                     £{parseFloat(selectedItem.insurance_portion).toFixed(2)}
                   </Typography>
                 </Box>
                 <Box sx={{ p: 2, bgcolor: '#f0fdf4', borderRadius: 2, flex: 1 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Patient</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                    Patient
+                  </Typography>
                   <Typography variant="h6" fontWeight={600} color="#16a34a">
                     £{parseFloat(selectedItem.patient_portion || 0).toFixed(2)}
                   </Typography>
@@ -417,9 +537,15 @@ function Billing({ patientId }) {
               </Stack>
             )}
             <Box sx={{ p: 2, bgcolor: '#fef3c7', borderRadius: 2 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Remaining Balance</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                Remaining Balance
+              </Typography>
               <Typography variant="h5" fontWeight={700} color="#b45309">
-                £{Math.max(0, parseFloat(selectedItem?.amount || 0) - parseFloat(selectedItem?.paid_amount || 0)).toFixed(2)}
+                £
+                {Math.max(
+                  0,
+                  parseFloat(selectedItem?.amount || 0) - parseFloat(selectedItem?.paid_amount || 0)
+                ).toFixed(2)}
               </Typography>
             </Box>
             <TextField
