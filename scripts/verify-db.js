@@ -283,6 +283,14 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('  ...including the occurrences after the clash', db.getAppointments('2030-08-17').length, 0);
   void before;
 
+  console.log('\n--- reminders can name the patient (BUG-6) ---');
+  const named = db.addPatient({ first_name: 'Nadia', last_name: 'Farouk' });
+  db.addAppointment({ patient_id: named, appointment_date: '2031-03-04', appointment_time: '08:30', duration: 30, type: 'Checkup' });
+  const dayList = db.getAppointments('2031-03-04');
+  check('getAppointments(date) carries patient_name', dayList[0].patient_name, 'Nadia Farouk');
+  check('the unfiltered list carries it too',
+        db.getAppointments().some((a) => a.patient_name === 'Nadia Farouk'), true);
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

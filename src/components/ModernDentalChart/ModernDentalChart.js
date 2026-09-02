@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { printHtml } from '../../utils/printHtml';
 import Tooth from './Tooth';
 import ConditionBar from './ConditionBar';
 import { colors, adultTeeth, pediatricTeeth, conditions } from './theme';
@@ -12,8 +13,8 @@ function ModernDentalChart({ patientId }) {
   const [hasChanges, setHasChanges] = useState(false);
 
   // Get current teeth configuration based on view mode
-  const currentTeeth = useMemo(() =>
-    viewMode === 'adult' ? adultTeeth : pediatricTeeth,
+  const currentTeeth = useMemo(
+    () => (viewMode === 'adult' ? adultTeeth : pediatricTeeth),
     [viewMode]
   );
 
@@ -30,7 +31,7 @@ function ModernDentalChart({ patientId }) {
             converted[tooth] = {
               condition: data.status || data.condition || 'healthy',
               notes: data.note || data.notes || '',
-              surfaces: data.surfaces || {}
+              surfaces: data.surfaces || {},
             };
           });
           setTeethData(converted);
@@ -58,7 +59,7 @@ function ModernDentalChart({ patientId }) {
         dbFormat[tooth] = {
           status: data.condition,
           note: data.notes,
-          surfaces: data.surfaces
+          surfaces: data.surfaces,
         };
       });
       upsertDentalChart(patientId, dbFormat);
@@ -70,23 +71,26 @@ function ModernDentalChart({ patientId }) {
 
   // Handle tooth selection
   const handleToothClick = useCallback((fdi) => {
-    setSelectedTooth(prev => prev === fdi ? null : fdi);
+    setSelectedTooth((prev) => (prev === fdi ? null : fdi));
   }, []);
 
   // Handle condition selection
-  const handleConditionSelect = useCallback((condition) => {
-    if (!selectedTooth) return;
+  const handleConditionSelect = useCallback(
+    (condition) => {
+      if (!selectedTooth) return;
 
-    setTeethData(prev => ({
-      ...prev,
-      [selectedTooth]: {
-        condition,
-        notes: prev[selectedTooth]?.notes || '',
-        surfaces: prev[selectedTooth]?.surfaces || {}
-      }
-    }));
-    setHasChanges(true);
-  }, [selectedTooth]);
+      setTeethData((prev) => ({
+        ...prev,
+        [selectedTooth]: {
+          condition,
+          notes: prev[selectedTooth]?.notes || '',
+          surfaces: prev[selectedTooth]?.surfaces || {},
+        },
+      }));
+      setHasChanges(true);
+    },
+    [selectedTooth]
+  );
 
   // Handle view mode change
   const handleViewModeChange = useCallback((mode) => {
@@ -101,7 +105,7 @@ function ModernDentalChart({ patientId }) {
       dbFormat[tooth] = {
         status: data.condition,
         note: data.notes,
-        surfaces: data.surfaces
+        surfaces: data.surfaces,
       };
     });
     upsertDentalChart(patientId, dbFormat);
@@ -115,7 +119,7 @@ function ModernDentalChart({ patientId }) {
       patientId,
       exportDate: new Date().toISOString(),
       viewMode,
-      teeth: teethData
+      teeth: teethData,
     };
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -128,11 +132,9 @@ function ModernDentalChart({ patientId }) {
 
   // Handle print
   const handlePrint = useCallback(() => {
-    const printWindow = window.open('', '_blank');
-    const entries = Object.entries(teethData)
-      .filter(([_, data]) => data.condition !== 'healthy');
+    const entries = Object.entries(teethData).filter(([_, data]) => data.condition !== 'healthy');
 
-    printWindow.document.write(`
+    const __html = `
       <!DOCTYPE html>
       <html>
         <head>
@@ -226,7 +228,9 @@ function ModernDentalChart({ patientId }) {
             Date: ${new Date().toLocaleDateString()}
           </p>
 
-          ${entries.length > 0 ? `
+          ${
+            entries.length > 0
+              ? `
             <table>
               <thead>
                 <tr>
@@ -237,9 +241,10 @@ function ModernDentalChart({ patientId }) {
                 </tr>
               </thead>
               <tbody>
-                ${entries.map(([tooth, data]) => {
-                  const cond = conditions.find(c => c.value === data.condition);
-                  return `
+                ${entries
+                  .map(([tooth, data]) => {
+                    const cond = conditions.find((c) => c.value === data.condition);
+                    return `
                     <tr>
                       <td style="font-weight: 700; text-align: center">${tooth}</td>
                       <td>${getToothNameSimple(tooth)}</td>
@@ -251,31 +256,40 @@ function ModernDentalChart({ patientId }) {
                       <td>${data.notes || '-'}</td>
                     </tr>
                   `;
-                }).join('')}
+                  })
+                  .join('')}
               </tbody>
             </table>
-          ` : '<div class="empty">All teeth are healthy. No conditions recorded.</div>'}
+          `
+              : '<div class="empty">All teeth are healthy. No conditions recorded.</div>'
+          }
 
           <div class="legend">
             <strong style="width: 100%; margin-bottom: 8px;">Legend:</strong>
-            ${conditions.map(c => `
+            ${conditions
+              .map(
+                (c) => `
               <div class="legend-item">
                 <div class="legend-color" style="background: ${c.color}"></div>
                 <span>${c.label}</span>
               </div>
-            `).join('')}
+            `
+              )
+              .join('')}
           </div>
         </body>
       </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+    `;
+    printHtml(__html);
   }, [teethData, patientId, viewMode]);
 
   // Handle reset
   const handleReset = useCallback(() => {
-    if (window.confirm('Are you sure you want to reset the entire dental chart? All conditions will be cleared.')) {
+    if (
+      window.confirm(
+        'Are you sure you want to reset the entire dental chart? All conditions will be cleared.'
+      )
+    ) {
       setTeethData({});
       setSelectedTooth(null);
       setHasChanges(true);
@@ -287,13 +301,13 @@ function ModernDentalChart({ patientId }) {
     minHeight: '100vh',
     background: colors.bgDark,
     padding: '24px',
-    fontFamily: "'DM Sans', system-ui, -apple-system, sans-serif"
+    fontFamily: "'DM Sans', system-ui, -apple-system, sans-serif",
   };
 
   const headerStyle = {
     textAlign: 'center',
     marginBottom: '24px',
-    animation: 'fadeInDown 0.6s ease-out'
+    animation: 'fadeInDown 0.6s ease-out',
   };
 
   const titleStyle = {
@@ -302,13 +316,13 @@ function ModernDentalChart({ patientId }) {
     fontWeight: 700,
     color: colors.textPrimary,
     margin: 0,
-    letterSpacing: '-0.02em'
+    letterSpacing: '-0.02em',
   };
 
   const subtitleStyle = {
     fontSize: '1.1rem',
     color: colors.textSecondary,
-    marginTop: '0.5rem'
+    marginTop: '0.5rem',
   };
 
   const mainLayoutStyle = {
@@ -317,14 +331,14 @@ function ModernDentalChart({ patientId }) {
     gap: '0',
     maxWidth: '1200px',
     margin: '0 auto',
-    animation: 'fadeIn 0.8s ease-out 0.2s both'
+    animation: 'fadeIn 0.8s ease-out 0.2s both',
   };
 
   const chartContainerStyle = {
     background: colors.bgCard,
     borderRadius: '24px',
     padding: '2rem',
-    border: `1px solid ${colors.border}`
+    border: `1px solid ${colors.border}`,
   };
 
   const jawLabelStyle = {
@@ -334,7 +348,7 @@ function ModernDentalChart({ patientId }) {
     textTransform: 'uppercase',
     letterSpacing: '0.1em',
     fontSize: '0.9rem',
-    marginBottom: '1.5rem'
+    marginBottom: '1.5rem',
   };
 
   const jawDividerStyle = {
@@ -342,7 +356,7 @@ function ModernDentalChart({ patientId }) {
     alignItems: 'center',
     justifyContent: 'center',
     padding: '2rem 0',
-    position: 'relative'
+    position: 'relative',
   };
 
   const midlineStyle = {
@@ -350,7 +364,7 @@ function ModernDentalChart({ patientId }) {
     left: '10%',
     right: '10%',
     height: '2px',
-    background: `linear-gradient(90deg, transparent, ${colors.border}, transparent)`
+    background: `linear-gradient(90deg, transparent, ${colors.border}, transparent)`,
   };
 
   const midlineLabelStyle = {
@@ -363,13 +377,22 @@ function ModernDentalChart({ patientId }) {
     fontWeight: 600,
     letterSpacing: '0.1em',
     textTransform: 'uppercase',
-    zIndex: 1
+    zIndex: 1,
   };
 
   if (isLoading) {
     return (
-      <div style={{ ...containerStyle, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ color: colors.textSecondary, fontSize: '1.2rem' }}>Loading dental chart...</div>
+      <div
+        style={{
+          ...containerStyle,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div style={{ color: colors.textSecondary, fontSize: '1.2rem' }}>
+          Loading dental chart...
+        </div>
       </div>
     );
   }
@@ -380,7 +403,8 @@ function ModernDentalChart({ patientId }) {
       <header style={headerStyle}>
         <h1 style={titleStyle}>Dental Chart</h1>
         <p style={subtitleStyle}>
-          Interactive FDI Dental Chart • {viewMode === 'adult' ? '32 Permanent Teeth' : '20 Deciduous Teeth'}
+          Interactive FDI Dental Chart •{' '}
+          {viewMode === 'adult' ? '32 Permanent Teeth' : '20 Deciduous Teeth'}
         </p>
       </header>
 
@@ -391,8 +415,23 @@ function ModernDentalChart({ patientId }) {
           {/* Upper Jaw */}
           <div>
             <p style={jawLabelStyle}>Upper Jaw</p>
-            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', alignItems: 'center' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`, gap: '0.4rem', flex: 1, maxWidth: viewMode === 'adult' ? '480px' : '320px' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`,
+                  gap: '0.4rem',
+                  flex: 1,
+                  maxWidth: viewMode === 'adult' ? '480px' : '320px',
+                }}
+              >
                 {currentTeeth.upperRight.map((fdi, i) => (
                   <Tooth
                     key={fdi}
@@ -404,14 +443,24 @@ function ModernDentalChart({ patientId }) {
                   />
                 ))}
               </div>
-              <div style={{
-                width: '2px',
-                background: `linear-gradient(180deg, transparent, ${colors.accent}40, transparent)`,
-                alignSelf: 'center',
-                height: '80px',
-                flexShrink: 0
-              }} />
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`, gap: '0.4rem', flex: 1, maxWidth: viewMode === 'adult' ? '480px' : '320px' }}>
+              <div
+                style={{
+                  width: '2px',
+                  background: `linear-gradient(180deg, transparent, ${colors.accent}40, transparent)`,
+                  alignSelf: 'center',
+                  height: '80px',
+                  flexShrink: 0,
+                }}
+              />
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`,
+                  gap: '0.4rem',
+                  flex: 1,
+                  maxWidth: viewMode === 'adult' ? '480px' : '320px',
+                }}
+              >
                 {currentTeeth.upperLeft.map((fdi, i) => (
                   <Tooth
                     key={fdi}
@@ -434,8 +483,23 @@ function ModernDentalChart({ patientId }) {
 
           {/* Lower Jaw */}
           <div>
-            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', alignItems: 'center' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`, gap: '0.4rem', flex: 1, maxWidth: viewMode === 'adult' ? '480px' : '320px' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`,
+                  gap: '0.4rem',
+                  flex: 1,
+                  maxWidth: viewMode === 'adult' ? '480px' : '320px',
+                }}
+              >
                 {currentTeeth.lowerRight.map((fdi, i) => (
                   <Tooth
                     key={fdi}
@@ -447,14 +511,24 @@ function ModernDentalChart({ patientId }) {
                   />
                 ))}
               </div>
-              <div style={{
-                width: '2px',
-                background: `linear-gradient(180deg, transparent, ${colors.accent}40, transparent)`,
-                alignSelf: 'center',
-                height: '80px',
-                flexShrink: 0
-              }} />
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`, gap: '0.4rem', flex: 1, maxWidth: viewMode === 'adult' ? '480px' : '320px' }}>
+              <div
+                style={{
+                  width: '2px',
+                  background: `linear-gradient(180deg, transparent, ${colors.accent}40, transparent)`,
+                  alignSelf: 'center',
+                  height: '80px',
+                  flexShrink: 0,
+                }}
+              />
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${viewMode === 'adult' ? 8 : 5}, minmax(0, 1fr))`,
+                  gap: '0.4rem',
+                  flex: 1,
+                  maxWidth: viewMode === 'adult' ? '480px' : '320px',
+                }}
+              >
                 {currentTeeth.lowerLeft.map((fdi, i) => (
                   <Tooth
                     key={fdi}
@@ -481,12 +555,14 @@ function ModernDentalChart({ patientId }) {
         />
 
         {/* Action Buttons */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'center',
-          gap: '1rem',
-          marginTop: '1rem'
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            gap: '1rem',
+            marginTop: '1rem',
+          }}
+        >
           <button
             onClick={handleSave}
             style={{
@@ -497,7 +573,7 @@ function ModernDentalChart({ patientId }) {
               color: 'white',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.3s ease'
+              transition: 'all 0.3s ease',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.transform = 'translateY(-2px)';
@@ -520,7 +596,7 @@ function ModernDentalChart({ patientId }) {
               color: colors.textPrimary,
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.3s ease'
+              transition: 'all 0.3s ease',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.borderColor = colors.accent;
@@ -541,7 +617,7 @@ function ModernDentalChart({ patientId }) {
               color: colors.textPrimary,
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.3s ease'
+              transition: 'all 0.3s ease',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.borderColor = colors.accent;
@@ -562,7 +638,7 @@ function ModernDentalChart({ patientId }) {
               color: colors.textPrimary,
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.3s ease'
+              transition: 'all 0.3s ease',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.borderColor = colors.conditions.cavity;
@@ -618,38 +694,38 @@ function ModernDentalChart({ patientId }) {
 // Simple tooth name helper for print
 function getToothNameSimple(fdi) {
   const toothNames = {
-    11: "Upper Right Central Incisor",
-    12: "Upper Right Lateral Incisor",
-    13: "Upper Right Canine",
-    14: "Upper Right First Premolar",
-    15: "Upper Right Second Premolar",
-    16: "Upper Right First Molar",
-    17: "Upper Right Second Molar",
-    18: "Upper Right Third Molar",
-    21: "Upper Left Central Incisor",
-    22: "Upper Left Lateral Incisor",
-    23: "Upper Left Canine",
-    24: "Upper Left First Premolar",
-    25: "Upper Left Second Premolar",
-    26: "Upper Left First Molar",
-    27: "Upper Left Second Molar",
-    28: "Upper Left Third Molar",
-    31: "Lower Left Central Incisor",
-    32: "Lower Left Lateral Incisor",
-    33: "Lower Left Canine",
-    34: "Lower Left First Premolar",
-    35: "Lower Left Second Premolar",
-    36: "Lower Left First Molar",
-    37: "Lower Left Second Molar",
-    38: "Lower Left Third Molar",
-    41: "Lower Right Central Incisor",
-    42: "Lower Right Lateral Incisor",
-    43: "Lower Right Canine",
-    44: "Lower Right First Premolar",
-    45: "Lower Right Second Premolar",
-    46: "Lower Right First Molar",
-    47: "Lower Right Second Molar",
-    48: "Lower Right Third Molar"
+    11: 'Upper Right Central Incisor',
+    12: 'Upper Right Lateral Incisor',
+    13: 'Upper Right Canine',
+    14: 'Upper Right First Premolar',
+    15: 'Upper Right Second Premolar',
+    16: 'Upper Right First Molar',
+    17: 'Upper Right Second Molar',
+    18: 'Upper Right Third Molar',
+    21: 'Upper Left Central Incisor',
+    22: 'Upper Left Lateral Incisor',
+    23: 'Upper Left Canine',
+    24: 'Upper Left First Premolar',
+    25: 'Upper Left Second Premolar',
+    26: 'Upper Left First Molar',
+    27: 'Upper Left Second Molar',
+    28: 'Upper Left Third Molar',
+    31: 'Lower Left Central Incisor',
+    32: 'Lower Left Lateral Incisor',
+    33: 'Lower Left Canine',
+    34: 'Lower Left First Premolar',
+    35: 'Lower Left Second Premolar',
+    36: 'Lower Left First Molar',
+    37: 'Lower Left Second Molar',
+    38: 'Lower Left Third Molar',
+    41: 'Lower Right Central Incisor',
+    42: 'Lower Right Lateral Incisor',
+    43: 'Lower Right Canine',
+    44: 'Lower Right First Premolar',
+    45: 'Lower Right Second Premolar',
+    46: 'Lower Right First Molar',
+    47: 'Lower Right Second Molar',
+    48: 'Lower Right Third Molar',
   };
   return toothNames[fdi] || `Tooth #${fdi}`;
 }

@@ -1139,11 +1139,33 @@ function deletePatientImage(id) {
   db.prepare('DELETE FROM patient_images WHERE id = ?').run(toNumber(id));
 }
 
+// Joined to patients so callers get patient_name. Without it the reminder
+// service read appointment.patient_name, found undefined, and every desktop
+// notification said "Patient - Checkup in 15 minutes" instead of a name.
+const APPOINTMENTS_SELECT = `
+  SELECT appointments.*,
+         patients.first_name,
+         patients.last_name,
+         (patients.first_name || ' ' || patients.last_name) AS patient_name
+  FROM appointments
+  LEFT JOIN patients ON appointments.patient_id = patients.id`;
+
 function getAppointments(date) {
   if (date) {
-    return db.prepare('SELECT * FROM appointments WHERE appointment_date = ? ORDER BY appointment_time').all(date);
+    return db
+      .prepare(
+        `${APPOINTMENTS_SELECT}
+         WHERE appointments.appointment_date = ?
+         ORDER BY appointments.appointment_time`
+      )
+      .all(date);
   }
-  return db.prepare('SELECT * FROM appointments ORDER BY appointment_date, appointment_time').all();
+  return db
+    .prepare(
+      `${APPOINTMENTS_SELECT}
+       ORDER BY appointments.appointment_date, appointments.appointment_time`
+    )
+    .all();
 }
 
 function getAppointmentsByPatient(patientId) {

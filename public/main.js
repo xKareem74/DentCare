@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Notification, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, safeStorage, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const nodemailer = require('nodemailer');
@@ -578,6 +578,77 @@ handleWrite('db-update-appointment-series', (event, seriesId, updates, fromDate)
 handleWrite('db-delete-appointment-series', (event, seriesId, fromDate) => {
   if (!dbModule) return;
   return dbModule.deleteAppointmentSeries(seriesId, fromDate);
+});
+
+// --- Printing ---
+//
+// setWindowOpenHandler denies every popup, so the renderer's
+// `window.open('', '_blank').document.write(...)` returned null and threw.
+// Invoice, dental chart and report printing were all dead in the packaged
+// app. The renderer hands us the HTML instead and main prints it from a
+// hidden window, which keeps the deny-all policy intact.
+ipcMain.handle('print-html', async (event, html, options = {}) => {
+  requireSession('print-html');
+  if (typeof html !== 'string' || html.length === 0) {
+    throw new Error('Nothing to print');
+  }
+
+  // Written to a file rather than a data: URL — invoices with embedded logos
+  // comfortably exceed what a data URL will carry.
+  const printDir = path.join(app.getPath('temp'), 'dentcare-print');
+  if (!fs.existsSync(printDir)) fs.mkdirSync(printDir, { recursive: true });
+  const file = path.join(printDir, `print-${Date.now()}.html`);
+  fs.writeFileSync(file, html, 'utf8');
+
+  const printWindow = new BrowserWindow({
+    show: false,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+  });
+
+  try {
+    await printWindow.loadFile(file);
+    // Give webfonts and images a moment to settle before the snapshot.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const result = await new Promise((resolve) => {
+      printWindow.webContents.print(
+        {
+          silent: false,
+          printBackground: true,
+          landscape: Boolean(options.landscape)
+        },
+        (success, failureReason) => resolve({ success, failureReason })
+      );
+    });
+    if (!result.success && result.failureReason && result.failureReason !== 'Print job canceled') {
+      log('warn', `[Print] ${result.failureReason}`);
+    }
+    return result;
+  } catch (err) {
+    log('error', `[Print] ${err.message}`);
+    return { success: false, failureReason: err.message };
+  } finally {
+    if (!printWindow.isDestroyed()) printWindow.destroy();
+    try { fs.unlinkSync(file); } catch { /* temp file */ }
+  }
+});
+
+// The renderer cannot navigate anywhere but file:, and every popup is denied,
+// so an external link needs main to open it. Restricted to http/https so a
+// crafted link cannot launch something local.
+ipcMain.handle('open-external', async (event, url) => {
+  requireSession('open-external');
+  let parsed;
+  try {
+    parsed = new URL(String(url));
+  } catch {
+    throw new Error('Invalid URL');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Only http and https links can be opened');
+  }
+  await shell.openExternal(parsed.toString());
+  return { success: true };
 });
 
 // --- Avatar Handlers ---

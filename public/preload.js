@@ -337,6 +337,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     testEmail: (address) => ipcRenderer.invoke('test-email', address),
   },
 
+  // Printing and external links. Both need main: popups are denied and the
+  // renderer cannot navigate away from file:.
+  print: {
+    html: (html, options) => ipcRenderer.invoke('print-html', html, options)
+  },
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
+
   // Avatar / photo management
   avatar: {
     pick: (patientId) => ipcRenderer.invoke('pick-avatar', patientId),

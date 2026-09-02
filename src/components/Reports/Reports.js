@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { printHtml } from '../../utils/printHtml';
 import {
   totalBilled as sumBilled,
   totalCollected as sumCollected,
@@ -404,10 +405,9 @@ function Reports() {
   };
 
   const exportToPDF = () => {
-    const printWindow = window.open('', '_blank');
     const dateRangeLabel = datePresets.find((p) => p.value === datePreset)?.label || 'Custom';
 
-    printWindow.document.write(`
+    const __html = `
       <!DOCTYPE html>
       <html>
         <head>
@@ -517,10 +517,8 @@ function Reports() {
           </div>
         </body>
       </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+    `;
+    printHtml(__html);
   };
 
   const appointmentChartData = [

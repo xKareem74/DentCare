@@ -1,3 +1,4 @@
+import { printHtml } from '../../utils/printHtml';
 import React from 'react';
 import { format } from 'date-fns';
 
@@ -5,17 +6,22 @@ const defaultClinicInfo = {
   name: 'DentCare Clinic',
   address: '123 Main Street',
   phone: '555-0100',
-  email: 'info@dentcare.com'
+  email: 'info@dentcare.com',
 };
 
-export const generateInvoiceHTML = (patient, billingItems, invoiceNumber = null, clinicInfo = null) => {
+export const generateInvoiceHTML = (
+  patient,
+  billingItems,
+  invoiceNumber = null,
+  clinicInfo = null
+) => {
   const clinic = { ...defaultClinicInfo, ...clinicInfo };
   const today = format(new Date(), 'MMMM d, yyyy');
   const invNumber = invoiceNumber || `INV-${Date.now().toString().slice(-8)}`;
-  
+
   const total = billingItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
   const paid = billingItems
-    .filter(item => item.status === 'paid')
+    .filter((item) => item.status === 'paid')
     .reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
   const due = total - paid;
 
@@ -231,14 +237,18 @@ export const generateInvoiceHTML = (patient, billingItems, invoiceNumber = null,
           </tr>
         </thead>
         <tbody>
-          ${billingItems.map(item => `
+          ${billingItems
+            .map(
+              (item) => `
             <tr>
               <td>${item.description || 'Service'}</td>
               <td>${item.created_at ? format(new Date(item.created_at), 'MMM d, yyyy') : '-'}</td>
               <td><span class="status-badge status-${item.status}">${item.status}</span></td>
               <td>£${parseFloat(item.amount).toFixed(2)}</td>
             </tr>
-          `).join('')}
+          `
+            )
+            .join('')}
         </tbody>
       </table>
 
@@ -274,12 +284,7 @@ export const generateInvoiceHTML = (patient, billingItems, invoiceNumber = null,
 
 export const printInvoice = (patient, billingItems, clinicInfo = null) => {
   const html = generateInvoiceHTML(patient, billingItems, null, clinicInfo);
-  const printWindow = window.open('', '_blank');
-  printWindow.document.write(html);
-  printWindow.document.close();
-  printWindow.focus();
-  printWindow.print();
+  return printHtml(html);
 };
 
 export default { generateInvoiceHTML, printInvoice };
-
