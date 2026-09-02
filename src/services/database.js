@@ -177,6 +177,62 @@ if (typeof window !== 'undefined' && window.electronAPI?.onDataChanged) {
   });
 }
 
+// ============================================
+// Write failure reporting
+// ============================================
+
+// Many writes below are fire-and-forget: they are synchronous functions whose
+// callers never await, so a rejected IPC call has nowhere to go. They used to
+// end in `.catch(() => {})`, which meant a failed write — a refused
+// permission, a bad parameter, a locked database — left the UI showing
+// success while nothing reached SQLite. That is how the patient insurance,
+// tags, last-visit and photo bugs went unnoticed for several releases.
+//
+// Failures now surface: logged to the console, written to the app log, and
+// raised as 'db-write-failed' for WriteFailureToasts to show the user.
+// Repeats of the same failure are collapsed so a failing bulk action produces
+// one toast rather than fifty.
+const recentFailures = new Map();
+const FAILURE_REPEAT_MS = 3000;
+
+const shouldReport = (key) => {
+  const now = Date.now();
+  const last = recentFailures.get(key);
+  if (last && now - last < FAILURE_REPEAT_MS) return false;
+  recentFailures.set(key, now);
+  return true;
+};
+
+const logFailure = (operation, message) => {
+  console.error(`[database] ${operation} failed: ${message}`);
+  try {
+    window.electronAPI?.log?.error?.(`[renderer] ${operation} failed: ${message}`);
+  } catch {
+    /* logging must never itself throw */
+  }
+};
+
+/** A write that did not reach the database. The user is told. */
+export const reportWriteFailure = (operation, error) => {
+  const message = error?.message || String(error);
+  if (!shouldReport(`w:${operation}:${message}`)) return;
+  logFailure(operation, message);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('db-write-failed', { detail: { operation, message } }));
+  }
+};
+
+/**
+ * A background read that was refreshing the in-memory cache. The caller still
+ * gets the cached value, so this degrades rather than loses data — logged for
+ * diagnosis, but not worth interrupting the user with.
+ */
+export const reportReadFailure = (operation, error) => {
+  const message = error?.message || String(error);
+  if (!shouldReport(`r:${operation}:${message}`)) return;
+  logFailure(operation, message);
+};
+
 // Check if we're in Electron with database IPC available
 const hasIPC = typeof window !== 'undefined' && window.electronAPI?.database;
 
@@ -329,7 +385,7 @@ export const getPatients = () => {
           memoryStore.patients = patients;
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getPatients', e));
   }
   return [...memoryStore.patients].sort((a, b) => a.last_name.localeCompare(b.last_name));
 };
@@ -363,7 +419,7 @@ export const getPatientById = (id) => {
           }
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getPatientById', e));
   }
   return memoryStore.patients.find((patient) => patient.id === patientId);
 };
@@ -397,7 +453,7 @@ export const addPatient = (patient) => {
           }
         }
       })
-      .catch(() => {});
+      .catch((e) => reportWriteFailure('addPatient', e));
   }
 
   const id = memoryIds.patients++;
@@ -431,7 +487,9 @@ export const updatePatient = (id, updates) => {
   const patientId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updatePatient(patientId, updates).catch(() => {});
+    window.electronAPI.database
+      .updatePatient(patientId, updates)
+      .catch((e) => reportWriteFailure('updatePatient', e));
   }
 
   const index = memoryStore.patients.findIndex((patient) => patient.id === patientId);
@@ -444,7 +502,9 @@ export const deletePatient = (id) => {
   const patientId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deletePatient(patientId).catch(() => {});
+    window.electronAPI.database
+      .deletePatient(patientId)
+      .catch((e) => reportWriteFailure('deletePatient', e));
   }
 
   memoryStore.patients = memoryStore.patients.filter((p) => p.id !== patientId);
@@ -476,7 +536,7 @@ export const getDentalChart = (patientId) => {
           memoryStore.dental_charts.set(id, chart);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getDentalChart', e));
   }
   return memoryStore.dental_charts.get(id) || null;
 };
@@ -519,7 +579,9 @@ export const upsertDentalChart = (patientId, chartData) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.upsertDentalChart(id, chartData).catch(() => {});
+    window.electronAPI.database
+      .upsertDentalChart(id, chartData)
+      .catch((e) => reportWriteFailure('upsertDentalChart', e));
   }
 
   memoryStore.dental_charts.set(id, chartData);
@@ -543,7 +605,7 @@ export const getTreatmentPlans = (patientId) => {
           memoryStore.treatment_plans.push(...plans);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getTreatmentPlans', e));
   }
   return memoryStore.treatment_plans
     .filter((plan) => plan.patient_id === id)
@@ -583,7 +645,9 @@ export const addTreatmentPlan = (patientId, plan) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addTreatmentPlan(id, plan).catch(() => {});
+    window.electronAPI.database
+      .addTreatmentPlan(id, plan)
+      .catch((e) => reportWriteFailure('addTreatmentPlan', e));
   }
 
   memoryStore.treatment_plans.push({
@@ -598,7 +662,9 @@ export const updateTreatmentPlan = (id, plan) => {
   const planId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateTreatmentPlan(planId, plan).catch(() => {});
+    window.electronAPI.database
+      .updateTreatmentPlan(planId, plan)
+      .catch((e) => reportWriteFailure('updateTreatmentPlan', e));
   }
 
   const existing = memoryStore.treatment_plans.find((p) => p.id === planId);
@@ -611,7 +677,9 @@ export const deleteTreatmentPlan = (id) => {
   const planId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteTreatmentPlan(planId).catch(() => {});
+    window.electronAPI.database
+      .deleteTreatmentPlan(planId)
+      .catch((e) => reportWriteFailure('deleteTreatmentPlan', e));
   }
 
   memoryStore.treatment_plans = memoryStore.treatment_plans.filter((plan) => plan.id !== planId);
@@ -632,7 +700,7 @@ export const getPrescriptions = (patientId) => {
           memoryStore.prescriptions.push(...prescriptions);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getPrescriptions', e));
   }
   return memoryStore.prescriptions
     .filter((item) => item.patient_id === id)
@@ -672,7 +740,9 @@ export const addPrescription = (patientId, prescription) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addPrescription(id, prescription).catch(() => {});
+    window.electronAPI.database
+      .addPrescription(id, prescription)
+      .catch((e) => reportWriteFailure('addPrescription', e));
   }
 
   memoryStore.prescriptions.push({
@@ -687,7 +757,9 @@ export const updatePrescription = (id, prescription) => {
   const prescriptionId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updatePrescription(prescriptionId, prescription).catch(() => {});
+    window.electronAPI.database
+      .updatePrescription(prescriptionId, prescription)
+      .catch((e) => reportWriteFailure('updatePrescription', e));
   }
 
   const existing = memoryStore.prescriptions.find((p) => p.id === prescriptionId);
@@ -700,7 +772,9 @@ export const deletePrescription = (id) => {
   const prescriptionId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deletePrescription(prescriptionId).catch(() => {});
+    window.electronAPI.database
+      .deletePrescription(prescriptionId)
+      .catch((e) => reportWriteFailure('deletePrescription', e));
   }
 
   memoryStore.prescriptions = memoryStore.prescriptions.filter(
@@ -723,7 +797,7 @@ export const getBillingItems = (patientId) => {
           memoryStore.billing.push(...items);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getBillingItems', e));
   }
   return memoryStore.billing.filter((item) => item.patient_id === id).sort((a, b) => b.id - a.id);
 };
@@ -745,7 +819,9 @@ export const addBillingItem = (patientId, item) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addBillingItem(id, item).catch(() => {});
+    window.electronAPI.database
+      .addBillingItem(id, item)
+      .catch((e) => reportWriteFailure('addBillingItem', e));
   }
 
   memoryStore.billing.push({
@@ -783,7 +859,9 @@ export const updateBillingStatus = (id, status, paidAmount = null) => {
   const billingId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateBillingStatus(billingId, status, paidAmount).catch(() => {});
+    window.electronAPI.database
+      .updateBillingStatus(billingId, status, paidAmount)
+      .catch((e) => reportWriteFailure('updateBillingStatus', e));
   }
 
   const item = memoryStore.billing.find((entry) => entry.id === billingId);
@@ -802,7 +880,9 @@ export const updateBillingItem = (id, updates) => {
   const billingId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateBillingItem(billingId, updates).catch(() => {});
+    window.electronAPI.database
+      .updateBillingItem(billingId, updates)
+      .catch((e) => reportWriteFailure('updateBillingItem', e));
   }
 
   const item = memoryStore.billing.find((entry) => entry.id === billingId);
@@ -832,7 +912,9 @@ export const deleteBillingItem = (id) => {
   const billingId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteBillingItem(billingId).catch(() => {});
+    window.electronAPI.database
+      .deleteBillingItem(billingId)
+      .catch((e) => reportWriteFailure('deleteBillingItem', e));
   }
 
   memoryStore.billing = memoryStore.billing.filter((item) => item.id !== billingId);
@@ -867,7 +949,7 @@ export const getPatientImages = (patientId) => {
           memoryStore.patient_images.push(...images);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getPatientImages', e));
   }
   return memoryStore.patient_images
     .filter((image) => image.patient_id === id)
@@ -910,7 +992,9 @@ export const addPatientImage = (patientId, image) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addPatientImage(id, image).catch(() => {});
+    window.electronAPI.database
+      .addPatientImage(id, image)
+      .catch((e) => reportWriteFailure('addPatientImage', e));
   }
 
   memoryStore.patient_images.push({
@@ -925,7 +1009,9 @@ export const deletePatientImage = (id) => {
   const imageId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deletePatientImage(imageId).catch(() => {});
+    window.electronAPI.database
+      .deletePatientImage(imageId)
+      .catch((e) => reportWriteFailure('deletePatientImage', e));
   }
 
   memoryStore.patient_images = memoryStore.patient_images.filter((image) => image.id !== imageId);
@@ -951,7 +1037,7 @@ export const getAppointments = (date = null) => {
           memoryStore.appointments.push(...appointments);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getAppointments', e));
   }
 
   if (date) {
@@ -1001,7 +1087,7 @@ export const getAppointmentsByPatient = (patientId) => {
           memoryStore.appointments.push(...appointments);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getAppointmentsByPatient', e));
   }
   return memoryStore.appointments
     .filter((appointment) => appointment.patient_id === id)
@@ -1032,7 +1118,7 @@ export const addAppointment = (appointment) => {
           }
         }
       })
-      .catch(() => {});
+      .catch((e) => reportWriteFailure('addAppointment', e));
   }
 
   const id = memoryIds.appointments++;
@@ -1069,7 +1155,9 @@ export const updateAppointment = (id, updates) => {
   const appointmentId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateAppointment(appointmentId, updates).catch(() => {});
+    window.electronAPI.database
+      .updateAppointment(appointmentId, updates)
+      .catch((e) => reportWriteFailure('updateAppointment', e));
   }
 
   const index = memoryStore.appointments.findIndex(
@@ -1088,7 +1176,9 @@ export const deleteAppointment = (id) => {
   const appointmentId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteAppointment(appointmentId).catch(() => {});
+    window.electronAPI.database
+      .deleteAppointment(appointmentId)
+      .catch((e) => reportWriteFailure('deleteAppointment', e));
   }
 
   memoryStore.appointments = memoryStore.appointments.filter(
@@ -1232,7 +1322,7 @@ export const getPatientNotes = (patientId) => {
           memoryStore.patient_notes.push(...notes);
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getPatientNotes', e));
   }
   return memoryStore.patient_notes
     .filter((note) => note.patient_id === id)
@@ -1263,7 +1353,9 @@ export const addPatientNote = (patientId, note) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addPatientNote(id, note).catch(() => {});
+    window.electronAPI.database
+      .addPatientNote(id, note)
+      .catch((e) => reportWriteFailure('addPatientNote', e));
   }
 
   const newNote = {
@@ -1281,7 +1373,9 @@ export const updatePatientNote = (noteId, updates) => {
   const id = toNumber(noteId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updatePatientNote(id, updates).catch(() => {});
+    window.electronAPI.database
+      .updatePatientNote(id, updates)
+      .catch((e) => reportWriteFailure('updatePatientNote', e));
   }
 
   const existing = memoryStore.patient_notes.find((n) => n.id === id);
@@ -1294,7 +1388,9 @@ export const deletePatientNote = (noteId) => {
   const id = toNumber(noteId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deletePatientNote(id).catch(() => {});
+    window.electronAPI.database
+      .deletePatientNote(id)
+      .catch((e) => reportWriteFailure('deletePatientNote', e));
   }
 
   const idx = memoryStore.patient_notes.findIndex((n) => n.id === id);
@@ -1328,7 +1424,9 @@ export const addPatientInstruction = (patientId, record) => {
   const id = toNumber(patientId);
   const issuedAt = new Date().toISOString();
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addPatientInstruction(id, record).catch(() => {});
+    window.electronAPI.database
+      .addPatientInstruction(id, record)
+      .catch((e) => reportWriteFailure('addPatientInstruction', e));
   }
   const newRecord = {
     id: memoryIds.patient_instructions++,
@@ -1343,7 +1441,9 @@ export const addPatientInstruction = (patientId, record) => {
 export const deletePatientInstruction = (id) => {
   const numId = toNumber(id);
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deletePatientInstruction(numId).catch(() => {});
+    window.electronAPI.database
+      .deletePatientInstruction(numId)
+      .catch((e) => reportWriteFailure('deletePatientInstruction', e));
   }
   const idx = memoryStore.patient_instructions.findIndex((r) => r.id === numId);
   if (idx !== -1) memoryStore.patient_instructions.splice(idx, 1);
@@ -1391,7 +1491,9 @@ export const getPendingReminderCountAsync = async () => {
 export const addPatientReminder = (patientId, reminder) => {
   const createdAt = new Date().toISOString();
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addPatientReminder(patientId, reminder).catch(() => {});
+    window.electronAPI.database
+      .addPatientReminder(patientId, reminder)
+      .catch((e) => reportWriteFailure('addPatientReminder', e));
   }
   const id = Date.now();
   const newReminder = {
@@ -1408,7 +1510,9 @@ export const addPatientReminder = (patientId, reminder) => {
 export const updateReminderStatus = (id, status) => {
   const numId = toNumber(id);
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateReminderStatus(numId, status).catch(() => {});
+    window.electronAPI.database
+      .updateReminderStatus(numId, status)
+      .catch((e) => reportWriteFailure('updateReminderStatus', e));
   }
   const r = memoryStore.patient_reminders.find((r) => r.id === numId);
   if (r) {
@@ -1420,7 +1524,9 @@ export const updateReminderStatus = (id, status) => {
 export const updateReminder = (id, updates) => {
   const numId = toNumber(id);
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateReminder(numId, updates).catch(() => {});
+    window.electronAPI.database
+      .updateReminder(numId, updates)
+      .catch((e) => reportWriteFailure('updateReminder', e));
   }
   const r = memoryStore.patient_reminders.find((r) => r.id === numId);
   if (r) Object.assign(r, updates);
@@ -1429,7 +1535,9 @@ export const updateReminder = (id, updates) => {
 export const deleteReminder = (id) => {
   const numId = toNumber(id);
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteReminder(numId).catch(() => {});
+    window.electronAPI.database
+      .deleteReminder(numId)
+      .catch((e) => reportWriteFailure('deleteReminder', e));
   }
   const idx = memoryStore.patient_reminders.findIndex((r) => r.id === numId);
   if (idx !== -1) memoryStore.patient_reminders.splice(idx, 1);
@@ -1464,7 +1572,7 @@ export const getUpcomingAppointments = (limit = 5) => {
       .then((appointments) => {
         // Optionally update memory store
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getUpcomingAppointments', e));
   }
   return memoryStore.appointments
     .filter((apt) => apt.appointment_date >= today && apt.status === 'scheduled')
@@ -1492,7 +1600,7 @@ export const getAllBillingItems = () => {
           memoryStore.billing = items;
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getAllBillingItems', e));
   }
   return memoryStore.billing
     .map((item) => {
@@ -1580,7 +1688,7 @@ export const getProcedureTemplates = () => {
           memoryStore.procedure_templates = templates;
         }
       })
-      .catch(() => {});
+      .catch((e) => reportReadFailure('getProcedureTemplates', e));
   }
   return [...memoryStore.procedure_templates].sort((a, b) => {
     if (a.category !== b.category) {
@@ -1631,7 +1739,9 @@ export const addProcedureTemplate = (template) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addProcedureTemplate(template).catch(() => {});
+    window.electronAPI.database
+      .addProcedureTemplate(template)
+      .catch((e) => reportWriteFailure('addProcedureTemplate', e));
   }
 
   const id = memoryIds.procedure_templates++;
@@ -1649,7 +1759,9 @@ export const updateProcedureTemplate = (id, template) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateProcedureTemplate(templateId, template).catch(() => {});
+    window.electronAPI.database
+      .updateProcedureTemplate(templateId, template)
+      .catch((e) => reportWriteFailure('updateProcedureTemplate', e));
   }
 
   const existing = memoryStore.procedure_templates.find((p) => p.id === templateId);
@@ -1662,7 +1774,9 @@ export const deleteProcedureTemplate = (id) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteProcedureTemplate(templateId).catch(() => {});
+    window.electronAPI.database
+      .deleteProcedureTemplate(templateId)
+      .catch((e) => reportWriteFailure('deleteProcedureTemplate', e));
   }
 
   const idx = memoryStore.procedure_templates.findIndex((p) => p.id === templateId);
@@ -1697,7 +1811,9 @@ export const seedProcedureTemplates = (procedures) => {
   if (count > 0) return false;
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.seedProcedureTemplates(procedures).catch(() => {});
+    window.electronAPI.database
+      .seedProcedureTemplates(procedures)
+      .catch((e) => reportWriteFailure('seedProcedureTemplates', e));
   }
 
   procedures.forEach((proc) => {
@@ -1781,7 +1897,9 @@ export const addInventoryItem = (item) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addInventoryItem(item).catch(() => {});
+    window.electronAPI.database
+      .addInventoryItem(item)
+      .catch((e) => reportWriteFailure('addInventoryItem', e));
   }
 
   const id = memoryIds.inventory ? memoryIds.inventory++ : Date.now();
@@ -1793,7 +1911,9 @@ export const addInventoryItem = (item) => {
 
 export const updateInventoryItem = (id, item) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateInventoryItem(id, item).catch(() => {});
+    window.electronAPI.database
+      .updateInventoryItem(id, item)
+      .catch((e) => reportWriteFailure('updateInventoryItem', e));
   }
 
   const existing = (memoryStore.inventory || []).find((i) => i.id === toNumber(id));
@@ -1804,7 +1924,9 @@ export const updateInventoryItem = (id, item) => {
 
 export const deleteInventoryItem = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteInventoryItem(id).catch(() => {});
+    window.electronAPI.database
+      .deleteInventoryItem(id)
+      .catch((e) => reportWriteFailure('deleteInventoryItem', e));
   }
 
   memoryStore.inventory = (memoryStore.inventory || []).filter((i) => i.id !== toNumber(id));
@@ -1812,7 +1934,9 @@ export const deleteInventoryItem = (id) => {
 
 export const adjustInventoryStock = (id, adjustment) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.adjustInventoryStock(id, adjustment).catch(() => {});
+    window.electronAPI.database
+      .adjustInventoryStock(id, adjustment)
+      .catch((e) => reportWriteFailure('adjustInventoryStock', e));
   }
 
   const existing = (memoryStore.inventory || []).find((i) => i.id === toNumber(id));
@@ -1856,7 +1980,9 @@ export const getExpenseCategoriesAsync = async () => {
 
 export const addExpenseCategory = (category) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addExpenseCategory(category).catch(() => {});
+    window.electronAPI.database
+      .addExpenseCategory(category)
+      .catch((e) => reportWriteFailure('addExpenseCategory', e));
   }
 
   const id = Date.now();
@@ -1868,7 +1994,9 @@ export const addExpenseCategory = (category) => {
 
 export const updateExpenseCategory = (id, category) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateExpenseCategory(id, category).catch(() => {});
+    window.electronAPI.database
+      .updateExpenseCategory(id, category)
+      .catch((e) => reportWriteFailure('updateExpenseCategory', e));
   }
 
   const existing = (memoryStore.expense_categories || []).find((c) => c.id === toNumber(id));
@@ -1879,7 +2007,9 @@ export const updateExpenseCategory = (id, category) => {
 
 export const deleteExpenseCategory = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteExpenseCategory(id).catch(() => {});
+    window.electronAPI.database
+      .deleteExpenseCategory(id)
+      .catch((e) => reportWriteFailure('deleteExpenseCategory', e));
   }
 
   memoryStore.expense_categories = (memoryStore.expense_categories || []).filter(
@@ -1921,7 +2051,9 @@ export const addExpense = (expense) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addExpense(expense).catch(() => {});
+    window.electronAPI.database
+      .addExpense(expense)
+      .catch((e) => reportWriteFailure('addExpense', e));
   }
 
   const id = Date.now();
@@ -1933,7 +2065,9 @@ export const addExpense = (expense) => {
 
 export const updateExpense = (id, expense) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateExpense(id, expense).catch(() => {});
+    window.electronAPI.database
+      .updateExpense(id, expense)
+      .catch((e) => reportWriteFailure('updateExpense', e));
   }
 
   const existing = (memoryStore.expenses || []).find((e) => e.id === toNumber(id));
@@ -1944,7 +2078,9 @@ export const updateExpense = (id, expense) => {
 
 export const deleteExpense = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteExpense(id).catch(() => {});
+    window.electronAPI.database
+      .deleteExpense(id)
+      .catch((e) => reportWriteFailure('deleteExpense', e));
   }
 
   memoryStore.expenses = (memoryStore.expenses || []).filter((e) => e.id !== toNumber(id));
@@ -2016,7 +2152,7 @@ export const addLab = (lab) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addLab(lab).catch(() => {});
+    window.electronAPI.database.addLab(lab).catch((e) => reportWriteFailure('addLab', e));
   }
 
   const id = Date.now();
@@ -2028,7 +2164,7 @@ export const addLab = (lab) => {
 
 export const updateLab = (id, lab) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateLab(id, lab).catch(() => {});
+    window.electronAPI.database.updateLab(id, lab).catch((e) => reportWriteFailure('updateLab', e));
   }
 
   const existing = (memoryStore.labs || []).find((l) => l.id === toNumber(id));
@@ -2039,7 +2175,7 @@ export const updateLab = (id, lab) => {
 
 export const deleteLab = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteLab(id).catch(() => {});
+    window.electronAPI.database.deleteLab(id).catch((e) => reportWriteFailure('deleteLab', e));
   }
 
   memoryStore.labs = (memoryStore.labs || []).filter((l) => l.id !== toNumber(id));
@@ -2091,7 +2227,9 @@ export const addLabRequest = (request) => {
   const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addLabRequest(request).catch(() => {});
+    window.electronAPI.database
+      .addLabRequest(request)
+      .catch((e) => reportWriteFailure('addLabRequest', e));
   }
 
   const id = Date.now();
@@ -2103,7 +2241,9 @@ export const addLabRequest = (request) => {
 
 export const updateLabRequest = (id, request) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateLabRequest(id, request).catch(() => {});
+    window.electronAPI.database
+      .updateLabRequest(id, request)
+      .catch((e) => reportWriteFailure('updateLabRequest', e));
   }
 
   const existing = (memoryStore.lab_requests || []).find((r) => r.id === toNumber(id));
@@ -2114,7 +2254,9 @@ export const updateLabRequest = (id, request) => {
 
 export const deleteLabRequest = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteLabRequest(id).catch(() => {});
+    window.electronAPI.database
+      .deleteLabRequest(id)
+      .catch((e) => reportWriteFailure('deleteLabRequest', e));
   }
 
   memoryStore.lab_requests = (memoryStore.lab_requests || []).filter((r) => r.id !== toNumber(id));
@@ -2216,7 +2358,9 @@ export const addPrescriptionTemplate = (template) => {
   };
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addPrescriptionTemplate?.(newTemplate).catch(() => {});
+    window.electronAPI.database
+      .addPrescriptionTemplate?.(newTemplate)
+      .catch((e) => reportWriteFailure('addPrescriptionTemplate', e));
   }
 
   if (!memoryStore.prescription_templates) memoryStore.prescription_templates = [];
@@ -2228,7 +2372,9 @@ export const updatePrescriptionTemplate = (id, template) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updatePrescriptionTemplate?.(templateId, template).catch(() => {});
+    window.electronAPI.database
+      .updatePrescriptionTemplate?.(templateId, template)
+      .catch((e) => reportWriteFailure('updatePrescriptionTemplate', e));
   }
 
   const existing = (memoryStore.prescription_templates || []).find((t) => t.id === templateId);
@@ -2241,7 +2387,9 @@ export const deletePrescriptionTemplate = (id) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deletePrescriptionTemplate?.(templateId).catch(() => {});
+    window.electronAPI.database
+      .deletePrescriptionTemplate?.(templateId)
+      .catch((e) => reportWriteFailure('deletePrescriptionTemplate', e));
   }
 
   memoryStore.prescription_templates = (memoryStore.prescription_templates || []).filter(

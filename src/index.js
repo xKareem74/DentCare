@@ -5,6 +5,7 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ToastProvider } from './components/Common/Toast';
+import WriteFailureToasts from './components/Common/WriteFailureToasts';
 import './index.css';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
@@ -14,6 +15,7 @@ root.render(
       <ThemeProvider>
         <CssBaseline />
         <ToastProvider>
+          <WriteFailureToasts />
           <App />
         </ToastProvider>
       </ThemeProvider>

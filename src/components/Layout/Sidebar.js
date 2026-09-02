@@ -33,7 +33,7 @@ import { gradients, colors } from '../../theme';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth, ROLE_NAV_ACCESS } from '../../contexts/AuthContext';
 import { useState, useEffect } from 'react';
-import { getPendingReminderCountAsync } from '../../services/database';
+import { getPendingReminderCountAsync, reportReadFailure } from '../../services/database';
 
 const drawerWidth = 240;
 const miniDrawerWidth = 72;
@@ -47,7 +47,12 @@ const ALL_NAV_ITEMS = [
   { label: 'Inventory', icon: <Inventory2Icon />, path: '/inventory' },
   { label: 'Expenses', icon: <AccountBalanceWalletIcon />, path: '/expenses' },
   { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
-  { label: 'Reminders', icon: <NotificationsActiveIcon />, path: '/reminders', badgeKey: 'reminders' },
+  {
+    label: 'Reminders',
+    icon: <NotificationsActiveIcon />,
+    path: '/reminders',
+    badgeKey: 'reminders',
+  },
   { label: 'Settings', icon: <SettingsIcon />, path: '/settings' },
 ];
 
@@ -57,16 +62,26 @@ const ROLE_LABELS = {
   receptionist: { label: 'Receptionist', color: 'default' },
 };
 
-function Sidebar({ isMobile = false, mobileOpen = false, onClose, collapsed = false, onCollapseChange }) {
+function Sidebar({
+  isMobile = false,
+  mobileOpen = false,
+  onClose,
+  collapsed = false,
+  onCollapseChange,
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [reminderBadge, setReminderBadge] = useState(0);
 
   useEffect(() => {
-    getPendingReminderCountAsync().then(c => setReminderBadge(c || 0)).catch(() => {});
+    getPendingReminderCountAsync()
+      .then((c) => setReminderBadge(c || 0))
+      .catch((e) => reportReadFailure('getPendingReminderCount', e));
     const id = setInterval(() => {
-      getPendingReminderCountAsync().then(c => setReminderBadge(c || 0)).catch(() => {});
+      getPendingReminderCountAsync()
+        .then((c) => setReminderBadge(c || 0))
+        .catch((e) => reportReadFailure('getPendingReminderCount', e));
     }, 60_000);
     return () => clearInterval(id);
   }, []);
@@ -97,7 +112,12 @@ function Sidebar({ isMobile = false, mobileOpen = false, onClose, collapsed = fa
   };
 
   const userInitials = user?.name
-    ? user.name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
+    ? user.name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2)
     : 'U';
 
   const roleInfo = ROLE_LABELS[role] || ROLE_LABELS.receptionist;
@@ -256,7 +276,11 @@ function Sidebar({ isMobile = false, mobileOpen = false, onClose, collapsed = fa
           {navItems.map((item) => (
             <NavItem
               key={item.label}
-              item={{ ...item, badge: item.badgeKey === 'reminders' && reminderBadge > 0 ? reminderBadge : undefined }}
+              item={{
+                ...item,
+                badge:
+                  item.badgeKey === 'reminders' && reminderBadge > 0 ? reminderBadge : undefined,
+              }}
               showLabel={!collapsed || isMobile}
             />
           ))}
@@ -297,7 +321,7 @@ function Sidebar({ isMobile = false, mobileOpen = false, onClose, collapsed = fa
             alignItems="center"
             spacing={collapsed && !isMobile ? 1 : 1.5}
           >
-            <Tooltip title={collapsed && !isMobile ? (user?.name || '') : ''} placement="right">
+            <Tooltip title={collapsed && !isMobile ? user?.name || '' : ''} placement="right">
               <Avatar
                 sx={{
                   width: 36,

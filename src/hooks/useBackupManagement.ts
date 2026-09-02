@@ -5,8 +5,9 @@ import {
   getLastBackupDate,
   readBackupFile,
   restoreBackup,
-  getLastRestoreDate
+  getLastRestoreDate,
 } from '../services/backup';
+import { reportReadFailure, reportWriteFailure } from '../services/database';
 import type { BackupStats, RestoreResults } from '../types';
 
 interface Message {
@@ -50,25 +51,26 @@ export function useBackupManagement(): UseBackupManagementReturn {
   useEffect(() => {
     const ipc = (window as any).electronAPI?.database;
     if (!ipc) return;
-    ipc.getSetting('backup_reminder_days').then((val: string | null) => {
-      if (val !== null && val !== undefined) {
-        const parsed = parseInt(val, 10);
-        if (!isNaN(parsed)) setBackupReminderDays(parsed);
-      }
-    }).catch(() => {});
+    ipc
+      .getSetting('backup_reminder_days')
+      .then((val: string | null) => {
+        if (val !== null && val !== undefined) {
+          const parsed = parseInt(val, 10);
+          if (!isNaN(parsed)) setBackupReminderDays(parsed);
+        }
+      })
+      .catch((e: unknown) => reportReadFailure('getSetting', e));
   }, []);
 
   const lastBackup = getLastBackupDate();
   const lastRestore = getLastRestoreDate();
 
   // Calculate days since last backup
-  const daysSinceBackup = lastBackup
-    ? differenceInDays(new Date(), parseISO(lastBackup))
-    : null;
+  const daysSinceBackup = lastBackup ? differenceInDays(new Date(), parseISO(lastBackup)) : null;
 
   // Check if backup reminder should be shown
-  const showBackupWarning = backupReminderDays > 0 &&
-    (daysSinceBackup === null || daysSinceBackup >= backupReminderDays);
+  const showBackupWarning =
+    backupReminderDays > 0 && (daysSinceBackup === null || daysSinceBackup >= backupReminderDays);
 
   const handleBackup = useCallback(async (): Promise<Message> => {
     try {
@@ -84,25 +86,26 @@ export function useBackupManagement(): UseBackupManagementReturn {
     fileInputRef.current?.click();
   }, []);
 
-  const handleFileSelect = useCallback(async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ): Promise<Message | null> => {
-    const file = event.target.files?.[0];
-    if (!file) return null;
+  const handleFileSelect = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>): Promise<Message | null> => {
+      const file = event.target.files?.[0];
+      if (!file) return null;
 
-    try {
-      const { backup, stats } = await readBackupFile(file);
-      setBackupStats(stats);
-      setPendingBackup(backup);
-      setRestoreDialogOpen(true);
-      return null;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      return { type: 'error', text: message };
-    } finally {
-      event.target.value = '';
-    }
-  }, []);
+      try {
+        const { backup, stats } = await readBackupFile(file);
+        setBackupStats(stats);
+        setPendingBackup(backup);
+        setRestoreDialogOpen(true);
+        return null;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        return { type: 'error', text: message };
+      } finally {
+        event.target.value = '';
+      }
+    },
+    []
+  );
 
   const handleRestoreConfirm = useCallback(async (): Promise<Message> => {
     if (!pendingBackup) {
@@ -115,7 +118,7 @@ export function useBackupManagement(): UseBackupManagementReturn {
       setRestoreResults(results);
       return {
         type: 'success',
-        text: `Restore completed! Added ${results.patients.added} patients, ${results.appointments.added} appointments, ${results.billing.added} billing items.`
+        text: `Restore completed! Added ${results.patients.added} patients, ${results.appointments.added} appointments, ${results.billing.added} billing items.`,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
@@ -138,7 +141,9 @@ export function useBackupManagement(): UseBackupManagementReturn {
     setBackupReminderDays(value);
     const ipc = (window as any).electronAPI?.database;
     if (ipc) {
-      ipc.setSetting('backup_reminder_days', value.toString()).catch(() => {});
+      ipc
+        .setSetting('backup_reminder_days', value.toString())
+        .catch((e: unknown) => reportWriteFailure('setSetting', e));
     }
   }, []);
 
@@ -159,7 +164,7 @@ export function useBackupManagement(): UseBackupManagementReturn {
     handleFileSelect,
     handleRestoreConfirm,
     handleRestoreCancel,
-    handleBackupReminderChange
+    handleBackupReminderChange,
   };
 }
 
