@@ -272,7 +272,7 @@ function Billing({ patientId }) {
           const overdue = isOverdue(item);
           const statusStyles = getStatusStyles(item.status, overdue);
           const statusLabel = overdue ? 'overdue' : item.status;
-          const remaining = parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0);
+          const remaining = outstandingFor(item);
 
           return (
             <motion.div

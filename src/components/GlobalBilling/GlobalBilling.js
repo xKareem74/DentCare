@@ -753,10 +753,7 @@ function GlobalBilling() {
                           const overdue = itemIsOverdue(item);
                           const styles = getStatusStyles(item.status, overdue);
                           const label = overdue ? 'overdue' : item.status;
-                          const remaining = Math.max(
-                            0,
-                            parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0)
-                          );
+                          const remaining = outstandingFor(item);
                           const initials = (item.patient_name || '?')
                             .split(' ')
                             .map((n) => n[0])

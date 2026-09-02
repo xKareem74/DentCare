@@ -41,3 +41,6 @@ Thumbs.db
 # Secrets
 .env
 .env.local
+
+# Stray output from print-to-PDF during testing
+print.pdf

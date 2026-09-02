@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { outstanding as outstandingFor } from '../../../public/billing-math';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Box,
@@ -333,10 +334,7 @@ function MonthRow({ month, onExport }) {
                   </TableHead>
                   <TableBody>
                     {month.items.map((item) => {
-                      const remaining = Math.max(
-                        0,
-                        parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0)
-                      );
+                      const remaining = outstandingFor(item);
                       const st = getStatusStyles(item.status);
                       return (
                         <TableRow key={item.id} hover>
