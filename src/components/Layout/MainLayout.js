@@ -33,7 +33,9 @@ function MainLayout({ children }) {
         if (val !== null && val !== undefined) {
           idleTimeoutMinRef.current = Number(val);
         }
-      } catch { /* keep default */ }
+      } catch {
+        /* keep default */
+      }
     };
     load();
 
@@ -50,12 +52,24 @@ function MainLayout({ children }) {
     lastActivityRef.current = Date.now();
   }, []);
 
+  // In browser mode the server can reject a token before the idle timer fires
+  // (a server restart, or a logout from another tab). The HTTP bridge raises
+  // 'session-expired'; treat it exactly like an idle timeout.
+  useEffect(() => {
+    const handleExpired = () => {
+      logout();
+      navigate('/login', { state: { expired: true } });
+    };
+    window.addEventListener('session-expired', handleExpired);
+    return () => window.removeEventListener('session-expired', handleExpired);
+  }, [logout, navigate]);
+
   // Idle timer
   useEffect(() => {
     if (!isAuthenticated) return;
 
     const events = ['mousemove', 'keydown', 'click', 'touchstart'];
-    events.forEach(ev => window.addEventListener(ev, handleActivity, { passive: true }));
+    events.forEach((ev) => window.addEventListener(ev, handleActivity, { passive: true }));
 
     const interval = setInterval(() => {
       const timeoutMin = idleTimeoutMinRef.current;
@@ -68,7 +82,7 @@ function MainLayout({ children }) {
     }, IDLE_CHECK_INTERVAL);
 
     return () => {
-      events.forEach(ev => window.removeEventListener(ev, handleActivity));
+      events.forEach((ev) => window.removeEventListener(ev, handleActivity));
       clearInterval(interval);
     };
   }, [isAuthenticated, logout, navigate, handleActivity]);
@@ -99,7 +113,7 @@ function MainLayout({ children }) {
   }, []);
 
   // Calculate current sidebar width
-  const currentSidebarWidth = isMobile ? 0 : (sidebarCollapsed ? MINI_DRAWER_WIDTH : DRAWER_WIDTH);
+  const currentSidebarWidth = isMobile ? 0 : sidebarCollapsed ? MINI_DRAWER_WIDTH : DRAWER_WIDTH;
 
   return (
     <Box sx={{ display: 'flex', height: '100vh' }}>
@@ -116,7 +130,7 @@ function MainLayout({ children }) {
           display: 'flex',
           flexDirection: 'column',
           width: isMobile ? '100%' : `calc(100% - ${currentSidebarWidth}px)`,
-          transition: 'width 0.3s ease'
+          transition: 'width 0.3s ease',
         }}
       >
         <Header
@@ -129,7 +143,7 @@ function MainLayout({ children }) {
             flexGrow: 1,
             p: { xs: 2, sm: 3 },
             backgroundColor: 'background.default',
-            overflow: 'auto'
+            overflow: 'auto',
           }}
         >
           {children}
@@ -137,10 +151,7 @@ function MainLayout({ children }) {
       </Box>
 
       {/* Command Palette */}
-      <CommandPalette
-        open={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-      />
+      <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
     </Box>
   );
 }
