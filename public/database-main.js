@@ -552,6 +552,9 @@ function migrateSchema() {
   if (!columnExists('patient_notes', 'structured_data')) {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
+
+  // Columns may have changed; force getPatientColumns() to re-read the schema.
+  patientColumnsCache = null;
 }
 
 function seedPatients() {
@@ -678,32 +681,84 @@ function getPatientById(id) {
   return db.prepare('SELECT * FROM patients WHERE id = ?').get(toNumber(id));
 }
 
+// Patient columns are read from the live schema rather than hardcoded. The
+// previous fixed column lists were never updated when migrations added tags,
+// avatar_path and the insurance fields, so those values were silently dropped
+// on every write. Deriving them here means that cannot happen again.
+let patientColumnsCache = null;
+
+function getPatientColumns() {
+  if (!patientColumnsCache) {
+    patientColumnsCache = db
+      .prepare('PRAGMA table_info(patients)')
+      .all()
+      .filter((col) => col.name !== 'id')
+      .map((col) => ({
+        name: col.name,
+        numeric: /INT|REAL|NUMERIC|DECIMAL|DOUB|FLOA/i.test(col.type || '')
+      }));
+  }
+  return patientColumnsCache;
+}
+
+// SQLite binds only null, numbers, strings, buffers and bigints. Arrays and
+// objects (tags) are stored as JSON. An empty string in a numeric column
+// becomes null rather than being coerced to 0.
+function normalisePatientValue(col, value) {
+  if (value === null || value === undefined) return null;
+  if (col.numeric) {
+    if (value === '') return null;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : null;
+  }
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'object') return JSON.stringify(value);
+  return value;
+}
+
+// Collects only the columns the caller actually supplied. Keys that are not
+// columns are ignored, so a whole patient row carrying joined or derived
+// fields can be passed in safely; `undefined` means "leave alone", while an
+// explicit null or empty string still clears the column.
+function collectPatientFields(source) {
+  const columns = [];
+  const values = [];
+  for (const col of getPatientColumns()) {
+    if (!Object.prototype.hasOwnProperty.call(source, col.name)) continue;
+    if (source[col.name] === undefined) continue;
+    columns.push(col.name);
+    values.push(normalisePatientValue(col, source[col.name]));
+  }
+  return { columns, values };
+}
+
 function addPatient(patient) {
-  const patientCode = patient.patient_code || generatePatientCode();
-  const stmt = db.prepare(
-    `INSERT INTO patients (patient_code, first_name, last_name, dob, phone, email, address, medical_history, last_visit, balance)
-     VALUES (@patient_code, @first_name, @last_name, @dob, @phone, @email, @address, @medical_history, @last_visit, @balance)`
-  );
-  const result = stmt.run({ ...patient, patient_code: patientCode });
+  if (!patient || typeof patient !== 'object') {
+    throw new Error('Invalid patient data');
+  }
+  const { columns, values } = collectPatientFields({
+    ...patient,
+    patient_code: patient.patient_code || generatePatientCode()
+  });
+  const result = db
+    .prepare(
+      `INSERT INTO patients (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
   return result.lastInsertRowid;
 }
 
 function updatePatient(id, updates) {
-  const stmt = db.prepare(
-    `UPDATE patients
-     SET patient_code = @patient_code,
-         first_name = @first_name,
-         last_name = @last_name,
-         dob = @dob,
-         phone = @phone,
-         email = @email,
-         address = @address,
-         medical_history = @medical_history,
-         last_visit = @last_visit,
-         balance = @balance
-     WHERE id = @id`
-  );
-  stmt.run({ ...updates, id: toNumber(id) });
+  if (!updates || typeof updates !== 'object') return 0;
+  const { columns, values } = collectPatientFields(updates);
+  if (columns.length === 0) return 0;
+  const result = db
+    .prepare(
+      `UPDATE patients SET ${columns.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`
+    )
+    .run(...values, toNumber(id));
+  return result.changes;
 }
 
 function deletePatient(id) {
