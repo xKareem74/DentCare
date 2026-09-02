@@ -1,14 +1,21 @@
 import React from 'react';
+import { currencySymbol } from '../../utils/currency';
 import { Box, Card, CardContent, Stack, Typography } from '@mui/material';
 
 const defaultColors = [
-  '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
-  '#06b6d4', '#ec4899', '#64748b'
+  '#3b82f6',
+  '#10b981',
+  '#f59e0b',
+  '#ef4444',
+  '#8b5cf6',
+  '#06b6d4',
+  '#ec4899',
+  '#64748b',
 ];
 
 function ExpenseChart({ data = [] }) {
   const total = data.reduce((sum, item) => sum + (item.total || 0), 0);
-  
+
   if (!data.length || total === 0) {
     return (
       <Card sx={{ borderRadius: 3, height: '100%' }}>
@@ -16,13 +23,15 @@ function ExpenseChart({ data = [] }) {
           <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 2 }}>
             Expense Breakdown
           </Typography>
-          <Box sx={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            height: 100,
-            color: 'text.secondary'
-          }}>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: 100,
+              color: 'text.secondary',
+            }}
+          >
             No expense data
           </Box>
         </CardContent>
@@ -36,13 +45,13 @@ function ExpenseChart({ data = [] }) {
         <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 2 }}>
           Expense Breakdown
         </Typography>
-        
+
         {/* Simple bar chart */}
         <Stack spacing={1.5}>
           {data.slice(0, 5).map((item, index) => {
             const percentage = total > 0 ? (item.total / total) * 100 : 0;
             const color = defaultColors[index % defaultColors.length];
-            
+
             return (
               <Box key={item.category}>
                 <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
@@ -50,7 +59,11 @@ function ExpenseChart({ data = [] }) {
                     {item.category}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    £{item.total?.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                    {currencySymbol()}
+                    {item.total?.toLocaleString(undefined, {
+                      minimumFractionDigits: 0,
+                      maximumFractionDigits: 0,
+                    })}
                   </Typography>
                 </Stack>
                 <Box sx={{ position: 'relative', height: 8, bgcolor: '#f1f5f9', borderRadius: 1 }}>
@@ -63,7 +76,7 @@ function ExpenseChart({ data = [] }) {
                       width: `${percentage}%`,
                       bgcolor: color,
                       borderRadius: 1,
-                      transition: 'width 0.5s ease-out'
+                      transition: 'width 0.5s ease-out',
                     }}
                   />
                 </Box>

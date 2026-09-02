@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Box,
   Button,
@@ -22,7 +23,7 @@ import {
   TableHead,
   TableRow,
   TextField,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
@@ -40,7 +41,7 @@ import {
   deleteExpense,
   getExpenseCategoriesAsync,
   getExpenseSummaryAsync,
-  getTotalExpensesAsync
+  getTotalExpensesAsync,
 } from '../../services/database';
 import ExpenseEditor from './ExpenseEditor';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -54,7 +55,7 @@ const datePresets = [
   { label: 'Last 7 Days', value: '7d' },
   { label: 'This Month', value: 'month' },
   { label: 'Last 30 Days', value: '30d' },
-  { label: 'All Time', value: 'all' }
+  { label: 'All Time', value: 'all' },
 ];
 
 function Expenses() {
@@ -80,7 +81,10 @@ function Expenses() {
       case '7d':
         return { start: format(subDays(now, 7), 'yyyy-MM-dd'), end: format(now, 'yyyy-MM-dd') };
       case 'month':
-        return { start: format(startOfMonth(now), 'yyyy-MM-dd'), end: format(endOfMonth(now), 'yyyy-MM-dd') };
+        return {
+          start: format(startOfMonth(now), 'yyyy-MM-dd'),
+          end: format(endOfMonth(now), 'yyyy-MM-dd'),
+        };
       case '30d':
         return { start: format(subDays(now, 30), 'yyyy-MM-dd'), end: format(now, 'yyyy-MM-dd') };
       default:
@@ -95,7 +99,7 @@ function Expenses() {
       getExpensesAsync(dateRange),
       getExpenseCategoriesAsync(),
       getExpenseSummaryAsync(dateRange),
-      getTotalExpensesAsync(dateRange)
+      getTotalExpensesAsync(dateRange),
     ]);
     setExpenses(expensesData);
     setCategories(categoriesData);
@@ -154,12 +158,13 @@ function Expenses() {
   };
 
   const getCategoryColor = (categoryName) => {
-    const cat = categories.find(c => c.name === categoryName);
+    const cat = categories.find((c) => c.name === categoryName);
     return cat?.color || '#64748b';
   };
 
-  const filteredExpenses = expenses.filter(exp => {
-    const matchesSearch = !search ||
+  const filteredExpenses = expenses.filter((exp) => {
+    const matchesSearch =
+      !search ||
       exp.description?.toLowerCase().includes(search.toLowerCase()) ||
       exp.category?.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = categoryFilter === 'all' || exp.category === categoryFilter;
@@ -200,8 +205,9 @@ function Expenses() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none'
+              background:
+                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
+              pointerEvents: 'none',
             },
             '&::after': {
               content: '""',
@@ -212,11 +218,16 @@ function Expenses() {
               height: 150,
               borderRadius: '50%',
               background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none'
-            }
+              pointerEvents: 'none',
+            },
           }}
         >
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ position: 'relative', zIndex: 1 }}>
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            sx={{ position: 'relative', zIndex: 1 }}
+          >
             <Stack direction="row" spacing={2} alignItems="center">
               <motion.div
                 initial={{ scale: 0, rotate: -180 }}
@@ -233,7 +244,7 @@ function Expenses() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)'
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
                   }}
                 >
                   <AccountBalanceWalletIcon sx={{ fontSize: 28 }} />
@@ -286,8 +297,8 @@ function Expenses() {
                   transition: 'all 0.2s ease',
                   '&:hover': {
                     backgroundColor: 'rgba(255,255,255,0.3) !important',
-                    boxShadow: '0 6px 20px rgba(0,0,0,0.25)'
-                  }
+                    boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+                  },
                 }}
               >
                 Add Expense
@@ -300,7 +311,12 @@ function Expenses() {
       {/* Summary Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <Card sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' }}>
+          <Card
+            sx={{
+              borderRadius: 3,
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+            }}
+          >
             <CardContent>
               <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
                 <AccountBalanceWalletIcon sx={{ color: 'rgba(255,255,255,0.8)' }} />
@@ -309,16 +325,25 @@ function Expenses() {
                 </Typography>
               </Stack>
               <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
-                £{totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {currencySymbol()}
+                {totalExpenses.toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
               </Typography>
               <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)' }}>
-                {datePresets.find(p => p.value === datePreset)?.label}
+                {datePresets.find((p) => p.value === datePreset)?.label}
               </Typography>
             </CardContent>
           </Card>
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <Card sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }}>
+          <Card
+            sx={{
+              borderRadius: 3,
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+            }}
+          >
             <CardContent>
               <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
                 <TrendingUpIcon sx={{ color: 'rgba(255,255,255,0.8)' }} />
@@ -356,7 +381,7 @@ function Expenses() {
                     <InputAdornment position="start">
                       <SearchIcon sx={{ color: 'text.secondary' }} />
                     </InputAdornment>
-                  )
+                  ),
                 }}
               />
             </Grid>
@@ -369,8 +394,10 @@ function Expenses() {
                   onChange={(e) => setCategoryFilter(e.target.value)}
                 >
                   <MenuItem value="all">All Categories</MenuItem>
-                  {categories.map(cat => (
-                    <MenuItem key={cat.id} value={cat.name}>{cat.name}</MenuItem>
+                  {categories.map((cat) => (
+                    <MenuItem key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -383,8 +410,10 @@ function Expenses() {
                   label="Date Range"
                   onChange={(e) => setDatePreset(e.target.value)}
                 >
-                  {datePresets.map(preset => (
-                    <MenuItem key={preset.value} value={preset.value}>{preset.label}</MenuItem>
+                  {datePresets.map((preset) => (
+                    <MenuItem key={preset.value} value={preset.value}>
+                      {preset.label}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -403,9 +432,14 @@ function Expenses() {
         <EmptyState
           icon={<AccountBalanceWalletIcon sx={{ fontSize: 64 }} />}
           title="No expenses found"
-          description={search || categoryFilter !== 'all' ? "No expenses match your filters" : "Add your first expense to start tracking"}
+          description={
+            search || categoryFilter !== 'all'
+              ? 'No expenses match your filters'
+              : 'Add your first expense to start tracking'
+          }
           action={
-            !search && categoryFilter === 'all' && (
+            !search &&
+            categoryFilter === 'all' && (
               <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNew}>
                 Add Expense
               </Button>
@@ -440,7 +474,7 @@ function Expenses() {
                       sx={{
                         bgcolor: `${getCategoryColor(expense.category)}20`,
                         color: getCategoryColor(expense.category),
-                        fontWeight: 500
+                        fontWeight: 500,
                       }}
                     />
                   </TableCell>
@@ -475,7 +509,10 @@ function Expenses() {
       {/* Editor Dialog */}
       <ExpenseEditor
         open={editorOpen}
-        onClose={() => { setEditorOpen(false); setEditingExpense(null); }}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingExpense(null);
+        }}
         onSave={handleSave}
         expense={editingExpense}
         categories={categories}
@@ -485,7 +522,7 @@ function Expenses() {
       <ConfirmDialog
         open={deleteDialog.open}
         title="Delete Expense"
-        message={`Are you sure you want to delete this expense of £${deleteDialog.expense?.amount?.toFixed(2)}? This action cannot be undone.`}
+        message={`Are you sure you want to delete this expense of ${currencySymbol()}${deleteDialog.expense?.amount?.toFixed(2)}? This action cannot be undone.`}
         confirmText="Delete"
         confirmColor="error"
         onConfirm={confirmDelete}

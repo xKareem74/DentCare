@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   totalBilled as sumBilled,
@@ -77,9 +78,21 @@ function SummaryBar({ items }) {
   const overdueCount = items.filter(isOverdue).length;
 
   const stats = [
-    { label: 'Total Billed', value: `£${totalBilled.toFixed(2)}`, color: '#0f172a' },
-    { label: 'Collected', value: `£${totalCollected.toFixed(2)}`, color: '#059669' },
-    { label: 'Outstanding', value: `£${outstanding.toFixed(2)}`, color: '#d97706' },
+    {
+      label: 'Total Billed',
+      value: `${currencySymbol()}${totalBilled.toFixed(2)}`,
+      color: '#0f172a',
+    },
+    {
+      label: 'Collected',
+      value: `${currencySymbol()}${totalCollected.toFixed(2)}`,
+      color: '#059669',
+    },
+    {
+      label: 'Outstanding',
+      value: `${currencySymbol()}${outstanding.toFixed(2)}`,
+      color: '#d97706',
+    },
     {
       label: 'Overdue Items',
       value: overdueCount,
@@ -339,7 +352,9 @@ function Billing({ patientId }) {
                                 variant="caption"
                                 sx={{ color: '#6366f1', fontWeight: 600 }}
                               >
-                                Ins: £{parseFloat(item.insurance_portion || 0).toFixed(2)} | Pat: £
+                                Ins: {currencySymbol()}
+                                {parseFloat(item.insurance_portion || 0).toFixed(2)} | Pat:{' '}
+                                {currencySymbol()}
                                 {parseFloat(item.patient_portion || 0).toFixed(2)}
                               </Typography>
                             </Tooltip>
@@ -349,7 +364,8 @@ function Billing({ patientId }) {
                           <>
                             <Divider orientation="vertical" flexItem />
                             <Typography variant="caption" sx={{ color: '#059669' }}>
-                              Discount: £{parseFloat(item.discount).toFixed(2)}
+                              Discount: {currencySymbol()}
+                              {parseFloat(item.discount).toFixed(2)}
                             </Typography>
                           </>
                         )}
@@ -370,7 +386,8 @@ function Billing({ patientId }) {
                           variant="caption"
                           sx={{ color: '#d97706', fontWeight: 600, mt: 0.5, display: 'block' }}
                         >
-                          £{parseFloat(item.paid_amount || 0).toFixed(2)} paid · £
+                          {currencySymbol()}
+                          {parseFloat(item.paid_amount || 0).toFixed(2)} paid · {currencySymbol()}
                           {Math.max(0, remaining).toFixed(2)} remaining
                         </Typography>
                       )}
@@ -380,11 +397,13 @@ function Billing({ patientId }) {
                     <Stack direction="row" spacing={2} alignItems="center" flexShrink={0}>
                       <Box sx={{ textAlign: 'right' }}>
                         <Typography variant="h6" fontWeight={700} sx={{ color: '#0f172a' }}>
-                          £{parseFloat(item.amount).toFixed(2)}
+                          {currencySymbol()}
+                          {parseFloat(item.amount).toFixed(2)}
                         </Typography>
                         {item.discount > 0 && (
                           <Typography variant="caption" color="text.secondary">
-                            Net: £{(parseFloat(item.amount) - parseFloat(item.discount)).toFixed(2)}
+                            Net: {currencySymbol()}
+                            {(parseFloat(item.amount) - parseFloat(item.discount)).toFixed(2)}
                           </Typography>
                         )}
                       </Box>
@@ -494,7 +513,8 @@ function Billing({ patientId }) {
                   Total
                 </Typography>
                 <Typography variant="h6" fontWeight={600}>
-                  £{parseFloat(selectedItem?.amount || 0).toFixed(2)}
+                  {currencySymbol()}
+                  {parseFloat(selectedItem?.amount || 0).toFixed(2)}
                 </Typography>
               </Box>
               {parseFloat(selectedItem?.paid_amount || 0) > 0 && (
@@ -503,7 +523,8 @@ function Billing({ patientId }) {
                     Already Paid
                   </Typography>
                   <Typography variant="h6" fontWeight={600} color="#059669">
-                    £{parseFloat(selectedItem?.paid_amount || 0).toFixed(2)}
+                    {currencySymbol()}
+                    {parseFloat(selectedItem?.paid_amount || 0).toFixed(2)}
                   </Typography>
                 </Box>
               )}
@@ -515,7 +536,8 @@ function Billing({ patientId }) {
                     Insurance
                   </Typography>
                   <Typography variant="h6" fontWeight={600} color="#6366f1">
-                    £{parseFloat(selectedItem.insurance_portion).toFixed(2)}
+                    {currencySymbol()}
+                    {parseFloat(selectedItem.insurance_portion).toFixed(2)}
                   </Typography>
                 </Box>
                 <Box sx={{ p: 2, bgcolor: '#f0fdf4', borderRadius: 2, flex: 1 }}>
@@ -523,7 +545,8 @@ function Billing({ patientId }) {
                     Patient
                   </Typography>
                   <Typography variant="h6" fontWeight={600} color="#16a34a">
-                    £{parseFloat(selectedItem.patient_portion || 0).toFixed(2)}
+                    {currencySymbol()}
+                    {parseFloat(selectedItem.patient_portion || 0).toFixed(2)}
                   </Typography>
                 </Box>
               </Stack>
@@ -533,7 +556,7 @@ function Billing({ patientId }) {
                 Remaining Balance
               </Typography>
               <Typography variant="h5" fontWeight={700} color="#b45309">
-                £
+                {currencySymbol()}
                 {Math.max(
                   0,
                   parseFloat(selectedItem?.amount || 0) - parseFloat(selectedItem?.paid_amount || 0)
@@ -546,7 +569,9 @@ function Billing({ patientId }) {
               value={paymentAmount}
               onChange={(e) => setPaymentAmount(e.target.value)}
               fullWidth
-              InputProps={{ startAdornment: <Typography sx={{ mr: 0.5 }}>£</Typography> }}
+              InputProps={{
+                startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
+              }}
             />
           </Stack>
         </DialogContent>

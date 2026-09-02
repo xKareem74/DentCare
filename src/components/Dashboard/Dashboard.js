@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Alert,
@@ -198,7 +199,7 @@ function Dashboard() {
           activities.push({
             id: `bill-${item.id}`,
             type: 'payment_received',
-            title: `£${parseFloat(item.amount || 0).toLocaleString()} received`,
+            title: `${currencySymbol()}${parseFloat(item.amount || 0).toLocaleString()} received`,
             description: item.patient_name || '',
             timestamp: item.created_at || '',
           });
@@ -458,7 +459,7 @@ function Dashboard() {
           <motion.div variants={itemVariants}>
             <StatCard
               title="Pending Payments"
-              value={`£${stats.pendingBilling.toLocaleString()}`}
+              value={`${currencySymbol()}${stats.pendingBilling.toLocaleString()}`}
               icon={<AttachMoneyIcon />}
               color="warning"
               onClick={() => navigate('/billing')}
@@ -469,7 +470,7 @@ function Dashboard() {
           <motion.div variants={itemVariants}>
             <StatCard
               title="Weekly Revenue"
-              value={`£${stats.weeklyRevenue.toLocaleString()}`}
+              value={`${currencySymbol()}${stats.weeklyRevenue.toLocaleString()}`}
               icon={<TrendingUpIcon />}
               color="accent"
               onClick={() => navigate('/reports')}
@@ -542,7 +543,7 @@ function Dashboard() {
           >
             <Typography variant="body2" fontWeight={500}>
               {overdueBalances.patientCount} patient{overdueBalances.patientCount !== 1 ? 's' : ''}{' '}
-              with overdue balance — total £
+              with overdue balance — total {currencySymbol()}
               {Math.round(overdueBalances.totalAmount).toLocaleString()} past due
             </Typography>
           </Alert>
@@ -951,7 +952,7 @@ function Dashboard() {
                                 </Typography>
                                 {apt.procedure_cost > 0 && (
                                   <Chip
-                                    label={`£${apt.procedure_cost}`}
+                                    label={`${currencySymbol()}${apt.procedure_cost}`}
                                     size="small"
                                     sx={{
                                       height: 18,

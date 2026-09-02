@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Autocomplete,
   Button,
@@ -14,7 +15,7 @@ import {
   Select,
   Stack,
   TextField,
-  Typography
+  Typography,
 } from '@mui/material';
 import { format, addDays } from 'date-fns';
 
@@ -27,7 +28,7 @@ const requestTypes = [
   'Veneer',
   'Night Guard',
   'Retainer',
-  'Other'
+  'Other',
 ];
 
 const materials = [
@@ -38,25 +39,51 @@ const materials = [
   'Acrylic',
   'Chrome Cobalt',
   'Composite',
-  'Other'
+  'Other',
 ];
 
 // Vita 3D Master shade guide
 const shades = [
   // Lightness 0 (Bleach shades)
-  '0M1', '0M2', '0M3',
+  '0M1',
+  '0M2',
+  '0M3',
   // Lightness 1
-  '1M1', '1M2',
+  '1M1',
+  '1M2',
   // Lightness 2
-  '2L1.5', '2L2.5', '2M1', '2M2', '2M3', '2R1.5', '2R2.5',
+  '2L1.5',
+  '2L2.5',
+  '2M1',
+  '2M2',
+  '2M3',
+  '2R1.5',
+  '2R2.5',
   // Lightness 3
-  '3L1.5', '3L2.5', '3M1', '3M2', '3M3', '3R1.5', '3R2.5',
+  '3L1.5',
+  '3L2.5',
+  '3M1',
+  '3M2',
+  '3M3',
+  '3R1.5',
+  '3R2.5',
   // Lightness 4
-  '4L1.5', '4L2.5', '4M1', '4M2', '4M3', '4R1.5', '4R2.5',
+  '4L1.5',
+  '4L2.5',
+  '4M1',
+  '4M2',
+  '4M3',
+  '4R1.5',
+  '4R2.5',
   // Lightness 5
-  '5M1', '5M2', '5M3',
+  '5M1',
+  '5M2',
+  '5M3',
   // Bleached shades
-  'BL1', 'BL2', 'BL3', 'BL4'
+  'BL1',
+  'BL2',
+  'BL3',
+  'BL4',
 ];
 
 const initialForm = {
@@ -69,7 +96,7 @@ const initialForm = {
   due_date: format(addDays(new Date(), 14), 'yyyy-MM-dd'),
   status: 'pending',
   special_instructions: '',
-  cost: ''
+  cost: '',
 };
 
 function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
@@ -90,11 +117,11 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
         due_date: request.due_date || format(addDays(new Date(), 14), 'yyyy-MM-dd'),
         status: request.status || 'pending',
         special_instructions: request.special_instructions || '',
-        cost: request.cost !== null && request.cost !== undefined ? String(request.cost) : ''
+        cost: request.cost !== null && request.cost !== undefined ? String(request.cost) : '',
       });
-      const patient = patients.find(p => p.id === request.patient_id);
+      const patient = patients.find((p) => p.id === request.patient_id);
       setSelectedPatient(patient || null);
-      const lab = labs.find(l => l.id === request.lab_id);
+      const lab = labs.find((l) => l.id === request.lab_id);
       setSelectedLab(lab || null);
     } else {
       setForm(initialForm);
@@ -123,21 +150,24 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
       ...form,
       patient_id: selectedPatient?.id || form.patient_id,
       lab_id: selectedLab?.id || null,
-      cost: parseFloat(form.cost) || null
+      cost: parseFloat(form.cost) || null,
     });
   };
 
   // Use useCallback to prevent stale closure issues with form updates
-  const handleChange = useCallback((field) => (e) => {
-    const value = e.target.value;
-    setForm(prevForm => ({ ...prevForm, [field]: value }));
-    setErrors(prevErrors => {
-      if (prevErrors[field]) {
-        return { ...prevErrors, [field]: null };
-      }
-      return prevErrors;
-    });
-  }, []);
+  const handleChange = useCallback(
+    (field) => (e) => {
+      const value = e.target.value;
+      setForm((prevForm) => ({ ...prevForm, [field]: value }));
+      setErrors((prevErrors) => {
+        if (prevErrors[field]) {
+          return { ...prevErrors, [field]: null };
+        }
+        return prevErrors;
+      });
+    },
+    []
+  );
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -148,7 +178,7 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
             <Grid size={{ xs: 12, sm: 6 }}>
               <Autocomplete
                 options={patients}
-                getOptionLabel={(option) => 
+                getOptionLabel={(option) =>
                   typeof option === 'object' ? `${option.first_name} ${option.last_name}` : ''
                 }
                 value={selectedPatient}
@@ -180,11 +210,7 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
                   setForm({ ...form, lab_id: newValue?.id || '' });
                 }}
                 renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="Lab"
-                    placeholder="Select lab..."
-                  />
+                  <TextField {...params} label="Lab" placeholder="Select lab..." />
                 )}
               />
             </Grid>
@@ -199,8 +225,10 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
                   label="Request Type"
                   onChange={handleChange('request_type')}
                 >
-                  {requestTypes.map(type => (
-                    <MenuItem key={type} value={type}>{type}</MenuItem>
+                  {requestTypes.map((type) => (
+                    <MenuItem key={type} value={type}>
+                      {type}
+                    </MenuItem>
                   ))}
                 </Select>
                 {errors.request_type && (
@@ -225,14 +253,12 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
             <Grid size={{ xs: 12, sm: 4 }}>
               <FormControl fullWidth>
                 <InputLabel>Shade</InputLabel>
-                <Select
-                  value={form.shade}
-                  label="Shade"
-                  onChange={handleChange('shade')}
-                >
+                <Select value={form.shade} label="Shade" onChange={handleChange('shade')}>
                   <MenuItem value="">None</MenuItem>
-                  {shades.map(shade => (
-                    <MenuItem key={shade} value={shade}>{shade}</MenuItem>
+                  {shades.map((shade) => (
+                    <MenuItem key={shade} value={shade}>
+                      {shade}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -240,14 +266,12 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
             <Grid size={{ xs: 12, sm: 4 }}>
               <FormControl fullWidth>
                 <InputLabel>Material</InputLabel>
-                <Select
-                  value={form.material}
-                  label="Material"
-                  onChange={handleChange('material')}
-                >
+                <Select value={form.material} label="Material" onChange={handleChange('material')}>
                   <MenuItem value="">None</MenuItem>
-                  {materials.map(mat => (
-                    <MenuItem key={mat} value={mat}>{mat}</MenuItem>
+                  {materials.map((mat) => (
+                    <MenuItem key={mat} value={mat}>
+                      {mat}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -272,7 +296,9 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
                 value={form.cost}
                 onChange={handleChange('cost')}
                 InputProps={{
-                  startAdornment: <InputAdornment position="start">£</InputAdornment>
+                  startAdornment: (
+                    <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                  ),
                 }}
                 inputProps={{ min: 0, step: 0.01 }}
                 fullWidth
@@ -281,11 +307,7 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
             <Grid size={{ xs: 12, sm: 6 }}>
               <FormControl fullWidth>
                 <InputLabel>Status</InputLabel>
-                <Select
-                  value={form.status}
-                  label="Status"
-                  onChange={handleChange('status')}
-                >
+                <Select value={form.status} label="Status" onChange={handleChange('status')}>
                   <MenuItem value="pending">Pending</MenuItem>
                   <MenuItem value="sent">Sent</MenuItem>
                   <MenuItem value="in_progress">In Progress</MenuItem>

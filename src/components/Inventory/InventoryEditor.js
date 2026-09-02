@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Button,
   Dialog,
@@ -12,7 +13,7 @@ import {
   MenuItem,
   Select,
   Stack,
-  TextField
+  TextField,
 } from '@mui/material';
 
 const categories = [
@@ -21,20 +22,10 @@ const categories = [
   'Medications',
   'Equipment',
   'Office Supplies',
-  'Other'
+  'Other',
 ];
 
-const units = [
-  'pcs',
-  'boxes',
-  'packs',
-  'bottles',
-  'tubes',
-  'rolls',
-  'pairs',
-  'sets',
-  'units'
-];
+const units = ['pcs', 'boxes', 'packs', 'bottles', 'tubes', 'rolls', 'pairs', 'sets', 'units'];
 
 const initialForm = {
   name: '',
@@ -44,7 +35,7 @@ const initialForm = {
   min_stock_level: 0,
   unit_cost: '',
   supplier: '',
-  notes: ''
+  notes: '',
 };
 
 function InventoryEditor({ open, onClose, onSave, item }) {
@@ -61,7 +52,7 @@ function InventoryEditor({ open, onClose, onSave, item }) {
         min_stock_level: item.min_stock_level || 0,
         unit_cost: item.unit_cost || '',
         supplier: item.supplier || '',
-        notes: item.notes || ''
+        notes: item.notes || '',
       });
     } else {
       setForm(initialForm);
@@ -91,7 +82,7 @@ function InventoryEditor({ open, onClose, onSave, item }) {
       ...form,
       quantity: parseInt(form.quantity) || 0,
       min_stock_level: parseInt(form.min_stock_level) || 0,
-      unit_cost: parseFloat(form.unit_cost) || 0
+      unit_cost: parseFloat(form.unit_cost) || 0,
     });
   };
 
@@ -121,14 +112,12 @@ function InventoryEditor({ open, onClose, onSave, item }) {
             <Grid size={6}>
               <FormControl fullWidth>
                 <InputLabel>Category</InputLabel>
-                <Select
-                  value={form.category}
-                  label="Category"
-                  onChange={handleChange('category')}
-                >
+                <Select value={form.category} label="Category" onChange={handleChange('category')}>
                   <MenuItem value="">None</MenuItem>
-                  {categories.map(cat => (
-                    <MenuItem key={cat} value={cat}>{cat}</MenuItem>
+                  {categories.map((cat) => (
+                    <MenuItem key={cat} value={cat}>
+                      {cat}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -136,13 +125,11 @@ function InventoryEditor({ open, onClose, onSave, item }) {
             <Grid size={6}>
               <FormControl fullWidth>
                 <InputLabel>Unit</InputLabel>
-                <Select
-                  value={form.unit}
-                  label="Unit"
-                  onChange={handleChange('unit')}
-                >
-                  {units.map(u => (
-                    <MenuItem key={u} value={u}>{u}</MenuItem>
+                <Select value={form.unit} label="Unit" onChange={handleChange('unit')}>
+                  {units.map((u) => (
+                    <MenuItem key={u} value={u}>
+                      {u}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -184,7 +171,9 @@ function InventoryEditor({ open, onClose, onSave, item }) {
                 value={form.unit_cost}
                 onChange={handleChange('unit_cost')}
                 InputProps={{
-                  startAdornment: <InputAdornment position="start">£</InputAdornment>
+                  startAdornment: (
+                    <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                  ),
                 }}
                 inputProps={{ min: 0, step: 0.01 }}
                 fullWidth

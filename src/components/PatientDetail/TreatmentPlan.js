@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Alert,
   Autocomplete,
@@ -24,7 +25,7 @@ import {
   Stack,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -41,8 +42,21 @@ import NoteAltIcon from '@mui/icons-material/NoteAlt';
 import SortIcon from '@mui/icons-material/Sort';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import { format, parseISO, isValid } from 'date-fns';
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   getTreatmentPlansAsync,
@@ -54,7 +68,7 @@ import {
   upsertDentalChart,
   getProcedureTemplatesAsync,
   getProcedureTemplateByCode,
-  getPatientById
+  getPatientById,
 } from '../../services/database';
 import { getPriceForProcedure } from '../Settings/PriceListManagement';
 import { getCategoryColor, getChartCondition } from '../../data/procedures';
@@ -68,11 +82,11 @@ const statusConfig = {
   pending: { label: 'Pending', color: '#64748b', bg: '#f1f5f9' },
   in_progress: { label: 'In Progress', color: '#2563eb', bg: '#dbeafe' },
   completed: { label: 'Completed', color: '#16a34a', bg: '#dcfce7' },
-  cancelled: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' }
+  cancelled: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' },
 };
 
 // Status order for auto-sorting (in_progress first, then pending, then completed/cancelled)
-const statusOrder = { 'in_progress': 0, 'pending': 1, 'completed': 2, 'cancelled': 3 };
+const statusOrder = { in_progress: 0, pending: 1, completed: 2, cancelled: 3 };
 
 // Per-tooth completion selector sub-component
 function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
@@ -95,7 +109,7 @@ function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
   return (
     <Box>
       <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
-        {pendingTeeth.map(tooth => (
+        {pendingTeeth.map((tooth) => (
           <Chip
             key={tooth}
             label={`Tooth ${tooth}`}
@@ -110,8 +124,8 @@ function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
               borderColor: checkedTeeth.has(tooth) ? '#16a34a' : '#e2e8f0',
               transition: 'all 0.15s',
               '&:hover': {
-                bgcolor: checkedTeeth.has(tooth) ? '#15803d' : '#e2e8f0'
-              }
+                bgcolor: checkedTeeth.has(tooth) ? '#15803d' : '#e2e8f0',
+              },
             }}
           />
         ))}
@@ -138,36 +152,45 @@ function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
 }
 
 // Sortable Step Item component
-function SortableStepItem({ step, index, status, teeth, isCompleted, isInProgress, onEdit, onDelete, onStart, onComplete, onCancel, onAddNote, formatDate }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({ id: step.id });
+function SortableStepItem({
+  step,
+  index,
+  status,
+  teeth,
+  isCompleted,
+  isInProgress,
+  onEdit,
+  onDelete,
+  onStart,
+  onComplete,
+  onCancel,
+  onAddNote,
+  formatDate,
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: step.id,
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.5 : 1,
-    zIndex: isDragging ? 1000 : 'auto'
+    zIndex: isDragging ? 1000 : 'auto',
   };
 
   return (
-    <Paper 
+    <Paper
       ref={setNodeRef}
       style={style}
       elevation={isDragging ? 8 : 0}
-      sx={{ 
-        p: 2, 
+      sx={{
+        p: 2,
         borderRadius: 2,
         border: '1px solid',
         borderColor: isCompleted ? '#bbf7d0' : isInProgress ? '#bfdbfe' : '#e2e8f0',
         bgcolor: isCompleted ? '#f0fdf4' : isInProgress ? '#eff6ff' : '#fafafa',
         position: 'relative',
-        transition: 'all 0.2s ease'
+        transition: 'all 0.2s ease',
       }}
     >
       {/* Drag Handle */}
@@ -182,12 +205,12 @@ function SortableStepItem({ step, index, status, teeth, isCompleted, isInProgres
           cursor: 'grab',
           color: '#94a3b8',
           '&:hover': { color: '#64748b' },
-          '&:active': { cursor: 'grabbing' }
+          '&:active': { cursor: 'grabbing' },
         }}
       >
         <DragIndicatorIcon fontSize="small" />
       </Box>
-      
+
       {/* Step Number Badge */}
       <Box
         sx={{
@@ -205,26 +228,35 @@ function SortableStepItem({ step, index, status, teeth, isCompleted, isInProgres
           justifyContent: 'center',
           fontSize: 12,
           fontWeight: 700,
-          boxShadow: 1
+          boxShadow: 1,
         }}
       >
         {isCompleted ? <CheckCircleIcon sx={{ fontSize: 16 }} /> : index + 1}
       </Box>
-      
+
       <Box sx={{ ml: 2 }}>
         {/* Header Row */}
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 1 }}>
+        <Stack
+          direction="row"
+          justifyContent="space-between"
+          alignItems="flex-start"
+          sx={{ mb: 1 }}
+        >
           <Box>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
               <Typography variant="subtitle1" fontWeight={600}>
                 {step.procedure_name || 'Treatment Step'}
               </Typography>
               {step.procedure_code && (
-                <Chip label={step.procedure_code} size="small" sx={{ fontSize: 10, height: 20, bgcolor: '#e2e8f0' }} />
+                <Chip
+                  label={step.procedure_code}
+                  size="small"
+                  sx={{ fontSize: 10, height: 20, bgcolor: '#e2e8f0' }}
+                />
               )}
             </Stack>
           </Box>
-          
+
           {/* Action Buttons - Always Visible */}
           <Stack direction="row" spacing={0.5} alignItems="center">
             {/* Status Action Buttons */}
@@ -264,7 +296,11 @@ function SortableStepItem({ step, index, status, teeth, isCompleted, isInProgres
               <>
                 <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
                 <Tooltip title="Add Clinical Note">
-                  <IconButton size="small" onClick={() => onAddNote(step.procedure_code)} sx={{ color: '#8b5cf6' }}>
+                  <IconButton
+                    size="small"
+                    onClick={() => onAddNote(step.procedure_code)}
+                    sx={{ color: '#8b5cf6' }}
+                  >
                     <NoteAltIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
@@ -272,46 +308,56 @@ function SortableStepItem({ step, index, status, teeth, isCompleted, isInProgres
             )}
           </Stack>
         </Stack>
-        
+
         {/* Info Chips Row */}
         <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 1.5, gap: 0.5 }}>
-          <Chip 
-            label={status.label} 
-            size="small" 
-            sx={{ 
-              bgcolor: status.bg, 
-              color: status.color, 
-              fontSize: 11, 
+          <Chip
+            label={status.label}
+            size="small"
+            sx={{
+              bgcolor: status.bg,
+              color: status.color,
+              fontSize: 11,
               height: 22,
-              fontWeight: 600
-            }} 
+              fontWeight: 600,
+            }}
           />
           {step.cost && (
-            <Chip 
-              label={`£${step.cost}`}
-              size="small" 
-              sx={{ bgcolor: '#f0fdf4', color: '#16a34a', fontSize: 11, height: 22 }} 
+            <Chip
+              label={`${currencySymbol()}${step.cost}`}
+              size="small"
+              sx={{ bgcolor: '#f0fdf4', color: '#16a34a', fontSize: 11, height: 22 }}
             />
           )}
           {step.planned_date && (
-            <Chip 
-              icon={<EventIcon sx={{ fontSize: 12 }} />} 
-              label={formatDate(step.planned_date)} 
-              size="small" 
-              sx={{ fontSize: 11, height: 22 }} 
-              variant="outlined" 
+            <Chip
+              icon={<EventIcon sx={{ fontSize: 12 }} />}
+              label={formatDate(step.planned_date)}
+              size="small"
+              sx={{ fontSize: 11, height: 22 }}
+              variant="outlined"
             />
           )}
         </Stack>
-        
+
         {/* Linked Teeth */}
         {teeth.length > 0 && (
-          <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" sx={{ mb: 1, gap: 0.5 }}>
+          <Stack
+            direction="row"
+            spacing={0.5}
+            alignItems="center"
+            flexWrap="wrap"
+            sx={{ mb: 1, gap: 0.5 }}
+          >
             <LinkIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
-            <Typography variant="caption" color="text.secondary">Teeth:</Typography>
+            <Typography variant="caption" color="text.secondary">
+              Teeth:
+            </Typography>
             {teeth.map((t, i) => {
               const teethStatus = step.teeth_status
-                ? (typeof step.teeth_status === 'string' ? JSON.parse(step.teeth_status) : step.teeth_status)
+                ? typeof step.teeth_status === 'string'
+                  ? JSON.parse(step.teeth_status)
+                  : step.teeth_status
                 : {};
               const isDone = teethStatus[t.number] === 'completed';
               return (
@@ -324,19 +370,30 @@ function SortableStepItem({ step, index, status, teeth, isCompleted, isInProgres
                     height: 22,
                     fontSize: 11,
                     bgcolor: isDone ? '#dcfce7' : t.condition !== 'healthy' ? '#fef3c7' : '#f1f5f9',
-                    color: isDone ? '#16a34a' : t.condition !== 'healthy' ? '#b45309' : 'text.primary'
+                    color: isDone
+                      ? '#16a34a'
+                      : t.condition !== 'healthy'
+                        ? '#b45309'
+                        : 'text.primary',
                   }}
                 />
               );
             })}
             {/* Per-tooth progress */}
             {(() => {
-              const teethList = step.teeth ? step.teeth.split(',').map(t => t.trim()).filter(Boolean) : [];
+              const teethList = step.teeth
+                ? step.teeth
+                    .split(',')
+                    .map((t) => t.trim())
+                    .filter(Boolean)
+                : [];
               if (teethList.length <= 1) return null;
               const teethStatus = step.teeth_status
-                ? (typeof step.teeth_status === 'string' ? JSON.parse(step.teeth_status) : step.teeth_status)
+                ? typeof step.teeth_status === 'string'
+                  ? JSON.parse(step.teeth_status)
+                  : step.teeth_status
                 : {};
-              const doneCount = teethList.filter(t => teethStatus[t] === 'completed').length;
+              const doneCount = teethList.filter((t) => teethStatus[t] === 'completed').length;
               if (doneCount === 0 && step.status !== 'in_progress') return null;
               return (
                 <Chip
@@ -347,14 +404,14 @@ function SortableStepItem({ step, index, status, teeth, isCompleted, isInProgres
                     fontSize: 10,
                     fontWeight: 700,
                     bgcolor: doneCount === teethList.length ? '#dcfce7' : '#dbeafe',
-                    color: doneCount === teethList.length ? '#16a34a' : '#2563eb'
+                    color: doneCount === teethList.length ? '#16a34a' : '#2563eb',
                   }}
                 />
               );
             })()}
           </Stack>
         )}
-        
+
         {/* Notes */}
         {step.notes && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontStyle: 'italic' }}>
@@ -396,7 +453,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     cost: '',
     unit_cost: '',
     notes: '',
-    status: 'pending'
+    status: 'pending',
   });
 
   // Per-tooth completion dialog
@@ -409,31 +466,34 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     teeth: '',
     date_performed: format(new Date(), 'yyyy-MM-dd'),
     cost: '',
-    notes: ''
+    notes: '',
   });
 
   const loadData = async () => {
     const allPlans = await getTreatmentPlansAsync(patientId);
     // Separate active plan steps from completed procedures (history)
-    const steps = allPlans.filter(p => p.type === 'step' || !p.type);
-    const history = allPlans.filter(p => p.type === 'procedure');
-    
+    const steps = allPlans.filter((p) => p.type === 'step' || !p.type);
+    const history = allPlans.filter((p) => p.type === 'procedure');
+
     // Sort steps by order
     steps.sort((a, b) => (a.step_order || 0) - (b.step_order || 0));
     // Sort history by date
-    history.sort((a, b) => new Date(b.date_performed || b.created_at) - new Date(a.date_performed || a.created_at));
-    
+    history.sort(
+      (a, b) =>
+        new Date(b.date_performed || b.created_at) - new Date(a.date_performed || a.created_at)
+    );
+
     setPlanSteps(steps);
     setProcedureHistory(history);
-    
+
     // Find first non-completed step
-    const firstPending = steps.findIndex(s => s.status !== 'completed');
+    const firstPending = steps.findIndex((s) => s.status !== 'completed');
     setActiveStep(firstPending >= 0 ? firstPending : steps.length);
-    
+
     // Load dental chart for tooth references
     const chart = await getDentalChartAsync(patientId);
     setDentalChart(chart || {});
-    
+
     // Load procedure templates from database
     const procs = await getProcedureTemplatesAsync();
     setProcedures(procs);
@@ -446,19 +506,19 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   // Handle drag end for reordering steps
   const handleDragEnd = (event) => {
     const { active, over } = event;
-    
+
     if (active.id !== over?.id) {
-      const oldIndex = planSteps.findIndex(step => step.id === active.id);
-      const newIndex = planSteps.findIndex(step => step.id === over.id);
-      
+      const oldIndex = planSteps.findIndex((step) => step.id === active.id);
+      const newIndex = planSteps.findIndex((step) => step.id === over.id);
+
       const newSteps = arrayMove(planSteps, oldIndex, newIndex);
       setPlanSteps(newSteps);
-      
+
       // Update step_order in database
       newSteps.forEach((step, index) => {
         updateTreatmentPlan(step.id, { ...step, step_order: index });
       });
-      
+
       setSnackbar({ open: true, message: 'Steps reordered', severity: 'success' });
     }
   };
@@ -470,20 +530,20 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       const orderB = statusOrder[b.status] ?? 1;
       return orderA - orderB;
     });
-    
+
     setPlanSteps(sortedSteps);
-    
+
     // Update step_order in database
     sortedSteps.forEach((step, index) => {
       updateTreatmentPlan(step.id, { ...step, step_order: index });
     });
-    
+
     setSnackbar({ open: true, message: 'Steps sorted by status', severity: 'success' });
   };
 
   const handleOpenStepDialog = (step = null) => {
     if (step) {
-      const teethCount = step.teeth ? step.teeth.split(',').filter(t => t.trim()).length : 1;
+      const teethCount = step.teeth ? step.teeth.split(',').filter((t) => t.trim()).length : 1;
       const totalCostVal = parseFloat(step.cost) || 0;
       const unitCostVal = teethCount > 1 ? totalCostVal / teethCount : totalCostVal;
       setStepForm({
@@ -494,7 +554,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         cost: step.cost || '',
         unit_cost: unitCostVal || '',
         notes: step.notes || '',
-        status: step.status || 'pending'
+        status: step.status || 'pending',
       });
       setStepDialog({ open: true, step, isEdit: true });
     } else {
@@ -506,7 +566,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         cost: '',
         unit_cost: '',
         notes: '',
-        status: 'pending'
+        status: 'pending',
       });
       setStepDialog({ open: true, step: null, isEdit: false });
     }
@@ -520,33 +580,37 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     const chart = await getDentalChartAsync(patientId);
     const updatedChart = { ...(chart || {}) };
 
-    teeth.split(',').map(t => t.trim()).filter(Boolean).forEach(toothNum => {
-      // Find all plans that affect this tooth and map to the same condition
-      const matchingPlans = allPlans.filter(plan => {
-        if (!plan.teeth) return false;
-        const planTeeth = plan.teeth.split(',').map(t => t.trim());
-        if (!planTeeth.includes(toothNum)) return false;
-        const tmpl = getProcedureTemplateByCode(plan.procedure_code);
-        return getChartCondition(plan.procedure_code, tmpl?.chart_condition) === condition;
+    teeth
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .forEach((toothNum) => {
+        // Find all plans that affect this tooth and map to the same condition
+        const matchingPlans = allPlans.filter((plan) => {
+          if (!plan.teeth) return false;
+          const planTeeth = plan.teeth.split(',').map((t) => t.trim());
+          if (!planTeeth.includes(toothNum)) return false;
+          const tmpl = getProcedureTemplateByCode(plan.procedure_code);
+          return getChartCondition(plan.procedure_code, tmpl?.chart_condition) === condition;
+        });
+
+        if (matchingPlans.length === 0) return;
+
+        // Only 'done' when ALL matching plans are completed
+        const allCompleted = matchingPlans.every((p) => p.status === 'completed');
+        const targetStatus = allCompleted ? 'done' : 'needs';
+
+        const existing = updatedChart[toothNum] || { conditions: [], bridgeRole: null, notes: '' };
+        const conditions = [...(existing.conditions || [])];
+        const idx = conditions.findIndex((c) => c.id === condition);
+
+        if (idx >= 0) {
+          conditions[idx] = { ...conditions[idx], status: targetStatus };
+        } else {
+          conditions.push({ id: condition, status: targetStatus });
+        }
+        updatedChart[toothNum] = { ...existing, conditions };
       });
-
-      if (matchingPlans.length === 0) return;
-
-      // Only 'done' when ALL matching plans are completed
-      const allCompleted = matchingPlans.every(p => p.status === 'completed');
-      const targetStatus = allCompleted ? 'done' : 'needs';
-
-      const existing = updatedChart[toothNum] || { conditions: [], bridgeRole: null, notes: '' };
-      const conditions = [...(existing.conditions || [])];
-      const idx = conditions.findIndex(c => c.id === condition);
-
-      if (idx >= 0) {
-        conditions[idx] = { ...conditions[idx], status: targetStatus };
-      } else {
-        conditions.push({ id: condition, status: targetStatus });
-      }
-      updatedChart[toothNum] = { ...existing, conditions };
-    });
 
     upsertDentalChart(patientId, updatedChart);
   };
@@ -555,7 +619,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     const stepData = {
       ...stepForm,
       type: 'step',
-      step_order: stepDialog.isEdit ? stepDialog.step.step_order : planSteps.length
+      step_order: stepDialog.isEdit ? stepDialog.step.step_order : planSteps.length,
     };
 
     if (stepDialog.isEdit) {
@@ -563,7 +627,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
       if (stepForm.teeth) {
         const editTemplate = getProcedureTemplateByCode(stepForm.procedure_code);
-        const editCondition = getChartCondition(stepForm.procedure_code, editTemplate?.chart_condition);
+        const editCondition = getChartCondition(
+          stepForm.procedure_code,
+          editTemplate?.chart_condition
+        );
         await syncChartCondition(editCondition, stepForm.teeth);
       }
 
@@ -572,7 +639,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       addTreatmentPlan(patientId, stepData);
 
       const stepTemplate = getProcedureTemplateByCode(stepForm.procedure_code);
-      const chartCondition = getChartCondition(stepForm.procedure_code, stepTemplate?.chart_condition);
+      const chartCondition = getChartCondition(
+        stepForm.procedure_code,
+        stepTemplate?.chart_condition
+      );
       await syncChartCondition(chartCondition, stepForm.teeth);
 
       setSnackbar({ open: true, message: 'Step added to treatment plan', severity: 'success' });
@@ -589,7 +659,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       teeth: '',
       date_performed: format(new Date(), 'yyyy-MM-dd'),
       cost: '',
-      notes: ''
+      notes: '',
     });
     setProcedureDialog({ open: true });
   };
@@ -598,7 +668,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     const procData = {
       ...procedureForm,
       type: 'procedure',
-      status: 'completed'
+      status: 'completed',
     };
 
     addTreatmentPlan(patientId, procData);
@@ -608,22 +678,34 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       addBillingItem(patientId, {
         description: `${procedureForm.procedure_code} - ${procedureForm.procedure_name}${procedureForm.teeth ? ` (Teeth: ${procedureForm.teeth})` : ''}`,
         amount: procedureForm.cost,
-        status: 'pending'
+        status: 'pending',
       });
     }
 
     const procTemplate = getProcedureTemplateByCode(procedureForm.procedure_code);
-    const chartCondition = getChartCondition(procedureForm.procedure_code, procTemplate?.chart_condition);
+    const chartCondition = getChartCondition(
+      procedureForm.procedure_code,
+      procTemplate?.chart_condition
+    );
     await syncChartCondition(chartCondition, procedureForm.teeth);
 
     setProcedureDialog({ open: false });
-    setSnackbar({ open: true, message: 'Procedure recorded and added to billing', severity: 'success' });
+    setSnackbar({
+      open: true,
+      message: 'Procedure recorded and added to billing',
+      severity: 'success',
+    });
     loadData();
   };
 
   const handleCompleteStep = async (step) => {
     // Check if step has multiple teeth for per-tooth completion
-    const teethList = step.teeth ? step.teeth.split(',').map(t => t.trim()).filter(Boolean) : [];
+    const teethList = step.teeth
+      ? step.teeth
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
     if (teethList.length > 1) {
       // Open per-tooth completion dialog
       setTeethCompleteDialog({ open: true, step });
@@ -637,28 +719,46 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       addBillingItem(patientId, {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'}${step.teeth ? ` (Teeth: ${step.teeth})` : ''}`,
         amount: step.cost,
-        status: 'pending'
+        status: 'pending',
       });
     }
 
     const completedTemplate = getProcedureTemplateByCode(step.procedure_code);
-    const chartCondition = getChartCondition(step.procedure_code, completedTemplate?.chart_condition);
+    const chartCondition = getChartCondition(
+      step.procedure_code,
+      completedTemplate?.chart_condition
+    );
     await syncChartCondition(chartCondition, step.teeth);
 
-    setSnackbar({ open: true, message: 'Step completed and added to billing', severity: 'success' });
+    setSnackbar({
+      open: true,
+      message: 'Step completed and added to billing',
+      severity: 'success',
+    });
     loadData();
   };
 
   // Handle completing individual teeth
   const handleCompleteTeeth = async (step, teethToComplete) => {
-    const teethList = step.teeth ? step.teeth.split(',').map(t => t.trim()).filter(Boolean) : [];
-    const existingStatus = step.teeth_status ? (typeof step.teeth_status === 'string' ? JSON.parse(step.teeth_status) : step.teeth_status) : {};
+    const teethList = step.teeth
+      ? step.teeth
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
+    const existingStatus = step.teeth_status
+      ? typeof step.teeth_status === 'string'
+        ? JSON.parse(step.teeth_status)
+        : step.teeth_status
+      : {};
 
     // Mark selected teeth as completed
     const newStatus = { ...existingStatus };
-    teethToComplete.forEach(t => { newStatus[t] = 'completed'; });
+    teethToComplete.forEach((t) => {
+      newStatus[t] = 'completed';
+    });
 
-    const completedTeeth = teethList.filter(t => newStatus[t] === 'completed');
+    const completedTeeth = teethList.filter((t) => newStatus[t] === 'completed');
     const allDone = completedTeeth.length >= teethList.length;
 
     // Calculate per-tooth cost for billing
@@ -670,20 +770,23 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       addBillingItem(patientId, {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'} (Teeth: ${teethToComplete.join(', ')})`,
         amount: billingAmount,
-        status: 'pending'
+        status: 'pending',
       });
     }
 
     // Update chart condition for completed teeth
     const completedTemplate = getProcedureTemplateByCode(step.procedure_code);
-    const chartCondition = getChartCondition(step.procedure_code, completedTemplate?.chart_condition);
+    const chartCondition = getChartCondition(
+      step.procedure_code,
+      completedTemplate?.chart_condition
+    );
     await syncChartCondition(chartCondition, teethToComplete.join(', '));
 
     // Update step
     updateTreatmentPlan(step.id, {
       ...step,
       teeth_status: JSON.stringify(newStatus),
-      status: allDone ? 'completed' : 'in_progress'
+      status: allDone ? 'completed' : 'in_progress',
     });
 
     setTeethCompleteDialog({ open: false, step: null });
@@ -692,7 +795,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       message: allDone
         ? 'All teeth completed! Step marked as done.'
         : `${teethToComplete.length} teeth completed (${completedTeeth.length}/${teethList.length})`,
-      severity: 'success'
+      severity: 'success',
     });
     loadData();
   };
@@ -706,7 +809,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   const handleDeleteConfirm = () => {
     if (deleteDialog.id) {
       deleteTreatmentPlan(deleteDialog.id);
-      setSnackbar({ open: true, message: `${deleteDialog.type === 'step' ? 'Step' : 'Procedure'} deleted`, severity: 'info' });
+      setSnackbar({
+        open: true,
+        message: `${deleteDialog.type === 'step' ? 'Step' : 'Procedure'} deleted`,
+        severity: 'info',
+      });
     }
     setDeleteDialog({ open: false, id: null, type: null });
     loadData();
@@ -715,8 +822,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   // Generate Treatment Plan PDF
   const generateTreatmentPlanPDF = async () => {
     const totalCost = planSteps.reduce((sum, item) => sum + parseFloat(item.cost || 0), 0);
-    const completedCount = planSteps.filter(i => i.status === 'completed').length;
-    const pendingCount = planSteps.filter(i => i.status === 'pending' || i.status === 'in_progress').length;
+    const completedCount = planSteps.filter((i) => i.status === 'completed').length;
+    const pendingCount = planSteps.filter(
+      (i) => i.status === 'pending' || i.status === 'in_progress'
+    ).length;
 
     const html = `
       <!DOCTYPE html>
@@ -772,7 +881,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
             <div class="label">Pending</div>
           </div>
           <div class="summary-item">
-            <div class="value">£${totalCost.toFixed(2)}</div>
+            <div class="value">${currencySymbol()}${totalCost.toFixed(2)}</div>
             <div class="label">Total Cost</div>
           </div>
         </div>
@@ -789,7 +898,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
             </tr>
           </thead>
           <tbody>
-            ${planSteps.map((step, index) => `
+            ${planSteps
+              .map(
+                (step, index) => `
               <tr>
                 <td>${index + 1}</td>
                 <td>
@@ -803,12 +914,14 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   </span>
                 </td>
                 <td>${step.planned_date ? format(parseISO(step.planned_date), 'MMM d, yyyy') : '-'}</td>
-                <td style="text-align: right;">${step.cost ? '£' + parseFloat(step.cost).toFixed(2) : '-'}</td>
+                <td style="text-align: right;">${step.cost ? currencySymbol() + parseFloat(step.cost).toFixed(2) : '-'}</td>
               </tr>
-            `).join('')}
+            `
+              )
+              .join('')}
             <tr class="total-row">
               <td colspan="5" style="text-align: right;"><strong>Total Estimated Cost:</strong></td>
-              <td style="text-align: right;"><strong>£${totalCost.toFixed(2)}</strong></td>
+              <td style="text-align: right;"><strong>${currencySymbol()}${totalCost.toFixed(2)}</strong></td>
             </tr>
           </tbody>
         </table>
@@ -831,11 +944,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   };
 
   const handleProcedureSelect = (proc, formSetter) => {
-    formSetter(prev => ({
+    formSetter((prev) => ({
       ...prev,
       procedure_code: proc.code,
       procedure_name: proc.name,
-      cost: proc.cost || ''
+      cost: proc.cost || '',
     }));
   };
 
@@ -851,15 +964,15 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
   const getTeethWithConditions = (teethStr) => {
     if (!teethStr) return [];
-    const teethNums = teethStr.split(',').map(t => t.trim());
-    return teethNums.map(tooth => ({
+    const teethNums = teethStr.split(',').map((t) => t.trim());
+    return teethNums.map((tooth) => ({
       number: tooth,
-      condition: dentalChart[tooth]?.status || 'healthy'
+      condition: dentalChart[tooth]?.status || 'healthy',
     }));
   };
 
   // Calculate stats
-  const completedSteps = planSteps.filter(s => s.status === 'completed').length;
+  const completedSteps = planSteps.filter((s) => s.status === 'completed').length;
   const totalSteps = planSteps.length;
   const progressPercent = totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0;
   const totalCost = planSteps.reduce((sum, s) => sum + (parseFloat(s.cost) || 0), 0);
@@ -867,13 +980,27 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   return (
     <Box>
       {/* Treatment Plan Header */}
-      <Card sx={{ borderRadius: 3, mb: 3, background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
+      <Card
+        sx={{
+          borderRadius: 3,
+          mb: 3,
+          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        }}
+      >
         <CardContent sx={{ color: 'white' }}>
-          <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} spacing={2}>
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', md: 'center' }}
+            spacing={2}
+          >
             <Box>
-              <Typography variant="h6" fontWeight={700}>Treatment Plan</Typography>
+              <Typography variant="h6" fontWeight={700}>
+                Treatment Plan
+              </Typography>
               <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                {totalSteps} steps • {completedSteps} completed • £{totalCost.toLocaleString()} estimated
+                {totalSteps} steps • {completedSteps} completed • {currencySymbol()}
+                {totalCost.toLocaleString()} estimated
               </Typography>
             </Box>
             <Stack direction="row" spacing={1}>
@@ -888,7 +1015,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   fontWeight: 600,
                   border: '2px solid rgba(255,255,255,0.4)',
                   '& .MuiSvgIcon-root': { color: '#ffffff !important' },
-                  '&:hover': { background: 'rgba(255,255,255,0.3) !important', borderColor: 'rgba(255,255,255,0.6)' }
+                  '&:hover': {
+                    background: 'rgba(255,255,255,0.3) !important',
+                    borderColor: 'rgba(255,255,255,0.6)',
+                  },
                 }}
               >
                 Add Step
@@ -904,7 +1034,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   fontWeight: 600,
                   border: '2px solid rgba(255,255,255,0.4)',
                   '& .MuiSvgIcon-root': { color: '#ffffff !important' },
-                  '&:hover': { background: 'rgba(255,255,255,0.3) !important', borderColor: 'rgba(255,255,255,0.6)' }
+                  '&:hover': {
+                    background: 'rgba(255,255,255,0.3) !important',
+                    borderColor: 'rgba(255,255,255,0.6)',
+                  },
                 }}
               >
                 Record Procedure
@@ -921,7 +1054,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                     fontWeight: 600,
                     border: '2px solid rgba(255,255,255,0.4)',
                     '& .MuiSvgIcon-root': { color: '#ffffff !important' },
-                    '&:hover': { background: 'rgba(255,255,255,0.3) !important', borderColor: 'rgba(255,255,255,0.6)' }
+                    '&:hover': {
+                      background: 'rgba(255,255,255,0.3) !important',
+                      borderColor: 'rgba(255,255,255,0.6)',
+                    },
                   }}
                 >
                   Export PDF
@@ -932,18 +1068,22 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
           {totalSteps > 0 && (
             <Box sx={{ mt: 2 }}>
               <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                <Typography variant="caption" sx={{ opacity: 0.9 }}>Progress</Typography>
-                <Typography variant="caption" sx={{ opacity: 0.9 }}>{progressPercent}%</Typography>
+                <Typography variant="caption" sx={{ opacity: 0.9 }}>
+                  Progress
+                </Typography>
+                <Typography variant="caption" sx={{ opacity: 0.9 }}>
+                  {progressPercent}%
+                </Typography>
               </Stack>
-              <LinearProgress 
-                variant="determinate" 
-                value={progressPercent} 
-                sx={{ 
-                  height: 8, 
-                  borderRadius: 4, 
+              <LinearProgress
+                variant="determinate"
+                value={progressPercent}
+                sx={{
+                  height: 8,
+                  borderRadius: 4,
                   bgcolor: 'rgba(255,255,255,0.2)',
-                  '& .MuiLinearProgress-bar': { bgcolor: '#4ade80', borderRadius: 4 }
-                }} 
+                  '& .MuiLinearProgress-bar': { bgcolor: '#4ade80', borderRadius: 4 },
+                }}
               />
             </Box>
           )}
@@ -954,8 +1094,15 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       {planSteps.length > 0 ? (
         <Card sx={{ borderRadius: 3, mb: 3 }}>
           <CardContent>
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-              <Typography variant="h6" fontWeight={600}>Treatment Steps</Typography>
+            <Stack
+              direction="row"
+              justifyContent="space-between"
+              alignItems="center"
+              sx={{ mb: 2 }}
+            >
+              <Typography variant="h6" fontWeight={600}>
+                Treatment Steps
+              </Typography>
               <Tooltip title="Auto-sort by status (In Progress → Pending → Completed)">
                 <Button
                   size="small"
@@ -968,15 +1115,22 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 </Button>
               </Tooltip>
             </Stack>
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              <SortableContext items={planSteps.map(s => s.id)} strategy={verticalListSortingStrategy}>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={planSteps.map((s) => s.id)}
+                strategy={verticalListSortingStrategy}
+              >
                 <Stack spacing={2}>
                   {planSteps.map((step, index) => {
                     const status = statusConfig[step.status] || statusConfig.pending;
                     const teeth = getTeethWithConditions(step.teeth);
                     const isCompleted = step.status === 'completed';
                     const isInProgress = step.status === 'in_progress';
-                    
+
                     return (
                       <SortableStepItem
                         key={step.id}
@@ -1023,41 +1177,84 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
             <Stack direction="row" spacing={1} alignItems="center">
               <HistoryIcon color="action" />
-              <Typography variant="h6" fontWeight={600}>Procedure History</Typography>
+              <Typography variant="h6" fontWeight={600}>
+                Procedure History
+              </Typography>
               <Chip label={procedureHistory.length} size="small" />
             </Stack>
             <IconButton size="small" onClick={() => setShowHistory(!showHistory)}>
               {showHistory ? <ExpandLessIcon /> : <ExpandMoreIcon />}
             </IconButton>
           </Stack>
-          
+
           <Collapse in={showHistory}>
             {procedureHistory.length > 0 ? (
               <Stack spacing={1.5}>
                 {procedureHistory.map((proc) => (
-                  <Paper key={proc.id} elevation={0} sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>
+                  <Paper
+                    key={proc.id}
+                    elevation={0}
+                    sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}
+                  >
                     <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                       <Box>
                         <Stack direction="row" spacing={1} alignItems="center">
                           <Typography variant="subtitle2" fontWeight={600}>
-                            {proc.procedure_code && `${proc.procedure_code} - `}{proc.procedure_name}
+                            {proc.procedure_code && `${proc.procedure_code} - `}
+                            {proc.procedure_name}
                           </Typography>
-                          <Chip label="Completed" size="small" sx={{ bgcolor: '#dcfce7', color: '#16a34a', fontSize: 10, height: 20 }} />
+                          <Chip
+                            label="Completed"
+                            size="small"
+                            sx={{ bgcolor: '#dcfce7', color: '#16a34a', fontSize: 10, height: 20 }}
+                          />
                         </Stack>
                         <Stack direction="row" spacing={1} sx={{ mt: 0.5 }}>
                           {proc.teeth && (
-                            <Chip icon={<LinkIcon sx={{ fontSize: 12 }} />} label={`Teeth: ${proc.teeth}`} size="small" variant="outlined" sx={{ fontSize: 11, height: 22 }} />
+                            <Chip
+                              icon={<LinkIcon sx={{ fontSize: 12 }} />}
+                              label={`Teeth: ${proc.teeth}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontSize: 11, height: 22 }}
+                            />
                           )}
-                          <Chip label={formatDate(proc.date_performed)} size="small" variant="outlined" sx={{ fontSize: 11, height: 22 }} />
-                          {proc.cost && <Chip label={`£${proc.cost}`} size="small" sx={{ bgcolor: '#f0fdf4', color: '#16a34a', fontSize: 11, height: 22 }} />}
+                          <Chip
+                            label={formatDate(proc.date_performed)}
+                            size="small"
+                            variant="outlined"
+                            sx={{ fontSize: 11, height: 22 }}
+                          />
+                          {proc.cost && (
+                            <Chip
+                              label={`${currencySymbol()}${proc.cost}`}
+                              size="small"
+                              sx={{
+                                bgcolor: '#f0fdf4',
+                                color: '#16a34a',
+                                fontSize: 11,
+                                height: 22,
+                              }}
+                            />
+                          )}
                         </Stack>
                         {proc.notes && (
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ display: 'block', mt: 0.5 }}
+                          >
                             {proc.notes}
                           </Typography>
                         )}
                       </Box>
-                      <IconButton size="small" color="error" onClick={() => setDeleteDialog({ open: true, id: proc.id, type: 'procedure' })}>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() =>
+                          setDeleteDialog({ open: true, id: proc.id, type: 'procedure' })
+                        }
+                      >
                         <DeleteIcon fontSize="small" />
                       </IconButton>
                     </Stack>
@@ -1065,7 +1262,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 ))}
               </Stack>
             ) : (
-              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 3 }}>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ textAlign: 'center', py: 3 }}
+              >
                 No procedures recorded yet. Use "Record Procedure" to log completed work.
               </Typography>
             )}
@@ -1074,28 +1275,39 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       </Card>
 
       {/* Step Dialog */}
-      <Dialog open={stepDialog.open} onClose={() => setStepDialog({ open: false, step: null, isEdit: false })} maxWidth="sm" fullWidth>
+      <Dialog
+        open={stepDialog.open}
+        onClose={() => setStepDialog({ open: false, step: null, isEdit: false })}
+        maxWidth="sm"
+        fullWidth
+      >
         <DialogTitle>{stepDialog.isEdit ? 'Edit Step' : 'Add Treatment Step'}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <Autocomplete
               options={procedures}
-              getOptionLabel={(option) => option.code ? `${option.code} - ${option.name}` : ''}
-              value={procedures.find(p => p.code === stepForm.procedure_code) || null}
+              getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
+              value={procedures.find((p) => p.code === stepForm.procedure_code) || null}
               onChange={(event, newValue) => {
                 if (newValue) {
                   // Check price list override for patient's tags
                   const patient = getPatientById(patientId);
-                  const patientTags = patient?.tags ? (typeof patient.tags === 'string' ? JSON.parse(patient.tags || '[]') : patient.tags) : [];
+                  const patientTags = patient?.tags
+                    ? typeof patient.tags === 'string'
+                      ? JSON.parse(patient.tags || '[]')
+                      : patient.tags
+                    : [];
                   const overridePrice = getPriceForProcedure(newValue.code, patientTags);
-                  const uc = overridePrice !== null ? overridePrice : (newValue.cost || 0);
-                  const teethCount = stepForm.teeth ? stepForm.teeth.split(',').filter(t => t.trim()).length : 1;
+                  const uc = overridePrice !== null ? overridePrice : newValue.cost || 0;
+                  const teethCount = stepForm.teeth
+                    ? stepForm.teeth.split(',').filter((t) => t.trim()).length
+                    : 1;
                   setStepForm({
                     ...stepForm,
                     procedure_code: newValue.code,
                     procedure_name: newValue.name,
                     unit_cost: uc,
-                    cost: teethCount > 1 ? uc * teethCount : uc
+                    cost: teethCount > 1 ? uc * teethCount : uc,
                   });
                 } else {
                   setStepForm({
@@ -1103,7 +1315,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                     procedure_code: '',
                     procedure_name: '',
                     unit_cost: '',
-                    cost: ''
+                    cost: '',
                   });
                 }
               }}
@@ -1136,7 +1348,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 }
               }}
             />
-            
+
             <Grid container spacing={2}>
               <Grid size={6}>
                 <TextField
@@ -1159,12 +1371,12 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   onClick={() => setTeethPicker({ open: true, target: 'step' })}
                   InputProps={{
                     readOnly: true,
-                    sx: { cursor: 'pointer' }
+                    sx: { cursor: 'pointer' },
                   }}
                 />
               </Grid>
             </Grid>
-            
+
             <Grid container spacing={2}>
               <Grid size={6}>
                 <TextField
@@ -1187,11 +1399,16 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   size="small"
                 />
                 {(() => {
-                  const teethCount = stepForm.teeth ? stepForm.teeth.split(',').filter(t => t.trim()).length : 0;
+                  const teethCount = stepForm.teeth
+                    ? stepForm.teeth.split(',').filter((t) => t.trim()).length
+                    : 0;
                   const uc = parseFloat(stepForm.unit_cost) || 0;
                   if (teethCount > 1 && uc > 0) {
                     return (
-                      <Typography variant="caption" sx={{ color: '#64748b', mt: 0.5, display: 'block' }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ color: '#64748b', mt: 0.5, display: 'block' }}
+                      >
                         ${uc} x {teethCount} teeth = ${uc * teethCount}
                       </Typography>
                     );
@@ -1200,7 +1417,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 })()}
               </Grid>
             </Grid>
-            
+
             {stepDialog.isEdit && (
               <TextField
                 label="Status"
@@ -1215,7 +1432,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 <MenuItem value="completed">Completed</MenuItem>
               </TextField>
             )}
-            
+
             <TextField
               label="Notes"
               value={stepForm.notes}
@@ -1228,7 +1445,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
           </Stack>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setStepDialog({ open: false, step: null, isEdit: false })}>Cancel</Button>
+          <Button onClick={() => setStepDialog({ open: false, step: null, isEdit: false })}>
+            Cancel
+          </Button>
           <Button variant="contained" onClick={handleSaveStep}>
             {stepDialog.isEdit ? 'Save Changes' : 'Add Step'}
           </Button>
@@ -1236,35 +1455,45 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       </Dialog>
 
       {/* Procedure Dialog */}
-      <Dialog open={procedureDialog.open} onClose={() => setProcedureDialog({ open: false })} maxWidth="sm" fullWidth>
+      <Dialog
+        open={procedureDialog.open}
+        onClose={() => setProcedureDialog({ open: false })}
+        maxWidth="sm"
+        fullWidth
+      >
         <DialogTitle>Record Completed Procedure</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <Alert severity="info" sx={{ fontSize: 13 }}>
-              Record a procedure that was performed today or in the past. This will be added to the procedure history and billing.
+              Record a procedure that was performed today or in the past. This will be added to the
+              procedure history and billing.
             </Alert>
-            
+
             <Autocomplete
               options={procedures}
-              getOptionLabel={(option) => option.code ? `${option.code} - ${option.name}` : ''}
-              value={procedures.find(p => p.code === procedureForm.procedure_code) || null}
+              getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
+              value={procedures.find((p) => p.code === procedureForm.procedure_code) || null}
               onChange={(event, newValue) => {
                 if (newValue) {
                   const patient = getPatientById(patientId);
-                  const patientTags = patient?.tags ? (typeof patient.tags === 'string' ? JSON.parse(patient.tags || '[]') : patient.tags) : [];
+                  const patientTags = patient?.tags
+                    ? typeof patient.tags === 'string'
+                      ? JSON.parse(patient.tags || '[]')
+                      : patient.tags
+                    : [];
                   const overridePrice = getPriceForProcedure(newValue.code, patientTags);
                   setProcedureForm({
                     ...procedureForm,
                     procedure_code: newValue.code,
                     procedure_name: newValue.name,
-                    cost: overridePrice !== null ? overridePrice : (newValue.cost || '')
+                    cost: overridePrice !== null ? overridePrice : newValue.cost || '',
                   });
                 } else {
                   setProcedureForm({
                     ...procedureForm,
                     procedure_code: '',
                     procedure_name: '',
-                    cost: ''
+                    cost: '',
                   });
                 }
               }}
@@ -1297,7 +1526,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 }
               }}
             />
-            
+
             <Grid container spacing={2}>
               <Grid size={6}>
                 <TextField
@@ -1320,12 +1549,12 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   onClick={() => setTeethPicker({ open: true, target: 'procedure' })}
                   InputProps={{
                     readOnly: true,
-                    sx: { cursor: 'pointer' }
+                    sx: { cursor: 'pointer' },
                   }}
                 />
               </Grid>
             </Grid>
-            
+
             <Grid container spacing={2}>
               <Grid size={6}>
                 <TextField
@@ -1333,7 +1562,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   type="date"
                   InputLabelProps={{ shrink: true }}
                   value={procedureForm.date_performed}
-                  onChange={(e) => setProcedureForm({ ...procedureForm, date_performed: e.target.value })}
+                  onChange={(e) =>
+                    setProcedureForm({ ...procedureForm, date_performed: e.target.value })
+                  }
                   fullWidth
                   size="small"
                 />
@@ -1349,7 +1580,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 />
               </Grid>
             </Grid>
-            
+
             <TextField
               label="Notes"
               value={procedureForm.notes}
@@ -1364,9 +1595,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={() => setProcedureDialog({ open: false })}>Cancel</Button>
-          <Button 
-            variant="contained" 
-            color="success" 
+          <Button
+            variant="contained"
+            color="success"
             onClick={handleSaveProcedure}
             disabled={!procedureForm.procedure_name}
           >
@@ -1382,13 +1613,13 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         selectedTeeth={teethPicker.target === 'step' ? stepForm.teeth : procedureForm.teeth}
         onSelect={(teeth) => {
           if (teethPicker.target === 'step') {
-            const teethCount = teeth ? teeth.split(',').filter(t => t.trim()).length : 1;
+            const teethCount = teeth ? teeth.split(',').filter((t) => t.trim()).length : 1;
             const uc = stepForm.unit_cost || stepForm.cost || 0;
-            setStepForm(prev => ({
+            setStepForm((prev) => ({
               ...prev,
               teeth,
               unit_cost: uc,
-              cost: teethCount > 1 ? parseFloat(uc) * teethCount : uc
+              cost: teethCount > 1 ? parseFloat(uc) * teethCount : uc,
             }));
           } else if (teethPicker.target === 'procedure') {
             setProcedureForm({ ...procedureForm, teeth });
@@ -1411,88 +1642,119 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
           </Stack>
         </DialogTitle>
         <DialogContent>
-          {teethCompleteDialog.step && (() => {
-            const step = teethCompleteDialog.step;
-            const teethList = step.teeth ? step.teeth.split(',').map(t => t.trim()).filter(Boolean) : [];
-            const existingStatus = step.teeth_status
-              ? (typeof step.teeth_status === 'string' ? JSON.parse(step.teeth_status) : step.teeth_status)
-              : {};
-            const completedCount = teethList.filter(t => existingStatus[t] === 'completed').length;
-            const pendingTeeth = teethList.filter(t => existingStatus[t] !== 'completed');
+          {teethCompleteDialog.step &&
+            (() => {
+              const step = teethCompleteDialog.step;
+              const teethList = step.teeth
+                ? step.teeth
+                    .split(',')
+                    .map((t) => t.trim())
+                    .filter(Boolean)
+                : [];
+              const existingStatus = step.teeth_status
+                ? typeof step.teeth_status === 'string'
+                  ? JSON.parse(step.teeth_status)
+                  : step.teeth_status
+                : {};
+              const completedCount = teethList.filter(
+                (t) => existingStatus[t] === 'completed'
+              ).length;
+              const pendingTeeth = teethList.filter((t) => existingStatus[t] !== 'completed');
 
-            return (
-              <Stack spacing={2} sx={{ mt: 1 }}>
-                <Alert severity="info" sx={{ fontSize: 13 }}>
-                  {step.procedure_name} - Select teeth to mark as completed
-                </Alert>
+              return (
+                <Stack spacing={2} sx={{ mt: 1 }}>
+                  <Alert severity="info" sx={{ fontSize: 13 }}>
+                    {step.procedure_name} - Select teeth to mark as completed
+                  </Alert>
 
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-                    Progress: {completedCount}/{teethList.length} teeth completed
-                  </Typography>
-                  <LinearProgress
-                    variant="determinate"
-                    value={teethList.length > 0 ? (completedCount / teethList.length) * 100 : 0}
-                    sx={{ height: 8, borderRadius: 4, bgcolor: '#f1f5f9',
-                      '& .MuiLinearProgress-bar': { bgcolor: '#16a34a', borderRadius: 4 }
-                    }}
-                  />
-                </Box>
-
-                <Typography variant="subtitle2" fontWeight={600}>
-                  Already Completed:
-                </Typography>
-                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                  {teethList.filter(t => existingStatus[t] === 'completed').map(tooth => (
-                    <Chip
-                      key={tooth}
-                      label={`Tooth ${tooth}`}
-                      size="small"
-                      icon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
-                      sx={{ bgcolor: '#dcfce7', color: '#16a34a', fontWeight: 600 }}
+                  <Box>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ mb: 1, display: 'block' }}
+                    >
+                      Progress: {completedCount}/{teethList.length} teeth completed
+                    </Typography>
+                    <LinearProgress
+                      variant="determinate"
+                      value={teethList.length > 0 ? (completedCount / teethList.length) * 100 : 0}
+                      sx={{
+                        height: 8,
+                        borderRadius: 4,
+                        bgcolor: '#f1f5f9',
+                        '& .MuiLinearProgress-bar': { bgcolor: '#16a34a', borderRadius: 4 },
+                      }}
                     />
-                  ))}
-                  {completedCount === 0 && (
-                    <Typography variant="caption" color="text.secondary">None yet</Typography>
+                  </Box>
+
+                  <Typography variant="subtitle2" fontWeight={600}>
+                    Already Completed:
+                  </Typography>
+                  <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                    {teethList
+                      .filter((t) => existingStatus[t] === 'completed')
+                      .map((tooth) => (
+                        <Chip
+                          key={tooth}
+                          label={`Tooth ${tooth}`}
+                          size="small"
+                          icon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
+                          sx={{ bgcolor: '#dcfce7', color: '#16a34a', fontWeight: 600 }}
+                        />
+                      ))}
+                    {completedCount === 0 && (
+                      <Typography variant="caption" color="text.secondary">
+                        None yet
+                      </Typography>
+                    )}
+                  </Stack>
+
+                  {pendingTeeth.length > 0 && (
+                    <>
+                      <Typography variant="subtitle2" fontWeight={600}>
+                        Select teeth to complete:
+                      </Typography>
+                      <TeethCompleteSelector
+                        pendingTeeth={pendingTeeth}
+                        onComplete={(selectedTeeth) => handleCompleteTeeth(step, selectedTeeth)}
+                        onCancel={() => setTeethCompleteDialog({ open: false, step: null })}
+                      />
+                    </>
+                  )}
+
+                  {pendingTeeth.length === 0 && (
+                    <Alert severity="success">All teeth have been completed!</Alert>
                   )}
                 </Stack>
-
-                {pendingTeeth.length > 0 && (
-                  <>
-                    <Typography variant="subtitle2" fontWeight={600}>
-                      Select teeth to complete:
-                    </Typography>
-                    <TeethCompleteSelector
-                      pendingTeeth={pendingTeeth}
-                      onComplete={(selectedTeeth) => handleCompleteTeeth(step, selectedTeeth)}
-                      onCancel={() => setTeethCompleteDialog({ open: false, step: null })}
-                    />
-                  </>
-                )}
-
-                {pendingTeeth.length === 0 && (
-                  <Alert severity="success">All teeth have been completed!</Alert>
-                )}
-              </Stack>
-            );
-          })()}
+              );
+            })()}
         </DialogContent>
-        {teethCompleteDialog.step && (() => {
-          const step = teethCompleteDialog.step;
-          const teethList = step.teeth ? step.teeth.split(',').map(t => t.trim()).filter(Boolean) : [];
-          const existingStatus = step.teeth_status
-            ? (typeof step.teeth_status === 'string' ? JSON.parse(step.teeth_status) : step.teeth_status)
-            : {};
-          const pendingTeeth = teethList.filter(t => existingStatus[t] !== 'completed');
-          if (pendingTeeth.length === 0) {
-            return (
-              <DialogActions sx={{ p: 2 }}>
-                <Button onClick={() => setTeethCompleteDialog({ open: false, step: null })}>Close</Button>
-              </DialogActions>
-            );
-          }
-          return null;
-        })()}
+        {teethCompleteDialog.step &&
+          (() => {
+            const step = teethCompleteDialog.step;
+            const teethList = step.teeth
+              ? step.teeth
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean)
+              : [];
+            const existingStatus = step.teeth_status
+              ? typeof step.teeth_status === 'string'
+                ? JSON.parse(step.teeth_status)
+                : step.teeth_status
+              : {};
+            const pendingTeeth = teethList.filter((t) => existingStatus[t] !== 'completed');
+            if (pendingTeeth.length === 0) {
+              return (
+                <DialogActions sx={{ p: 2 }}>
+                  <Button onClick={() => setTeethCompleteDialog({ open: false, step: null })}>
+                    Close
+                  </Button>
+                </DialogActions>
+              );
+            }
+            return null;
+          })()}
       </Dialog>
 
       {/* Delete Confirmation */}
@@ -1513,7 +1775,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Alert onClose={() => setSnackbar({ ...snackbar, open: false })} severity={snackbar.severity} variant="filled">
+        <Alert
+          onClose={() => setSnackbar({ ...snackbar, open: false })}
+          severity={snackbar.severity}
+          variant="filled"
+        >
           {snackbar.message}
         </Alert>
       </Snackbar>

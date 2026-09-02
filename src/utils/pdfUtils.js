@@ -1,4 +1,5 @@
 import { openExternal } from './printHtml';
+import { currencySymbol } from './currency';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 
@@ -121,7 +122,7 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
 
     doc.text(doc.splitTextToSize(item.description || '-', 85)[0], col.desc, y + 1);
     doc.text(dateStr, col.date, y + 1);
-    doc.text(`£${amount.toFixed(2)}`, col.amount, y + 1, { align: 'right' });
+    doc.text(`${currencySymbol()}${amount.toFixed(2)}`, col.amount, y + 1, { align: 'right' });
 
     y += 7;
 
@@ -152,7 +153,7 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
     if (bold) doc.setTextColor(99, 102, 241);
     else doc.setTextColor(80, 80, 100);
     doc.text(label, pageW / 2 + 10, y);
-    doc.text(`£${value.toFixed(2)}`, pageW - margin, y, { align: 'right' });
+    doc.text(`${currencySymbol()}${value.toFixed(2)}`, pageW - margin, y, { align: 'right' });
     y += 7;
   });
 

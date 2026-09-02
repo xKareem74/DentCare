@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
@@ -81,7 +82,7 @@ function fmtDate(s) {
 }
 
 function fmtAmt(v) {
-  return `£${parseFloat(v || 0).toFixed(2)}`;
+  return `${currencySymbol()}${parseFloat(v || 0).toFixed(2)}`;
 }
 
 function itemIsOverdue(item) {
@@ -1004,7 +1005,9 @@ function GlobalBilling() {
                     onChange={(e) => setPaymentAmount(e.target.value)}
                     fullWidth
                     InputProps={{
-                      startAdornment: <InputAdornment position="start">£</InputAdornment>,
+                      startAdornment: (
+                        <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                      ),
                     }}
                   />
                 </Stack>

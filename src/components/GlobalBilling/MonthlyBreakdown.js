@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { outstanding as outstandingFor } from '../../../public/billing-math';
 import { useStatusStyles } from '../../theme/statusTokens';
@@ -34,7 +35,7 @@ import { useNavigate } from 'react-router-dom';
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 function fmtAmt(v) {
-  return `£${parseFloat(v || 0).toFixed(2)}`;
+  return `${currencySymbol()}${parseFloat(v || 0).toFixed(2)}`;
 }
 
 function fmtDate(s) {

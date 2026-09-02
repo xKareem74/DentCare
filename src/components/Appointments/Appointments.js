@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
@@ -821,7 +822,7 @@ function Appointments() {
                                     </Typography>
                                     {apt.procedure_cost > 0 && (
                                       <Chip
-                                        label={`£${apt.procedure_cost}`}
+                                        label={`${currencySymbol()}${apt.procedure_cost}`}
                                         size="small"
                                         sx={{
                                           height: 18,
@@ -1130,7 +1131,7 @@ function Appointments() {
                                   </Typography>
                                   {apt.procedure_cost > 0 && (
                                     <Chip
-                                      label={`£${apt.procedure_cost}`}
+                                      label={`${currencySymbol()}${apt.procedure_cost}`}
                                       size="small"
                                       sx={{
                                         height: 20,

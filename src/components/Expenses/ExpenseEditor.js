@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Autocomplete,
   Button,
@@ -13,7 +14,7 @@ import {
   MenuItem,
   Select,
   Stack,
-  TextField
+  TextField,
 } from '@mui/material';
 import { format } from 'date-fns';
 import { getInventoryItemsAsync } from '../../services/database';
@@ -25,7 +26,7 @@ const initialForm = {
   expense_date: format(new Date(), 'yyyy-MM-dd'),
   inventory_id: null,
   receipt_ref: '',
-  notes: ''
+  notes: '',
 };
 
 function ExpenseEditor({ open, onClose, onSave, expense, categories }) {
@@ -53,10 +54,10 @@ function ExpenseEditor({ open, onClose, onSave, expense, categories }) {
         expense_date: expense.expense_date || format(new Date(), 'yyyy-MM-dd'),
         inventory_id: expense.inventory_id || null,
         receipt_ref: expense.receipt_ref || '',
-        notes: expense.notes || ''
+        notes: expense.notes || '',
       });
       if (expense.inventory_id) {
-        const inv = inventoryItems.find(i => i.id === expense.inventory_id);
+        const inv = inventoryItems.find((i) => i.id === expense.inventory_id);
         setSelectedInventory(inv || null);
       } else {
         setSelectedInventory(null);
@@ -89,7 +90,7 @@ function ExpenseEditor({ open, onClose, onSave, expense, categories }) {
     onSave({
       ...form,
       amount: parseFloat(form.amount) || 0,
-      inventory_id: selectedInventory?.id || null
+      inventory_id: selectedInventory?.id || null,
     });
   };
 
@@ -105,10 +106,10 @@ function ExpenseEditor({ open, onClose, onSave, expense, categories }) {
     if (newValue) {
       // Auto-fill description if empty
       if (!form.description) {
-        setForm(prev => ({
+        setForm((prev) => ({
           ...prev,
           description: `Purchase: ${newValue.name}`,
-          category: 'Inventory Purchase'
+          category: 'Inventory Purchase',
         }));
       }
     }
@@ -123,21 +124,19 @@ function ExpenseEditor({ open, onClose, onSave, expense, categories }) {
             <Grid size={6}>
               <FormControl fullWidth error={!!errors.category} required>
                 <InputLabel>Category</InputLabel>
-                <Select
-                  value={form.category}
-                  label="Category"
-                  onChange={handleChange('category')}
-                >
-                  {categories.map(cat => (
+                <Select value={form.category} label="Category" onChange={handleChange('category')}>
+                  {categories.map((cat) => (
                     <MenuItem key={cat.id} value={cat.name}>
                       <Stack direction="row" alignItems="center" spacing={1}>
-                        <span style={{ 
-                          width: 12, 
-                          height: 12, 
-                          borderRadius: '50%', 
-                          backgroundColor: cat.color,
-                          display: 'inline-block'
-                        }} />
+                        <span
+                          style={{
+                            width: 12,
+                            height: 12,
+                            borderRadius: '50%',
+                            backgroundColor: cat.color,
+                            display: 'inline-block',
+                          }}
+                        />
                         <span>{cat.name}</span>
                       </Stack>
                     </MenuItem>
@@ -173,7 +172,7 @@ function ExpenseEditor({ open, onClose, onSave, expense, categories }) {
             error={!!errors.amount}
             helperText={errors.amount}
             InputProps={{
-              startAdornment: <InputAdornment position="start">£</InputAdornment>
+              startAdornment: <InputAdornment position="start">{currencySymbol()}</InputAdornment>,
             }}
             inputProps={{ min: 0, step: 0.01 }}
             required

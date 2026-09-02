@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Alert,
   Box,
@@ -42,13 +43,16 @@ const emptyForm = {
   status: 'unpaid',
   category: '',
   notes: '',
-  service_date: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })(),
+  service_date: (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })(),
   due_date: '',
 };
 
 function BillingEditor({ open, onClose, onSave, initialData, patientInsurance }) {
   const [form, setForm] = useState(emptyForm);
-  const hasInsurance = patientInsurance?.insurer_name && (patientInsurance?.coverage_percent > 0);
+  const hasInsurance = patientInsurance?.insurer_name && patientInsurance?.coverage_percent > 0;
 
   useEffect(() => {
     if (open) {
@@ -62,7 +66,12 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           status: initialData.status || 'unpaid',
           category: initialData.category || '',
           notes: initialData.notes || '',
-          service_date: initialData.service_date || (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })(),
+          service_date:
+            initialData.service_date ||
+            (() => {
+              const d = new Date();
+              return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            })(),
           due_date: initialData.due_date || '',
         });
       } else {
@@ -142,7 +151,13 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
   const isEdit = Boolean(initialData);
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="sm"
+      PaperProps={{ sx: { borderRadius: 3 } }}
+    >
       <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
         {isEdit ? 'Edit Charge' : 'Add Charge'}
       </DialogTitle>
@@ -165,7 +180,11 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 onChange={(e) => handleAmountChange(e.target.value)}
                 fullWidth
                 required
-                InputProps={{ startAdornment: <InputAdornment position="start">£</InputAdornment> }}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                  ),
+                }}
               />
             </Grid>
             <Grid item xs={6}>
@@ -178,7 +197,9 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
               >
                 <MenuItem value="">None</MenuItem>
                 {CATEGORIES.map((c) => (
-                  <MenuItem key={c} value={c}>{c}</MenuItem>
+                  <MenuItem key={c} value={c}>
+                    {c}
+                  </MenuItem>
                 ))}
               </TextField>
             </Grid>
@@ -215,7 +236,11 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 value={form.discount}
                 onChange={(e) => handleDiscountChange(e.target.value)}
                 fullWidth
-                InputProps={{ startAdornment: <InputAdornment position="start">£</InputAdornment> }}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                  ),
+                }}
               />
             </Grid>
             <Grid item xs={6}>
@@ -236,19 +261,32 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           {/* Insurance split section */}
           <Stack spacing={0.5}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}
+              >
                 Insurance Split (optional)
               </Typography>
               {hasInsurance && (
-                <Tooltip title={`Apply ${patientInsurance.coverage_percent}% coverage from ${patientInsurance.insurer_name}`}>
+                <Tooltip
+                  title={`Apply ${patientInsurance.coverage_percent}% coverage from ${patientInsurance.insurer_name}`}
+                >
                   <Box
                     component="button"
                     onClick={handleAutoApply}
                     sx={{
-                      display: 'flex', alignItems: 'center', gap: 0.5,
-                      border: 'none', background: 'none', cursor: 'pointer',
-                      color: '#0ea5e9', fontSize: 11, fontWeight: 600, p: 0,
-                      '&:hover': { color: '#0284c7' }
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 0.5,
+                      border: 'none',
+                      background: 'none',
+                      cursor: 'pointer',
+                      color: '#0ea5e9',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      p: 0,
+                      '&:hover': { color: '#0284c7' },
                     }}
                   >
                     <AutoFixHighIcon sx={{ fontSize: 14 }} />
@@ -261,11 +299,18 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
               <Alert
                 icon={<HealthAndSafetyIcon sx={{ fontSize: 16 }} />}
                 severity="info"
-                sx={{ py: 0.5, px: 1.5, borderRadius: 1.5, fontSize: 12, '& .MuiAlert-message': { py: 0.5 } }}
+                sx={{
+                  py: 0.5,
+                  px: 1.5,
+                  borderRadius: 1.5,
+                  fontSize: 12,
+                  '& .MuiAlert-message': { py: 0.5 },
+                }}
               >
                 {patientInsurance.insurer_name}
                 {patientInsurance.policy_number ? ` · ${patientInsurance.policy_number}` : ''}
-                {' · '}{patientInsurance.coverage_percent}% covered
+                {' · '}
+                {patientInsurance.coverage_percent}% covered
               </Alert>
             )}
             <Grid container spacing={2}>
@@ -276,7 +321,11 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                   value={form.insurance_portion}
                   onChange={(e) => handleInsuranceChange(e.target.value)}
                   fullWidth
-                  InputProps={{ startAdornment: <InputAdornment position="start">£</InputAdornment> }}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                    ),
+                  }}
                 />
               </Grid>
               <Grid item xs={6}>
@@ -286,7 +335,11 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                   value={form.patient_portion}
                   onChange={(e) => handlePatientChange(e.target.value)}
                   fullWidth
-                  InputProps={{ startAdornment: <InputAdornment position="start">£</InputAdornment> }}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                    ),
+                  }}
                 />
               </Grid>
             </Grid>

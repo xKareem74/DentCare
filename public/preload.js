@@ -8,9 +8,24 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
-// Compute userData path synchronously (matches Electron's app.getPath('userData'))
+// The userData path, as main actually resolved it.
+//
+// This used to re-derive the path here from a hardcoded 'DentCare', but
+// Electron takes the directory name from package.json "name", which is
+// "dentcare". Windows and macOS are case-insensitive so nobody noticed; on
+// Linux those are two different directories, and the build ships AppImage and
+// deb targets — patient images would have been written somewhere the main
+// process never looks.
+//
+// main passes the real path as a launch argument, so there is nothing left to
+// guess. The fallback only matters if that argument is ever missing.
+const USER_DATA_ARG = '--dentcare-user-data=';
+
 function getUserDataPath() {
-  const appName = 'DentCare';
+  const passed = process.argv.find((arg) => arg.startsWith(USER_DATA_ARG));
+  if (passed) return passed.slice(USER_DATA_ARG.length);
+
+  const appName = 'dentcare';
   switch (process.platform) {
     case 'win32':
       return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), appName);

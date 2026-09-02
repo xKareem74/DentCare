@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Autocomplete,
   Box,
@@ -15,7 +16,7 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Typography
+  Typography,
 } from '@mui/material';
 import PriorityHighIcon from '@mui/icons-material/PriorityHigh';
 import { getCategoryColor } from '../../data/procedures';
@@ -29,14 +30,14 @@ const initialState = {
   planned_date: '',
   cost: '',
   tooth: '',
-  notes: ''
+  notes: '',
 };
 
 const priorityOptions = [
   { value: 'low', label: 'Low', color: '#64748b' },
   { value: 'medium', label: 'Medium', color: '#f59e0b' },
   { value: 'high', label: 'High', color: '#ef4444' },
-  { value: 'urgent', label: 'Urgent', color: '#dc2626' }
+  { value: 'urgent', label: 'Urgent', color: '#dc2626' },
 ];
 
 // Common tooth selections
@@ -45,7 +46,7 @@ const toothQuickSelect = [
   { label: 'Upper Molars', teeth: [16, 17, 18, 26, 27, 28] },
   { label: 'Lower Molars', teeth: [36, 37, 38, 46, 47, 48] },
   { label: 'Upper Front', teeth: [11, 12, 13, 21, 22, 23] },
-  { label: 'Lower Front', teeth: [31, 32, 33, 41, 42, 43] }
+  { label: 'Lower Front', teeth: [31, 32, 33, 41, 42, 43] },
 ];
 
 function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
@@ -75,7 +76,7 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
         planned_date: editPlan.planned_date || '',
         cost: editPlan.cost || '',
         tooth: editPlan.tooth || '',
-        notes: editPlan.notes || ''
+        notes: editPlan.notes || '',
       });
       const existingProc = procedures.find((p) => p.code === editPlan.procedure_code);
       setSelectedProcedure(existingProc || null);
@@ -92,14 +93,14 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
         ...form,
         procedure_code: value.code,
         procedure_name: value.name,
-        cost: value.cost || ''
+        cost: value.cost || '',
       });
     } else {
       setForm({
         ...form,
         procedure_code: '',
         procedure_name: '',
-        cost: ''
+        cost: '',
       });
     }
   };
@@ -146,15 +147,15 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                       {option.code} - {option.name}
                     </Typography>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <Chip 
-                        label={option.category} 
-                        size="small" 
-                        sx={{ 
-                          height: 20, 
+                      <Chip
+                        label={option.category}
+                        size="small"
+                        sx={{
+                          height: 20,
                           fontSize: 11,
                           backgroundColor: getCategoryColor(option.category),
-                          color: 'white'
-                        }} 
+                          color: 'white',
+                        }}
                       />
                       <Typography variant="caption" color="text.secondary">
                         ${option.cost}
@@ -172,10 +173,14 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
               )}
               isOptionEqualToValue={(option, value) => option.code === value.code}
             />
-            
+
             {/* Quick Procedure Chips */}
             <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
-              <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'center', mr: 0.5 }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ alignSelf: 'center', mr: 0.5 }}
+              >
                 Common:
               </Typography>
               {procedures.slice(0, 6).map((proc) => (
@@ -189,7 +194,9 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                     fontSize: 11,
                     bgcolor: form.procedure_code === proc.code ? '#667eea' : '#f1f5f9',
                     color: form.procedure_code === proc.code ? 'white' : 'text.primary',
-                    '&:hover': { bgcolor: form.procedure_code === proc.code ? '#5a67d8' : '#e2e8f0' }
+                    '&:hover': {
+                      bgcolor: form.procedure_code === proc.code ? '#5a67d8' : '#e2e8f0',
+                    },
                   }}
                 />
               ))}
@@ -212,7 +219,7 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                 helperText="FDI notation"
               />
             </Grid>
-            
+
             {/* Date */}
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField
@@ -225,7 +232,7 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                 fullWidth
               />
             </Grid>
-            
+
             {/* Cost */}
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField
@@ -253,8 +260,8 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                 fullWidth
               >
                 {priorityOptions.map((opt) => (
-                  <ToggleButton 
-                    key={opt.value} 
+                  <ToggleButton
+                    key={opt.value}
                     value={opt.value}
                     sx={{
                       flex: 1,
@@ -263,8 +270,8 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                         bgcolor: `${opt.color}15`,
                         color: opt.color,
                         borderColor: opt.color,
-                        '&:hover': { bgcolor: `${opt.color}25` }
-                      }
+                        '&:hover': { bgcolor: `${opt.color}25` },
+                      },
                     }}
                   >
                     {(opt.value === 'high' || opt.value === 'urgent') && (
@@ -275,7 +282,7 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                 ))}
               </ToggleButtonGroup>
             </Grid>
-            
+
             <Grid size={{ xs: 12, sm: 6 }}>
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Status
@@ -321,7 +328,7 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                 {form.procedure_code && `${form.procedure_code} - `}
                 {form.procedure_name || 'Procedure'}
                 {form.tooth && ` (Tooth ${form.tooth})`}
-                {form.cost && ` — £${form.cost}`}
+                {form.cost && ` — ${currencySymbol()}${form.cost}`}
               </Typography>
             </Box>
           )}
@@ -331,11 +338,7 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
         <Button onClick={handleClose} color="inherit">
           Cancel
         </Button>
-        <Button 
-          variant="contained" 
-          onClick={handleSubmit}
-          disabled={!form.procedure_name}
-        >
+        <Button variant="contained" onClick={handleSubmit} disabled={!form.procedure_name}>
           {isEditMode ? 'Save Changes' : 'Add Treatment Plan'}
         </Button>
       </DialogActions>

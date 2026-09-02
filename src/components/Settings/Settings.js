@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { CURRENCY_PRESETS, DEFAULT_CURRENCY_SYMBOL } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import {
   Alert,
@@ -883,6 +884,24 @@ function Settings() {
                                 placeholder="Dr. John Smith"
                                 helperText="Shown on prescriptions and appointments"
                               />
+                              <TextField
+                                label="Currency Symbol"
+                                value={clinicInfo.currency ?? DEFAULT_CURRENCY_SYMBOL}
+                                onChange={(e) =>
+                                  setClinicInfo({ ...clinicInfo, currency: e.target.value })
+                                }
+                                select
+                                SelectProps={{ native: true }}
+                                fullWidth
+                                size="small"
+                                helperText="Used everywhere an amount is shown"
+                              >
+                                {CURRENCY_PRESETS.map((c) => (
+                                  <option key={c.symbol} value={c.symbol}>
+                                    {c.label}
+                                  </option>
+                                ))}
+                              </TextField>
                               <TextField
                                 label="Address"
                                 value={clinicInfo.address}

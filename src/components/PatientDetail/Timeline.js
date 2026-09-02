@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Avatar,
   Box,
@@ -8,7 +9,7 @@ import {
   IconButton,
   Stack,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, parseISO, isValid } from 'date-fns';
@@ -35,7 +36,7 @@ import {
   getPrescriptionsAsync,
   getPatientNotesAsync,
   getPatientImagesAsync,
-  getLabRequestsAsync
+  getLabRequestsAsync,
 } from '../../services/database';
 import { colors, gradients } from '../../theme';
 import EmptyState from '../Common/EmptyState';
@@ -46,50 +47,50 @@ const eventTypeConfig = {
     icon: EventIcon,
     color: colors.primary.main,
     bgColor: colors.primary[50],
-    label: 'Appointment'
+    label: 'Appointment',
   },
   treatment: {
     icon: MedicalServicesIcon,
     color: colors.secondary.main,
     bgColor: colors.secondary[50],
-    label: 'Treatment'
+    label: 'Treatment',
   },
   billing: {
     icon: ReceiptLongIcon,
     color: colors.warning.main,
     bgColor: colors.warning[50],
-    label: 'Billing'
+    label: 'Billing',
   },
   payment: {
     icon: PaymentIcon,
     color: colors.success.main,
     bgColor: colors.success[50],
-    label: 'Payment'
+    label: 'Payment',
   },
   prescription: {
     icon: MedicationIcon,
     color: colors.accent.main,
     bgColor: colors.accent[50],
-    label: 'Prescription'
+    label: 'Prescription',
   },
   note: {
     icon: NoteAltIcon,
     color: colors.neutral[500],
     bgColor: colors.neutral[100],
-    label: 'Note'
+    label: 'Note',
   },
   image: {
     icon: ImageIcon,
     color: '#ec4899',
     bgColor: '#fdf2f8',
-    label: 'Image'
+    label: 'Image',
   },
   lab_request: {
     icon: ScienceIcon,
     color: '#06b6d4',
     bgColor: '#ecfeff',
-    label: 'Lab Request'
-  }
+    label: 'Lab Request',
+  },
 };
 
 // Status badge configurations
@@ -103,7 +104,7 @@ const getStatusConfig = (status) => {
     partial: { icon: ScheduleIcon, color: 'warning', label: 'Partial' },
     sent: { icon: CheckCircleIcon, color: 'primary', label: 'Sent' },
     received: { icon: CheckCircleIcon, color: 'success', label: 'Received' },
-    delivered: { icon: CheckCircleIcon, color: 'success', label: 'Delivered' }
+    delivered: { icon: CheckCircleIcon, color: 'success', label: 'Delivered' },
   };
   return configs[status] || { icon: ScheduleIcon, color: 'default', label: status };
 };
@@ -115,9 +116,9 @@ const containerVariants = {
     opacity: 1,
     transition: {
       staggerChildren: 0.02,
-      delayChildren: 0.02
-    }
-  }
+      delayChildren: 0.02,
+    },
+  },
 };
 
 const itemVariants = {
@@ -125,8 +126,8 @@ const itemVariants = {
   visible: {
     opacity: 1,
     x: 0,
-    transition: { duration: 0.15, ease: [0.25, 0.1, 0.25, 1] }
-  }
+    transition: { duration: 0.15, ease: [0.25, 0.1, 0.25, 1] },
+  },
 };
 
 // Timeline Event Card Component
@@ -174,7 +175,7 @@ function TimelineEventCard({ event, isFirst, isLast }) {
               justifyContent: 'center',
               border: `2px solid ${config.color}`,
               zIndex: 1,
-              flexShrink: 0
+              flexShrink: 0,
             }}
           >
             <IconComponent sx={{ fontSize: 20, color: config.color }} />
@@ -186,7 +187,7 @@ function TimelineEventCard({ event, isFirst, isLast }) {
                 width: 2,
                 flex: 1,
                 bgcolor: colors.neutral[200],
-                minHeight: 20
+                minHeight: 20,
               }}
             />
           )}
@@ -204,8 +205,8 @@ function TimelineEventCard({ event, isFirst, isLast }) {
             transition: 'all 0.2s ease',
             '&:hover': {
               borderColor: config.color,
-              boxShadow: `0 4px 12px ${config.color}15`
-            }
+              boxShadow: `0 4px 12px ${config.color}15`,
+            },
           }}
         >
           <Stack direction="row" justifyContent="space-between" alignItems="flex-start" mb={1}>
@@ -219,7 +220,7 @@ function TimelineEventCard({ event, isFirst, isLast }) {
                     color: config.color,
                     fontWeight: 600,
                     fontSize: 11,
-                    height: 22
+                    height: 22,
                   }}
                 />
                 {statusConfig && (
@@ -251,10 +252,17 @@ function TimelineEventCard({ event, isFirst, isLast }) {
 
           {event.amount !== undefined && (
             <Typography variant="body2" fontWeight={600} color={config.color} sx={{ mt: 1 }}>
-              £{parseFloat(event.amount).toFixed(2)}
+              {currencySymbol()}
+              {parseFloat(event.amount).toFixed(2)}
               {event.paidAmount > 0 && event.paidAmount < event.amount && (
-                <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                  (£{parseFloat(event.paidAmount).toFixed(2)} paid)
+                <Typography
+                  component="span"
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ ml: 1 }}
+                >
+                  ({currencySymbol()}
+                  {parseFloat(event.paidAmount).toFixed(2)} paid)
                 </Typography>
               )}
             </Typography>
@@ -262,20 +270,21 @@ function TimelineEventCard({ event, isFirst, isLast }) {
 
           {event.metadata && Object.keys(event.metadata).length > 0 && (
             <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 1 }}>
-              {Object.entries(event.metadata).map(([key, value]) => (
-                value && (
-                  <Chip
-                    key={key}
-                    size="small"
-                    label={`${key}: ${value}`}
-                    sx={{
-                      bgcolor: colors.neutral[100],
-                      fontSize: 10,
-                      height: 20
-                    }}
-                  />
-                )
-              ))}
+              {Object.entries(event.metadata).map(
+                ([key, value]) =>
+                  value && (
+                    <Chip
+                      key={key}
+                      size="small"
+                      label={`${key}: ${value}`}
+                      sx={{
+                        bgcolor: colors.neutral[100],
+                        fontSize: 10,
+                        height: 20,
+                      }}
+                    />
+                  )
+              )}
             </Stack>
           )}
         </Card>
@@ -299,9 +308,9 @@ function FilterButton({ label, active, onClick, count }) {
           bgcolor: colors.primary.main,
           color: 'white',
           '&:hover': {
-            bgcolor: colors.primary.dark
-          }
-        })
+            bgcolor: colors.primary.dark,
+          },
+        }),
       }}
     />
   );
@@ -317,28 +326,21 @@ function Timeline({ patientId }) {
   const loadTimelineData = useCallback(async () => {
     setLoading(true);
     try {
-      const [
-        appointments,
-        treatments,
-        billing,
-        prescriptions,
-        notes,
-        images,
-        labRequests
-      ] = await Promise.all([
-        Promise.resolve(getAppointmentsByPatient(patientId)),
-        getTreatmentPlansAsync(patientId),
-        getBillingItemsAsync(patientId),
-        getPrescriptionsAsync(patientId),
-        getPatientNotesAsync(patientId),
-        getPatientImagesAsync(patientId),
-        getLabRequestsAsync(patientId)
-      ]);
+      const [appointments, treatments, billing, prescriptions, notes, images, labRequests] =
+        await Promise.all([
+          Promise.resolve(getAppointmentsByPatient(patientId)),
+          getTreatmentPlansAsync(patientId),
+          getBillingItemsAsync(patientId),
+          getPrescriptionsAsync(patientId),
+          getPatientNotesAsync(patientId),
+          getPatientImagesAsync(patientId),
+          getLabRequestsAsync(patientId),
+        ]);
 
       const timelineEvents = [];
 
       // Process appointments
-      (appointments || []).forEach(apt => {
+      (appointments || []).forEach((apt) => {
         timelineEvents.push({
           id: `apt-${apt.id}`,
           type: 'appointment',
@@ -349,13 +351,13 @@ function Timeline({ patientId }) {
           status: apt.status,
           rawDate: apt.appointment_date,
           metadata: {
-            Duration: apt.duration ? `${apt.duration} min` : null
-          }
+            Duration: apt.duration ? `${apt.duration} min` : null,
+          },
         });
       });
 
       // Process treatments
-      (treatments || []).forEach(treatment => {
+      (treatments || []).forEach((treatment) => {
         timelineEvents.push({
           id: `treatment-${treatment.id}`,
           type: 'treatment',
@@ -367,14 +369,15 @@ function Timeline({ patientId }) {
           amount: treatment.cost,
           metadata: {
             Code: treatment.procedure_code,
-            Teeth: treatment.teeth
-          }
+            Teeth: treatment.teeth,
+          },
         });
       });
 
       // Process billing
-      (billing || []).forEach(bill => {
-        const isPaid = bill.status === 'paid' || (bill.paid_amount && bill.paid_amount >= bill.amount);
+      (billing || []).forEach((bill) => {
+        const isPaid =
+          bill.status === 'paid' || (bill.paid_amount && bill.paid_amount >= bill.amount);
         timelineEvents.push({
           id: `bill-${bill.id}`,
           type: isPaid ? 'payment' : 'billing',
@@ -383,12 +386,12 @@ function Timeline({ patientId }) {
           status: bill.status,
           rawDate: bill.created_at,
           amount: bill.amount,
-          paidAmount: bill.paid_amount
+          paidAmount: bill.paid_amount,
         });
       });
 
       // Process prescriptions
-      (prescriptions || []).forEach(rx => {
+      (prescriptions || []).forEach((rx) => {
         timelineEvents.push({
           id: `rx-${rx.id}`,
           type: 'prescription',
@@ -398,37 +401,39 @@ function Timeline({ patientId }) {
           rawDate: rx.start_date || rx.created_at,
           metadata: {
             Dosage: rx.dosage,
-            Frequency: rx.frequency
-          }
+            Frequency: rx.frequency,
+          },
         });
       });
 
       // Process notes
-      (notes || []).forEach(note => {
+      (notes || []).forEach((note) => {
         timelineEvents.push({
           id: `note-${note.id}`,
           type: 'note',
-          title: note.note_type ? `${note.note_type.charAt(0).toUpperCase()}${note.note_type.slice(1)} Note` : 'Note',
+          title: note.note_type
+            ? `${note.note_type.charAt(0).toUpperCase()}${note.note_type.slice(1)} Note`
+            : 'Note',
           description: note.note,
           date: note.created_at,
-          rawDate: note.created_at
+          rawDate: note.created_at,
         });
       });
 
       // Process images
-      (images || []).forEach(img => {
+      (images || []).forEach((img) => {
         timelineEvents.push({
           id: `img-${img.id}`,
           type: 'image',
           title: img.category || 'Image',
           description: img.file_name,
           date: img.created_at,
-          rawDate: img.created_at
+          rawDate: img.created_at,
         });
       });
 
       // Process lab requests
-      (labRequests || []).forEach(lab => {
+      (labRequests || []).forEach((lab) => {
         timelineEvents.push({
           id: `lab-${lab.id}`,
           type: 'lab_request',
@@ -442,8 +447,8 @@ function Timeline({ patientId }) {
             Lab: lab.lab_name,
             Material: lab.material,
             Shade: lab.shade,
-            Teeth: lab.teeth
-          }
+            Teeth: lab.teeth,
+          },
         });
       });
 
@@ -456,7 +461,7 @@ function Timeline({ patientId }) {
 
       // Calculate counts by type
       const counts = {};
-      timelineEvents.forEach(event => {
+      timelineEvents.forEach((event) => {
         counts[event.type] = (counts[event.type] || 0) + 1;
       });
       counts.all = timelineEvents.length;
@@ -480,7 +485,7 @@ function Timeline({ patientId }) {
     if (activeFilters.includes('all')) {
       setFilteredEvents(events);
     } else {
-      setFilteredEvents(events.filter(event => activeFilters.includes(event.type)));
+      setFilteredEvents(events.filter((event) => activeFilters.includes(event.type)));
     }
   }, [activeFilters, events]);
 
@@ -488,10 +493,10 @@ function Timeline({ patientId }) {
     if (filter === 'all') {
       setActiveFilters(['all']);
     } else {
-      setActiveFilters(prev => {
-        const newFilters = prev.filter(f => f !== 'all');
+      setActiveFilters((prev) => {
+        const newFilters = prev.filter((f) => f !== 'all');
         if (newFilters.includes(filter)) {
-          const result = newFilters.filter(f => f !== filter);
+          const result = newFilters.filter((f) => f !== filter);
           return result.length === 0 ? ['all'] : result;
         } else {
           return [...newFilters, filter];
@@ -527,7 +532,7 @@ function Timeline({ patientId }) {
           p: 2,
           mb: 3,
           border: `1px solid ${colors.neutral[200]}`,
-          borderRadius: 3
+          borderRadius: 3,
         }}
       >
         <Stack direction="row" alignItems="center" spacing={1} mb={2}>
@@ -543,32 +548,27 @@ function Timeline({ patientId }) {
             onClick={() => handleFilterClick('all')}
             count={eventCounts.all}
           />
-          {Object.entries(eventTypeConfig).map(([type, config]) => (
-            eventCounts[type] > 0 && (
-              <FilterButton
-                key={type}
-                label={config.label}
-                active={activeFilters.includes(type)}
-                onClick={() => handleFilterClick(type)}
-                count={eventCounts[type]}
-              />
-            )
-          ))}
+          {Object.entries(eventTypeConfig).map(
+            ([type, config]) =>
+              eventCounts[type] > 0 && (
+                <FilterButton
+                  key={type}
+                  label={config.label}
+                  active={activeFilters.includes(type)}
+                  onClick={() => handleFilterClick(type)}
+                  count={eventCounts[type]}
+                />
+              )
+          )}
         </Stack>
       </Card>
 
       {/* Timeline */}
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="visible"
-      >
+      <motion.div variants={containerVariants} initial="hidden" animate="visible">
         <AnimatePresence mode="wait">
           {filteredEvents.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 4 }}>
-              <Typography color="text.secondary">
-                No events match the selected filters.
-              </Typography>
+              <Typography color="text.secondary">No events match the selected filters.</Typography>
             </Box>
           ) : (
             filteredEvents.map((event, index) => (
@@ -590,7 +590,7 @@ function Timeline({ patientId }) {
           p: 2,
           borderRadius: 2,
           bgcolor: colors.neutral[50],
-          textAlign: 'center'
+          textAlign: 'center',
         }}
       >
         <Typography variant="body2" color="text.secondary">

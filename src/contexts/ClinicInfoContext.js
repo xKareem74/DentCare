@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { getClinicInfoAsync, setClinicInfoAsync } from '../services/database';
+import { setCurrencySymbol, DEFAULT_CURRENCY_SYMBOL } from '../utils/currency';
 
 const defaultClinicInfo = {
   name: 'DentCare Clinic',
@@ -7,6 +8,7 @@ const defaultClinicInfo = {
   address: '123 Main Street',
   phone: '555-0100',
   email: 'info@dentcare.com',
+  currency: DEFAULT_CURRENCY_SYMBOL,
 };
 
 const ClinicInfoContext = createContext({
@@ -25,9 +27,11 @@ export function ClinicInfoProvider({ children }) {
   const loadClinicInfo = useCallback(async () => {
     try {
       const info = await getClinicInfoAsync();
-      if (info) {
-        setClinicInfo({ ...defaultClinicInfo, ...info });
-      }
+      const merged = { ...defaultClinicInfo, ...(info || {}) };
+      if (info) setClinicInfo(merged);
+      // Push into the currency module, which print templates and plain
+      // functions read without going through React.
+      setCurrencySymbol(merged.currency);
     } catch (e) {
       console.warn('Failed to load clinic info:', e);
     } finally {
@@ -43,6 +47,7 @@ export function ClinicInfoProvider({ children }) {
     async (info) => {
       if (!loaded) return;
       const merged = { ...defaultClinicInfo, ...info };
+      setCurrencySymbol(merged.currency);
       setClinicInfo(merged);
       await setClinicInfoAsync(merged);
     },

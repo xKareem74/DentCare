@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Alert,
   Box,
@@ -26,7 +27,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, parseISO, addMonths, addWeeks, isValid } from 'date-fns';
@@ -45,7 +46,7 @@ const hasIPC = typeof window !== 'undefined' && window.electronAPI?.database;
 const frequencyOptions = [
   { value: 'weekly', label: 'Weekly' },
   { value: 'biweekly', label: 'Bi-weekly' },
-  { value: 'monthly', label: 'Monthly' }
+  { value: 'monthly', label: 'Monthly' },
 ];
 
 // Calculate installment due dates
@@ -73,7 +74,14 @@ function calculateInstallmentDates(startDate, installments, frequency) {
   return dates;
 }
 
-function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, existingPlan = null, onSaved }) {
+function PaymentPlanEditor({
+  open,
+  onClose,
+  patientId,
+  billingItem = null,
+  existingPlan = null,
+  onSaved,
+}) {
   const isEditing = !!existingPlan;
 
   const [formData, setFormData] = useState({
@@ -81,7 +89,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
     installments: 3,
     frequency: 'monthly',
     start_date: format(new Date(), 'yyyy-MM-dd'),
-    notes: ''
+    notes: '',
   });
 
   const [installmentAmount, setInstallmentAmount] = useState(0);
@@ -97,7 +105,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
         installments: existingPlan.installments || 3,
         frequency: existingPlan.frequency || 'monthly',
         start_date: existingPlan.start_date || format(new Date(), 'yyyy-MM-dd'),
-        notes: existingPlan.notes || ''
+        notes: existingPlan.notes || '',
       });
     } else if (billingItem) {
       const balance = (billingItem.amount || 0) - (billingItem.paid_amount || 0);
@@ -106,7 +114,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
         installments: 3,
         frequency: 'monthly',
         start_date: format(new Date(), 'yyyy-MM-dd'),
-        notes: ''
+        notes: '',
       });
     } else {
       setFormData({
@@ -114,7 +122,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
         installments: 3,
         frequency: 'monthly',
         start_date: format(new Date(), 'yyyy-MM-dd'),
-        notes: ''
+        notes: '',
       });
     }
   }, [existingPlan, billingItem, open]);
@@ -174,7 +182,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
         frequency: formData.frequency,
         start_date: formData.start_date,
         status: 'active',
-        notes: formData.notes
+        notes: formData.notes,
       };
 
       if (hasIPC) {
@@ -190,7 +198,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
               plan_id: planId,
               amount: installmentAmount,
               due_date: installmentDates[i],
-              status: 'pending'
+              status: 'pending',
             });
           }
         }
@@ -209,7 +217,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
   };
 
   const formatCurrency = (amount) => {
-    return `£${parseFloat(amount || 0).toFixed(2)}`;
+    return `${currencySymbol()}${parseFloat(amount || 0).toFixed(2)}`;
   };
 
   const formatDate = (dateStr) => {
@@ -252,7 +260,9 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
                 error={!!errors.total_amount}
                 helperText={errors.total_amount}
                 InputProps={{
-                  startAdornment: <InputAdornment position="start">£</InputAdornment>
+                  startAdornment: (
+                    <InputAdornment position="start">{currencySymbol()}</InputAdornment>
+                  ),
                 }}
                 disabled={isEditing}
               />
@@ -262,9 +272,13 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
                 label="Number of Installments"
                 type="number"
                 value={formData.installments}
-                onChange={(e) => setFormData({ ...formData, installments: parseInt(e.target.value) || 1 })}
+                onChange={(e) =>
+                  setFormData({ ...formData, installments: parseInt(e.target.value) || 1 })
+                }
                 error={!!errors.installments}
-                helperText={errors.installments || `${formatCurrency(installmentAmount)} per installment`}
+                helperText={
+                  errors.installments || `${formatCurrency(installmentAmount)} per installment`
+                }
                 inputProps={{ min: 2, max: 24 }}
                 disabled={isEditing}
               />
@@ -317,7 +331,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
                 p: 2,
                 bgcolor: colors.neutral[50],
                 border: `1px solid ${colors.neutral[200]}`,
-                borderRadius: 2
+                borderRadius: 2,
               }}
             >
               <Typography variant="subtitle2" fontWeight={600} mb={2}>
@@ -347,7 +361,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
                     Frequency:
                   </Typography>
                   <Typography variant="body2" fontWeight={600}>
-                    {frequencyOptions.find(f => f.value === formData.frequency)?.label}
+                    {frequencyOptions.find((f) => f.value === formData.frequency)?.label}
                   </Typography>
                 </Stack>
               </Stack>
@@ -367,7 +381,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
                         p: 1.5,
                         bgcolor: 'background.paper',
                         borderRadius: 1.5,
-                        border: `1px solid ${colors.neutral[200]}`
+                        border: `1px solid ${colors.neutral[200]}`,
                       }}
                     >
                       <Stack direction="row" alignItems="center" spacing={1.5}>
@@ -382,7 +396,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
                             alignItems: 'center',
                             justifyContent: 'center',
                             fontSize: 12,
-                            fontWeight: 600
+                            fontWeight: 600,
                           }}
                         >
                           {index + 1}
@@ -419,7 +433,7 @@ function PaymentPlanEditor({ open, onClose, patientId, billingItem = null, exist
           startIcon={<PaymentIcon />}
           sx={{ background: gradients.primary }}
         >
-          {loading ? 'Saving...' : (isEditing ? 'Save Changes' : 'Create Payment Plan')}
+          {loading ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Payment Plan'}
         </Button>
       </DialogActions>
     </Dialog>
@@ -452,14 +466,14 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
       try {
         await window.electronAPI.database.updatePaymentInstallment(installmentId, {
           status: 'paid',
-          paid_date: format(new Date(), 'yyyy-MM-dd')
+          paid_date: format(new Date(), 'yyyy-MM-dd'),
         });
 
         // Update plan progress
-        const paidCount = installments.filter(i => i.status === 'paid').length + 1;
+        const paidCount = installments.filter((i) => i.status === 'paid').length + 1;
         await window.electronAPI.database.updatePaymentPlan(plan.id, {
           paid_installments: paidCount,
-          status: paidCount >= plan.installments ? 'completed' : 'active'
+          status: paidCount >= plan.installments ? 'completed' : 'active',
         });
 
         loadInstallments();
@@ -479,17 +493,21 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
     }
   };
 
-  const formatCurrency = (amount) => `£${parseFloat(amount || 0).toFixed(2)}`;
+  const formatCurrency = (amount) => `${currencySymbol()}${parseFloat(amount || 0).toFixed(2)}`;
 
-  const paidInstallments = installments.filter(i => i.status === 'paid').length;
+  const paidInstallments = installments.filter((i) => i.status === 'paid').length;
   const progress = plan.installments > 0 ? (paidInstallments / plan.installments) * 100 : 0;
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'paid': return 'success';
-      case 'pending': return 'warning';
-      case 'overdue': return 'error';
-      default: return 'default';
+      case 'paid':
+        return 'success';
+      case 'pending':
+        return 'warning';
+      case 'overdue':
+        return 'error';
+      default:
+        return 'default';
     }
   };
 
@@ -499,7 +517,7 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
       sx={{
         p: 2,
         border: `1px solid ${colors.neutral[200]}`,
-        borderRadius: 3
+        borderRadius: 3,
       }}
     >
       {/* Header */}
@@ -548,7 +566,7 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
             height: 8,
             bgcolor: colors.neutral[200],
             borderRadius: 1,
-            overflow: 'hidden'
+            overflow: 'hidden',
           }}
         >
           <Box
@@ -557,7 +575,7 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
               height: '100%',
               bgcolor: progress === 100 ? colors.success.main : colors.primary.main,
               borderRadius: 1,
-              transition: 'width 0.3s ease'
+              transition: 'width 0.3s ease',
             }}
           />
         </Box>
@@ -572,7 +590,9 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
               <TableCell sx={{ fontWeight: 600 }}>Due Date</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Amount</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>Action</TableCell>
+              <TableCell align="right" sx={{ fontWeight: 600 }}>
+                Action
+              </TableCell>
             </TableRow>
           </TableHead>
           <TableBody>

@@ -1,4 +1,5 @@
 import { printHtml } from '../../utils/printHtml';
+import { currencySymbol } from '../../utils/currency';
 import React from 'react';
 import { format } from 'date-fns';
 
@@ -244,7 +245,7 @@ export const generateInvoiceHTML = (
               <td>${item.description || 'Service'}</td>
               <td>${item.created_at ? format(new Date(item.created_at), 'MMM d, yyyy') : '-'}</td>
               <td><span class="status-badge status-${item.status}">${item.status}</span></td>
-              <td>£${parseFloat(item.amount).toFixed(2)}</td>
+              <td>${currencySymbol()}${parseFloat(item.amount).toFixed(2)}</td>
             </tr>
           `
             )
@@ -255,15 +256,15 @@ export const generateInvoiceHTML = (
       <div class="totals">
         <div class="totals-row">
           <span>Subtotal</span>
-          <span>£${total.toFixed(2)}</span>
+          <span>${currencySymbol()}${total.toFixed(2)}</span>
         </div>
         <div class="totals-row">
           <span>Paid</span>
-          <span>£${paid.toFixed(2)}</span>
+          <span>${currencySymbol()}${paid.toFixed(2)}</span>
         </div>
         <div class="totals-row total ${due > 0 ? 'due' : ''}">
           <span>Amount Due</span>
-          <span>£${due.toFixed(2)}</span>
+          <span>${currencySymbol()}${due.toFixed(2)}</span>
         </div>
       </div>
 

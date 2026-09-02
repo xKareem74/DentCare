@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Avatar,
   Box,
@@ -14,7 +15,7 @@ import {
   ListItemText,
   Stack,
   TextField,
-  Typography
+  Typography,
 } from '@mui/material';
 import { motion, AnimatePresence } from 'framer-motion';
 import SearchIcon from '@mui/icons-material/Search';
@@ -43,22 +44,22 @@ const resultTypeConfig = {
     color: colors.primary.main,
     bgColor: colors.primary[50],
     gradient: `linear-gradient(135deg, ${colors.primary.main}, ${colors.primary.dark})`,
-    label: 'Patient'
+    label: 'Patient',
   },
   appointment: {
     icon: EventIcon,
     color: colors.secondary.main,
     bgColor: colors.secondary[50],
     gradient: `linear-gradient(135deg, ${colors.secondary.main}, ${colors.secondary.dark})`,
-    label: 'Appointment'
+    label: 'Appointment',
   },
   billing: {
     icon: ReceiptLongIcon,
     color: colors.warning.main,
     bgColor: colors.warning[50],
     gradient: `linear-gradient(135deg, ${colors.warning.main}, ${colors.warning.dark})`,
-    label: 'Billing'
-  }
+    label: 'Billing',
+  },
 };
 
 // Keyboard shortcut hints
@@ -68,14 +69,29 @@ const shortcuts = [
   { key: 'Ctrl+D', label: 'Dashboard', icon: null, color: colors.neutral[500] },
   { key: 'Ctrl+B', label: 'Billing', icon: ReceiptLongIcon, color: colors.warning.main },
   { key: 'Ctrl+R', label: 'Reports', icon: null, color: colors.neutral[500] },
-  { key: 'Ctrl+,', label: 'Settings', icon: null, color: colors.neutral[500] }
+  { key: 'Ctrl+,', label: 'Settings', icon: null, color: colors.neutral[500] },
 ];
 
 // Quick actions shown when search is empty
 const quickActions = [
-  { label: 'Find a patient', query: '', icon: PersonIcon, hint: 'Type a name, phone, or patient code' },
-  { label: 'Today\'s appointments', query: 'today', icon: EventIcon, hint: 'View schedule for today' },
-  { label: 'Recent invoices', query: 'invoice', icon: ReceiptLongIcon, hint: 'Browse billing records' },
+  {
+    label: 'Find a patient',
+    query: '',
+    icon: PersonIcon,
+    hint: 'Type a name, phone, or patient code',
+  },
+  {
+    label: "Today's appointments",
+    query: 'today',
+    icon: EventIcon,
+    hint: 'View schedule for today',
+  },
+  {
+    label: 'Recent invoices',
+    query: 'invoice',
+    icon: ReceiptLongIcon,
+    hint: 'Browse billing records',
+  },
 ];
 
 // ---- Highlight matching text ----
@@ -86,7 +102,16 @@ function HighlightMatch({ text, query }) {
   return (
     <>
       {text.slice(0, idx)}
-      <Box component="span" sx={{ color: colors.primary.main, fontWeight: 700, bgcolor: `${colors.primary.main}12`, borderRadius: 0.5, px: '1px' }}>
+      <Box
+        component="span"
+        sx={{
+          color: colors.primary.main,
+          fontWeight: 700,
+          bgcolor: `${colors.primary.main}12`,
+          borderRadius: 0.5,
+          px: '1px',
+        }}
+      >
         {text.slice(idx, idx + query.length)}
       </Box>
       {text.slice(idx + query.length)}
@@ -145,12 +170,18 @@ function SearchResult({ result, type, onClick, selected, query }) {
       case 'appointment':
         return [
           result.appointment_date && { icon: EventIcon, text: formatDate(result.appointment_date) },
-          result.appointment_time && { icon: AccessTimeIcon, text: formatTime(result.appointment_time) },
+          result.appointment_time && {
+            icon: AccessTimeIcon,
+            text: formatTime(result.appointment_time),
+          },
         ].filter(Boolean);
       case 'billing':
         return [
           result.patient_name && { icon: PersonIcon, text: result.patient_name },
-          result.amount && { icon: AttachMoneyIcon, text: `£${parseFloat(result.amount || 0).toFixed(2)}` },
+          result.amount && {
+            icon: AttachMoneyIcon,
+            text: `${currencySymbol()}${parseFloat(result.amount || 0).toFixed(2)}`,
+          },
         ].filter(Boolean);
       default:
         return [];
@@ -173,12 +204,12 @@ function SearchResult({ result, type, onClick, selected, query }) {
         '&.Mui-selected': {
           bgcolor: `${config.color}08`,
           border: `1px solid ${config.color}25`,
-          '&:hover': { bgcolor: `${config.color}12` }
+          '&:hover': { bgcolor: `${config.color}12` },
         },
         '&:not(.Mui-selected)': {
           border: '1px solid transparent',
-          '&:hover': { bgcolor: colors.neutral[50], border: `1px solid ${colors.neutral[200]}` }
-        }
+          '&:hover': { bgcolor: colors.neutral[50], border: `1px solid ${colors.neutral[200]}` },
+        },
       }}
     >
       <ListItemAvatar sx={{ minWidth: 48 }}>
@@ -189,7 +220,7 @@ function SearchResult({ result, type, onClick, selected, query }) {
             width: 38,
             height: 38,
             transition: 'all 0.2s ease',
-            boxShadow: selected ? `0 4px 12px ${config.color}30` : 'none'
+            boxShadow: selected ? `0 4px 12px ${config.color}30` : 'none',
           }}
         >
           <IconComponent sx={{ fontSize: 18 }} />
@@ -197,7 +228,12 @@ function SearchResult({ result, type, onClick, selected, query }) {
       </ListItemAvatar>
       <ListItemText
         primary={
-          <Typography variant="subtitle2" fontWeight={700} noWrap sx={{ fontSize: 13.5, color: colors.neutral[900] }}>
+          <Typography
+            variant="subtitle2"
+            fontWeight={700}
+            noWrap
+            sx={{ fontSize: 13.5, color: colors.neutral[900] }}
+          >
             <HighlightMatch text={title} query={query} />
           </Typography>
         }
@@ -205,7 +241,13 @@ function SearchResult({ result, type, onClick, selected, query }) {
           detailChips.length > 0 && (
             <Stack direction="row" spacing={1.5} sx={{ mt: 0.5 }} flexWrap="wrap">
               {detailChips.map((chip, i) => (
-                <Stack key={i} direction="row" alignItems="center" spacing={0.4} sx={{ color: colors.neutral[500] }}>
+                <Stack
+                  key={i}
+                  direction="row"
+                  alignItems="center"
+                  spacing={0.4}
+                  sx={{ color: colors.neutral[500] }}
+                >
                   <chip.icon sx={{ fontSize: 12 }} />
                   <Typography variant="caption" sx={{ fontSize: 11, fontWeight: 500 }}>
                     <HighlightMatch text={chip.text} query={query} />
@@ -228,16 +270,28 @@ function SectionHeader({ icon: Icon, label, count, color }) {
   return (
     <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 2.5, pt: 1.5, pb: 0.75 }}>
       <Icon sx={{ fontSize: 14, color }} />
-      <Typography sx={{ fontSize: 11, fontWeight: 700, color: colors.neutral[500], textTransform: 'uppercase', letterSpacing: 0.8 }}>
+      <Typography
+        sx={{
+          fontSize: 11,
+          fontWeight: 700,
+          color: colors.neutral[500],
+          textTransform: 'uppercase',
+          letterSpacing: 0.8,
+        }}
+      >
         {label}
       </Typography>
       <Chip
         label={count}
         size="small"
         sx={{
-          height: 18, minWidth: 18, fontSize: 10, fontWeight: 700,
-          bgcolor: `${color}15`, color,
-          '& .MuiChip-label': { px: 0.75 }
+          height: 18,
+          minWidth: 18,
+          fontSize: 10,
+          fontWeight: 700,
+          bgcolor: `${color}15`,
+          color,
+          '& .MuiChip-label': { px: 0.75 },
         }}
       />
     </Stack>
@@ -261,22 +315,26 @@ function CommandPalette({ open, onClose }) {
   // Flatten results for keyboard navigation
   const flatResults = useMemo(() => {
     const all = [
-      ...results.patients.map(r => ({ ...r, type: 'patient' })),
-      ...results.appointments.map(r => ({ ...r, type: 'appointment' })),
-      ...results.billing.map(r => ({ ...r, type: 'billing' }))
+      ...results.patients.map((r) => ({ ...r, type: 'patient' })),
+      ...results.appointments.map((r) => ({ ...r, type: 'appointment' })),
+      ...results.billing.map((r) => ({ ...r, type: 'billing' })),
     ];
     if (activeFilter === 'all') return all;
-    return all.filter(r => r.type === activeFilter);
+    return all.filter((r) => r.type === activeFilter);
   }, [results, activeFilter]);
 
   const totalResults = flatResults.length;
 
   // Filtered results by section
-  const filteredResults = useMemo(() => ({
-    patients: activeFilter === 'all' || activeFilter === 'patient' ? results.patients : [],
-    appointments: activeFilter === 'all' || activeFilter === 'appointment' ? results.appointments : [],
-    billing: activeFilter === 'all' || activeFilter === 'billing' ? results.billing : [],
-  }), [results, activeFilter]);
+  const filteredResults = useMemo(
+    () => ({
+      patients: activeFilter === 'all' || activeFilter === 'patient' ? results.patients : [],
+      appointments:
+        activeFilter === 'all' || activeFilter === 'appointment' ? results.appointments : [],
+      billing: activeFilter === 'all' || activeFilter === 'billing' ? results.billing : [],
+    }),
+    [results, activeFilter]
+  );
 
   // Search function
   const performSearch = useCallback(async (searchQuery) => {
@@ -335,11 +393,11 @@ function CommandPalette({ open, onClose }) {
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        setSelectedIndex(prev => Math.min(prev + 1, flatResults.length - 1));
+        setSelectedIndex((prev) => Math.min(prev + 1, flatResults.length - 1));
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setSelectedIndex(prev => Math.max(prev - 1, 0));
+        setSelectedIndex((prev) => Math.max(prev - 1, 0));
         break;
       case 'Enter':
         e.preventDefault();
@@ -378,16 +436,43 @@ function CommandPalette({ open, onClose }) {
   };
 
   // Filter tabs data
-  const filterTabs = useMemo(() => [
-    { id: 'all', label: 'All', count: results.patients.length + results.appointments.length + results.billing.length },
-    { id: 'patient', label: 'Patients', count: results.patients.length, color: colors.primary.main },
-    { id: 'appointment', label: 'Appointments', count: results.appointments.length, color: colors.secondary.main },
-    { id: 'billing', label: 'Billing', count: results.billing.length, color: colors.warning.main },
-  ], [results]);
+  const filterTabs = useMemo(
+    () => [
+      {
+        id: 'all',
+        label: 'All',
+        count: results.patients.length + results.appointments.length + results.billing.length,
+      },
+      {
+        id: 'patient',
+        label: 'Patients',
+        count: results.patients.length,
+        color: colors.primary.main,
+      },
+      {
+        id: 'appointment',
+        label: 'Appointments',
+        count: results.appointments.length,
+        color: colors.secondary.main,
+      },
+      {
+        id: 'billing',
+        label: 'Billing',
+        count: results.billing.length,
+        color: colors.warning.main,
+      },
+    ],
+    [results]
+  );
 
   const hasResults = query.length >= 2 && totalResults > 0;
-  const hasAnyResults = query.length >= 2 && (results.patients.length + results.appointments.length + results.billing.length) > 0;
-  const noResults = query.length >= 2 && !loading && (results.patients.length + results.appointments.length + results.billing.length) === 0;
+  const hasAnyResults =
+    query.length >= 2 &&
+    results.patients.length + results.appointments.length + results.billing.length > 0;
+  const noResults =
+    query.length >= 2 &&
+    !loading &&
+    results.patients.length + results.appointments.length + results.billing.length === 0;
 
   // Track running index for selection across sections
   let runningIndex = 0;
@@ -405,24 +490,27 @@ function CommandPalette({ open, onClose }) {
           overflow: 'hidden',
           maxHeight: '75vh',
           boxShadow: '0 25px 65px rgba(0,0,0,0.15), 0 0 1px rgba(0,0,0,0.1)',
-        }
+        },
       }}
       sx={{
         '& .MuiBackdrop-root': {
           backdropFilter: 'blur(8px)',
-          bgcolor: 'rgba(15, 23, 42, 0.45)'
+          bgcolor: 'rgba(15, 23, 42, 0.45)',
         },
         '& .MuiDialog-container': {
           alignItems: 'flex-start',
-          pt: '12vh'
-        }
+          pt: '12vh',
+        },
       }}
     >
       {/* ---- Search Header ---- */}
-      <Box sx={{
-        p: 2.5, pb: 1.5,
-        background: `linear-gradient(180deg, ${colors.primary[50]}40 0%, transparent 100%)`
-      }}>
+      <Box
+        sx={{
+          p: 2.5,
+          pb: 1.5,
+          background: `linear-gradient(180deg, ${colors.primary[50]}40 0%, transparent 100%)`,
+        }}
+      >
         <TextField
           inputRef={inputRef}
           fullWidth
@@ -436,16 +524,23 @@ function CommandPalette({ open, onClose }) {
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <Box sx={{
-                  width: 34, height: 34, borderRadius: 2,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: loading ? `${colors.primary.main}12` : colors.neutral[100],
-                  transition: 'all 0.2s',
-                }}>
-                  {loading
-                    ? <CircularProgress size={16} sx={{ color: colors.primary.main }} />
-                    : <SearchIcon sx={{ color: colors.neutral[400], fontSize: 18 }} />
-                  }
+                <Box
+                  sx={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: loading ? `${colors.primary.main}12` : colors.neutral[100],
+                    transition: 'all 0.2s',
+                  }}
+                >
+                  {loading ? (
+                    <CircularProgress size={16} sx={{ color: colors.primary.main }} />
+                  ) : (
+                    <SearchIcon sx={{ color: colors.neutral[400], fontSize: 18 }} />
+                  )}
                 </Box>
               </InputAdornment>
             ),
@@ -453,13 +548,16 @@ function CommandPalette({ open, onClose }) {
               <InputAdornment position="end">
                 <IconButton
                   size="small"
-                  onClick={() => { setQuery(''); inputRef.current?.focus(); }}
+                  onClick={() => {
+                    setQuery('');
+                    inputRef.current?.focus();
+                  }}
                   sx={{ color: colors.neutral[400], '&:hover': { color: colors.neutral[600] } }}
                 >
                   <CloseIcon sx={{ fontSize: 16 }} />
                 </IconButton>
               </InputAdornment>
-            )
+            ),
           }}
           sx={{
             '& .MuiOutlinedInput-root': {
@@ -477,58 +575,81 @@ function CommandPalette({ open, onClose }) {
               '&.Mui-focused': {
                 borderColor: colors.primary.main,
                 boxShadow: `0 0 0 3px ${colors.primary.main}15, 0 2px 8px ${colors.neutral[200]}50`,
-              }
-            }
+              },
+            },
           }}
         />
 
         {/* ---- Filter Tabs (shown when results exist) ---- */}
         {hasAnyResults && (
           <Stack direction="row" spacing={0.5} sx={{ mt: 1.5 }}>
-            {filterTabs.map(tab => (
+            {filterTabs.map((tab) =>
               tab.count > 0 || tab.id === 'all' ? (
                 <Box
                   key={tab.id}
                   component="button"
-                  onClick={() => { setActiveFilter(tab.id); setSelectedIndex(0); }}
+                  onClick={() => {
+                    setActiveFilter(tab.id);
+                    setSelectedIndex(0);
+                  }}
                   sx={{
-                    display: 'flex', alignItems: 'center', gap: 0.5,
-                    px: 1.5, py: 0.5,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.5,
+                    px: 1.5,
+                    py: 0.5,
                     border: '1px solid',
-                    borderColor: activeFilter === tab.id
-                      ? (tab.color || colors.primary.main) + '40'
-                      : 'transparent',
+                    borderColor:
+                      activeFilter === tab.id
+                        ? (tab.color || colors.primary.main) + '40'
+                        : 'transparent',
                     borderRadius: 2,
                     cursor: 'pointer',
                     outline: 'none',
-                    bgcolor: activeFilter === tab.id
-                      ? (tab.color || colors.primary.main) + '10'
-                      : 'transparent',
-                    color: activeFilter === tab.id
-                      ? (tab.color || colors.primary.main)
-                      : colors.neutral[500],
+                    bgcolor:
+                      activeFilter === tab.id
+                        ? (tab.color || colors.primary.main) + '10'
+                        : 'transparent',
+                    color:
+                      activeFilter === tab.id
+                        ? tab.color || colors.primary.main
+                        : colors.neutral[500],
                     fontSize: 12,
                     fontWeight: activeFilter === tab.id ? 700 : 500,
                     transition: 'all 0.15s ease',
                     '&:hover': {
                       bgcolor: (tab.color || colors.neutral[400]) + '08',
-                    }
+                    },
                   }}
                 >
                   {tab.label}
                   {tab.count > 0 && (
-                    <Box component="span" sx={{
-                      fontSize: 10, fontWeight: 700,
-                      bgcolor: activeFilter === tab.id ? (tab.color || colors.primary.main) + '20' : colors.neutral[100],
-                      color: activeFilter === tab.id ? (tab.color || colors.primary.main) : colors.neutral[500],
-                      borderRadius: 1, px: 0.6, py: 0.1, minWidth: 16, textAlign: 'center',
-                    }}>
+                    <Box
+                      component="span"
+                      sx={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        bgcolor:
+                          activeFilter === tab.id
+                            ? (tab.color || colors.primary.main) + '20'
+                            : colors.neutral[100],
+                        color:
+                          activeFilter === tab.id
+                            ? tab.color || colors.primary.main
+                            : colors.neutral[500],
+                        borderRadius: 1,
+                        px: 0.6,
+                        py: 0.1,
+                        minWidth: 16,
+                        textAlign: 'center',
+                      }}
+                    >
                       {tab.count}
                     </Box>
                   )}
                 </Box>
               ) : null
-            ))}
+            )}
           </Stack>
         )}
       </Box>
@@ -536,12 +657,16 @@ function CommandPalette({ open, onClose }) {
       <Divider sx={{ opacity: 0.6 }} />
 
       {/* ---- Results Area ---- */}
-      <Box ref={listRef} sx={{
-        maxHeight: 380, overflow: 'auto',
-        '&::-webkit-scrollbar': { width: 5 },
-        '&::-webkit-scrollbar-thumb': { bgcolor: colors.neutral[200], borderRadius: 3 },
-        '&::-webkit-scrollbar-thumb:hover': { bgcolor: colors.neutral[300] },
-      }}>
+      <Box
+        ref={listRef}
+        sx={{
+          maxHeight: 380,
+          overflow: 'auto',
+          '&::-webkit-scrollbar': { width: 5 },
+          '&::-webkit-scrollbar-thumb': { bgcolor: colors.neutral[200], borderRadius: 3 },
+          '&::-webkit-scrollbar-thumb:hover': { bgcolor: colors.neutral[300] },
+        }}
+      >
         {/* Results list */}
         {hasResults && (
           <AnimatePresence mode="wait">
@@ -555,7 +680,12 @@ function CommandPalette({ open, onClose }) {
               {/* Patients */}
               {filteredResults.patients.length > 0 && (
                 <Box sx={{ pb: 0.5 }}>
-                  <SectionHeader icon={PersonIcon} label="Patients" count={filteredResults.patients.length} color={colors.primary.main} />
+                  <SectionHeader
+                    icon={PersonIcon}
+                    label="Patients"
+                    count={filteredResults.patients.length}
+                    color={colors.primary.main}
+                  />
                   <List dense sx={{ py: 0 }}>
                     {filteredResults.patients.map((patient) => {
                       const idx = runningIndex++;
@@ -577,7 +707,12 @@ function CommandPalette({ open, onClose }) {
               {/* Appointments */}
               {filteredResults.appointments.length > 0 && (
                 <Box sx={{ pb: 0.5 }}>
-                  <SectionHeader icon={EventIcon} label="Appointments" count={filteredResults.appointments.length} color={colors.secondary.main} />
+                  <SectionHeader
+                    icon={EventIcon}
+                    label="Appointments"
+                    count={filteredResults.appointments.length}
+                    color={colors.secondary.main}
+                  />
                   <List dense sx={{ py: 0 }}>
                     {filteredResults.appointments.map((apt) => {
                       const idx = runningIndex++;
@@ -599,7 +734,12 @@ function CommandPalette({ open, onClose }) {
               {/* Billing */}
               {filteredResults.billing.length > 0 && (
                 <Box sx={{ pb: 0.5 }}>
-                  <SectionHeader icon={ReceiptLongIcon} label="Billing" count={filteredResults.billing.length} color={colors.warning.main} />
+                  <SectionHeader
+                    icon={ReceiptLongIcon}
+                    label="Billing"
+                    count={filteredResults.billing.length}
+                    color={colors.warning.main}
+                  />
                   <List dense sx={{ py: 0 }}>
                     {filteredResults.billing.map((bill) => {
                       const idx = runningIndex++;
@@ -624,18 +764,30 @@ function CommandPalette({ open, onClose }) {
         {/* No results */}
         {noResults && (
           <Box sx={{ py: 5, textAlign: 'center' }}>
-            <Box sx={{
-              width: 56, height: 56, borderRadius: 3, mx: 'auto', mb: 2,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              bgcolor: colors.neutral[100],
-            }}>
+            <Box
+              sx={{
+                width: 56,
+                height: 56,
+                borderRadius: 3,
+                mx: 'auto',
+                mb: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                bgcolor: colors.neutral[100],
+              }}
+            >
               <SearchIcon sx={{ fontSize: 28, color: colors.neutral[300] }} />
             </Box>
             <Typography sx={{ fontWeight: 600, color: colors.neutral[700], fontSize: 14, mb: 0.5 }}>
               No results found
             </Typography>
             <Typography sx={{ color: colors.neutral[400], fontSize: 12.5 }}>
-              No matches for "<Box component="span" sx={{ fontWeight: 600, color: colors.neutral[600] }}>{query}</Box>"
+              No matches for "
+              <Box component="span" sx={{ fontWeight: 600, color: colors.neutral[600] }}>
+                {query}
+              </Box>
+              "
             </Typography>
             <Typography sx={{ color: colors.neutral[400], fontSize: 11.5, mt: 1 }}>
               Try a different search term or check the spelling
@@ -647,7 +799,17 @@ function CommandPalette({ open, onClose }) {
         {query.length < 2 && (
           <Box sx={{ p: 2.5 }}>
             {/* Quick Actions */}
-            <Typography sx={{ fontSize: 11, fontWeight: 700, color: colors.neutral[400], textTransform: 'uppercase', letterSpacing: 0.8, mb: 1.5, px: 0.5 }}>
+            <Typography
+              sx={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: colors.neutral[400],
+                textTransform: 'uppercase',
+                letterSpacing: 0.8,
+                mb: 1.5,
+                px: 0.5,
+              }}
+            >
               Quick Actions
             </Typography>
             <Stack spacing={0.5} sx={{ mb: 3 }}>
@@ -655,10 +817,15 @@ function CommandPalette({ open, onClose }) {
                 <Box
                   key={action.label}
                   component="button"
-                  onClick={() => { setQuery(action.query); }}
+                  onClick={() => {
+                    setQuery(action.query);
+                  }}
                   sx={{
-                    display: 'flex', alignItems: 'center', gap: 1.5,
-                    px: 1.5, py: 1.25,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.5,
+                    px: 1.5,
+                    py: 1.25,
                     border: '1px solid transparent',
                     borderRadius: 2.5,
                     cursor: 'pointer',
@@ -669,15 +836,26 @@ function CommandPalette({ open, onClose }) {
                     '&:hover': {
                       bgcolor: colors.neutral[50],
                       border: `1px solid ${colors.neutral[200]}`,
-                    }
+                    },
                   }}
                 >
-                  <Avatar sx={{ width: 32, height: 32, bgcolor: colors.primary[50], color: colors.primary.main }}>
+                  <Avatar
+                    sx={{
+                      width: 32,
+                      height: 32,
+                      bgcolor: colors.primary[50],
+                      color: colors.primary.main,
+                    }}
+                  >
                     <action.icon sx={{ fontSize: 16 }} />
                   </Avatar>
                   <Box sx={{ flex: 1 }}>
-                    <Typography sx={{ fontSize: 13, fontWeight: 600, color: colors.neutral[800] }}>{action.label}</Typography>
-                    <Typography sx={{ fontSize: 11, color: colors.neutral[400] }}>{action.hint}</Typography>
+                    <Typography sx={{ fontSize: 13, fontWeight: 600, color: colors.neutral[800] }}>
+                      {action.label}
+                    </Typography>
+                    <Typography sx={{ fontSize: 11, color: colors.neutral[400] }}>
+                      {action.hint}
+                    </Typography>
                   </Box>
                   <TrendingFlatIcon sx={{ fontSize: 16, color: colors.neutral[300] }} />
                 </Box>
@@ -685,7 +863,17 @@ function CommandPalette({ open, onClose }) {
             </Stack>
 
             {/* Keyboard Shortcuts */}
-            <Typography sx={{ fontSize: 11, fontWeight: 700, color: colors.neutral[400], textTransform: 'uppercase', letterSpacing: 0.8, mb: 1.5, px: 0.5 }}>
+            <Typography
+              sx={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: colors.neutral[400],
+                textTransform: 'uppercase',
+                letterSpacing: 0.8,
+                mb: 1.5,
+                px: 0.5,
+              }}
+            >
               Keyboard Shortcuts
             </Typography>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 1 }}>
@@ -697,16 +885,28 @@ function CommandPalette({ open, onClose }) {
                   spacing={1.25}
                   sx={{ py: 0.5, px: 0.5 }}
                 >
-                  <Box sx={{
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    px: 1, py: 0.4,
-                    borderRadius: 1.5,
-                    bgcolor: colors.neutral[100],
-                    border: `1px solid ${colors.neutral[200]}`,
-                    minWidth: 75,
-                    boxShadow: `0 1px 2px ${colors.neutral[200]}80`,
-                  }}>
-                    <Typography sx={{ fontFamily: 'monospace', fontSize: 10.5, fontWeight: 700, color: colors.neutral[600] }}>
+                  <Box
+                    sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      px: 1,
+                      py: 0.4,
+                      borderRadius: 1.5,
+                      bgcolor: colors.neutral[100],
+                      border: `1px solid ${colors.neutral[200]}`,
+                      minWidth: 75,
+                      boxShadow: `0 1px 2px ${colors.neutral[200]}80`,
+                    }}
+                  >
+                    <Typography
+                      sx={{
+                        fontFamily: 'monospace',
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: colors.neutral[600],
+                      }}
+                    >
                       {shortcut.key}
                     </Typography>
                   </Box>
@@ -727,17 +927,30 @@ function CommandPalette({ open, onClose }) {
           {[
             { keys: '↑↓', label: 'Navigate' },
             { keys: '↵', label: 'Open' },
-            { keys: 'Esc', label: 'Close' }
-          ].map(hint => (
+            { keys: 'Esc', label: 'Close' },
+          ].map((hint) => (
             <Stack key={hint.keys} direction="row" alignItems="center" spacing={0.5}>
-              <Box sx={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                px: 0.75, py: 0.25, borderRadius: 1,
-                bgcolor: colors.neutral[100],
-                border: `1px solid ${colors.neutral[200]}`,
-                boxShadow: `0 1px 1px ${colors.neutral[200]}60`,
-              }}>
-                <Typography sx={{ fontSize: 10, fontWeight: 700, color: colors.neutral[500], lineHeight: 1.2 }}>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  px: 0.75,
+                  py: 0.25,
+                  borderRadius: 1,
+                  bgcolor: colors.neutral[100],
+                  border: `1px solid ${colors.neutral[200]}`,
+                  boxShadow: `0 1px 1px ${colors.neutral[200]}60`,
+                }}
+              >
+                <Typography
+                  sx={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: colors.neutral[500],
+                    lineHeight: 1.2,
+                  }}
+                >
                   {hint.keys}
                 </Typography>
               </Box>

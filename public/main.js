@@ -174,7 +174,10 @@ function createWindow() {
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
       webSecurity: true,
-      sandbox: false // Required for better-sqlite3
+      sandbox: false, // Required for better-sqlite3
+      // preload cannot call app.getPath, and re-deriving the directory from a
+      // hardcoded app name got it wrong on Linux. Hand it the real one.
+      additionalArguments: [`--dentcare-user-data=${app.getPath('userData')}`]
     }
   });
 

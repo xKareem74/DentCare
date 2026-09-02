@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { printHtml } from '../../utils/printHtml';
 import {
@@ -449,11 +450,11 @@ function Reports() {
               <div class="stat-label">Appointments</div>
             </div>
             <div class="stat-card">
-              <div class="stat-value">£${(data.billingStats.totalRevenue || 0).toLocaleString()}</div>
+              <div class="stat-value">${currencySymbol()}${(data.billingStats.totalRevenue || 0).toLocaleString()}</div>
               <div class="stat-label">Revenue</div>
             </div>
             <div class="stat-card">
-              <div class="stat-value">£${(data.billingStats.totalOutstanding || 0).toLocaleString()}</div>
+              <div class="stat-value">${currencySymbol()}${(data.billingStats.totalOutstanding || 0).toLocaleString()}</div>
               <div class="stat-label">Outstanding</div>
             </div>
           </div>
@@ -493,7 +494,7 @@ function Reports() {
                   ${data.patientBalances
                     .map(
                       (p) => `
-                    <tr><td>${p.name}</td><td style="text-align: right; font-weight: 600; color: #dc2626;">£${p.balance.toFixed(2)}</td></tr>
+                    <tr><td>${p.name}</td><td style="text-align: right; font-weight: 600; color: #dc2626;">${currencySymbol()}${p.balance.toFixed(2)}</td></tr>
                   `
                     )
                     .join('')}
@@ -553,14 +554,14 @@ function Reports() {
     },
     {
       title: 'Revenue',
-      value: `£${(data.billingStats.totalRevenue || 0).toLocaleString()}`,
+      value: `${currencySymbol()}${(data.billingStats.totalRevenue || 0).toLocaleString()}`,
       subtitle: 'paid in period',
       icon: <TrendingUpIcon />,
       gradient: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
     },
     {
       title: 'Outstanding',
-      value: `£${(data.billingStats.totalOutstanding || 0).toLocaleString()}`,
+      value: `${currencySymbol()}${(data.billingStats.totalOutstanding || 0).toLocaleString()}`,
       subtitle: 'unpaid balance',
       icon: <AttachMoneyIcon />,
       gradient: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)',
@@ -1056,7 +1057,7 @@ function Reports() {
                             Total Production
                           </Typography>
                           <Typography variant="h5" fontWeight={700} color="primary.main">
-                            £
+                            {currencySymbol()}
                             {data.productionByProcedure
                               .reduce((sum, p) => sum + p.revenue, 0)
                               .toLocaleString()}
@@ -1148,11 +1149,13 @@ function Reports() {
                                 </TableCell>
                                 <TableCell align="right">
                                   <Typography fontWeight={600} color="success.main">
-                                    £{procedure.revenue.toLocaleString()}
+                                    {currencySymbol()}
+                                    {procedure.revenue.toLocaleString()}
                                   </Typography>
                                 </TableCell>
                                 <TableCell align="right">
-                                  £{(procedure.revenue / procedure.count).toFixed(2)}
+                                  {currencySymbol()}
+                                  {(procedure.revenue / procedure.count).toFixed(2)}
                                 </TableCell>
                                 <TableCell>
                                   <Stack direction="row" alignItems="center" spacing={1}>
@@ -1232,7 +1235,8 @@ function Reports() {
                         Total Collected
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="success.main">
-                        £{data.billingStats.totalRevenue.toLocaleString()}
+                        {currencySymbol()}
+                        {data.billingStats.totalRevenue.toLocaleString()}
                       </Typography>
                     </Card>
                   </Grid>
@@ -1242,7 +1246,8 @@ function Reports() {
                         Outstanding
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="error.main">
-                        £{data.billingStats.totalOutstanding.toLocaleString()}
+                        {currencySymbol()}
+                        {data.billingStats.totalOutstanding.toLocaleString()}
                       </Typography>
                     </Card>
                   </Grid>
@@ -1252,7 +1257,7 @@ function Reports() {
                         Total Billed
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="primary.main">
-                        £
+                        {currencySymbol()}
                         {(
                           data.billingStats.totalRevenue + data.billingStats.totalOutstanding
                         ).toLocaleString()}
@@ -1314,7 +1319,8 @@ function Reports() {
                             </TableCell>
                             <TableCell align="right">
                               <Typography fontWeight={600} color="success.main">
-                                £{day.collected.toLocaleString()}
+                                {currencySymbol()}
+                                {day.collected.toLocaleString()}
                               </Typography>
                             </TableCell>
                           </TableRow>
@@ -1333,7 +1339,7 @@ function Reports() {
                           </TableCell>
                           <TableCell align="right">
                             <Typography fontWeight={700} color="success.main">
-                              £
+                              {currencySymbol()}
                               {data.collectionReport
                                 .reduce((sum, d) => sum + d.collected, 0)
                                 .toLocaleString()}
@@ -1555,7 +1561,8 @@ function Reports() {
                   Procedure Revenue
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="success.main">
-                  £{summaryData.procedureRevenue.toLocaleString()}
+                  {currencySymbol()}
+                  {summaryData.procedureRevenue.toLocaleString()}
                 </Typography>
               </Card>
             </Grid>
@@ -1565,7 +1572,8 @@ function Reports() {
                   Avg per Procedure
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="info.main">
-                  £{summaryData.avgPerProcedure.toFixed(0)}
+                  {currencySymbol()}
+                  {summaryData.avgPerProcedure.toFixed(0)}
                 </Typography>
               </Card>
             </Grid>
@@ -1629,7 +1637,8 @@ function Reports() {
                                 </TableCell>
                                 <TableCell align="right">
                                   <Typography fontWeight={600} color="success.main">
-                                    £{proc.revenue.toLocaleString()}
+                                    {currencySymbol()}
+                                    {proc.revenue.toLocaleString()}
                                   </Typography>
                                 </TableCell>
                               </TableRow>
@@ -1659,7 +1668,8 @@ function Reports() {
                   Total Billed
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="primary.main">
-                  £{summaryData.totalBilled.toLocaleString()}
+                  {currencySymbol()}
+                  {summaryData.totalBilled.toLocaleString()}
                 </Typography>
               </Card>
             </Grid>
@@ -1669,7 +1679,8 @@ function Reports() {
                   Total Collected
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="success.main">
-                  £{summaryData.totalCollected.toLocaleString()}
+                  {currencySymbol()}
+                  {summaryData.totalCollected.toLocaleString()}
                 </Typography>
               </Card>
             </Grid>
@@ -1679,7 +1690,8 @@ function Reports() {
                   Outstanding
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="error.main">
-                  £{summaryData.outstanding.toLocaleString()}
+                  {currencySymbol()}
+                  {summaryData.outstanding.toLocaleString()}
                 </Typography>
               </Card>
             </Grid>
@@ -1737,7 +1749,8 @@ function Reports() {
                             </TableCell>
                             <TableCell align="right">
                               <Typography fontWeight={600} color="success.main">
-                                £{day.collected.toLocaleString()}
+                                {currencySymbol()}
+                                {day.collected.toLocaleString()}
                               </Typography>
                             </TableCell>
                           </TableRow>
@@ -1755,7 +1768,7 @@ function Reports() {
                           </TableCell>
                           <TableCell align="right">
                             <Typography fontWeight={700} color="success.main">
-                              £
+                              {currencySymbol()}
                               {summaryData.collectionByDate
                                 .reduce((sum, d) => sum + d.collected, 0)
                                 .toLocaleString()}

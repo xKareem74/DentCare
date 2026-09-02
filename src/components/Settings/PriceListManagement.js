@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { currencySymbol } from '../../utils/currency';
 import {
   Box,
   Button,
@@ -13,7 +14,7 @@ import {
   MenuItem,
   Stack,
   TextField,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -40,9 +41,9 @@ export function getPriceForProcedure(procedureCode, patientTags = []) {
   if (!patientTags || patientTags.length === 0) return null;
   const lists = getPriceLists();
   for (const list of lists) {
-    const hasMatchingTag = (list.tags || []).some(tag => patientTags.includes(tag));
+    const hasMatchingTag = (list.tags || []).some((tag) => patientTags.includes(tag));
     if (hasMatchingTag && list.overrides) {
-      const override = list.overrides.find(o => o.code === procedureCode);
+      const override = list.overrides.find((o) => o.code === procedureCode);
       if (override) return parseFloat(override.price);
     }
   }
@@ -93,11 +94,11 @@ function PriceListManagement() {
       id: editingList ? editingList.id : Date.now(),
       name: form.name.trim(),
       tags: form.tags,
-      overrides
+      overrides,
     };
     let updated;
     if (editingList) {
-      updated = priceLists.map(l => l.id === editingList.id ? newList : l);
+      updated = priceLists.map((l) => (l.id === editingList.id ? newList : l));
     } else {
       updated = [...priceLists, newList];
     }
@@ -107,20 +108,20 @@ function PriceListManagement() {
   };
 
   const handleDelete = (id) => {
-    const updated = priceLists.filter(l => l.id !== id);
+    const updated = priceLists.filter((l) => l.id !== id);
     setPriceLists(updated);
     savePriceLists(updated);
   };
 
   const handleAddOverride = () => {
     if (!overrideCode || !overridePrice) return;
-    const proc = procedures.find(p => p.code === overrideCode);
-    setOverrides(prev => {
-      const existing = prev.findIndex(o => o.code === overrideCode);
+    const proc = procedures.find((p) => p.code === overrideCode);
+    setOverrides((prev) => {
+      const existing = prev.findIndex((o) => o.code === overrideCode);
       const entry = {
         code: overrideCode,
         name: proc?.name || overrideCode,
-        price: overridePrice
+        price: overridePrice,
       };
       if (existing >= 0) {
         const copy = [...prev];
@@ -134,15 +135,13 @@ function PriceListManagement() {
   };
 
   const handleRemoveOverride = (code) => {
-    setOverrides(prev => prev.filter(o => o.code !== code));
+    setOverrides((prev) => prev.filter((o) => o.code !== code));
   };
 
   const handleTagToggle = (tag) => {
-    setForm(prev => ({
+    setForm((prev) => ({
       ...prev,
-      tags: prev.tags.includes(tag)
-        ? prev.tags.filter(t => t !== tag)
-        : [...prev.tags, tag]
+      tags: prev.tags.includes(tag) ? prev.tags.filter((t) => t !== tag) : [...prev.tags, tag],
     }));
   };
 
@@ -157,21 +156,26 @@ function PriceListManagement() {
           <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Stack direction="row" spacing={1.5} alignItems="center">
-                <Box sx={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 2,
-                  background: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
+                <Box
+                  sx={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 2,
+                    background: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <ListAltIcon sx={{ color: 'white', fontSize: 18 }} />
                 </Box>
                 <Box>
-                  <Typography variant="subtitle1" fontWeight={700}>Price Lists</Typography>
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    Price Lists
+                  </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {priceLists.length} list{priceLists.length !== 1 ? 's' : ''} — Custom pricing per patient tag
+                    {priceLists.length} list{priceLists.length !== 1 ? 's' : ''} — Custom pricing
+                    per patient tag
                   </Typography>
                 </Box>
               </Stack>
@@ -188,8 +192,13 @@ function PriceListManagement() {
 
           <Box sx={{ p: 2.5 }}>
             {priceLists.length === 0 ? (
-              <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', textAlign: 'center', py: 4 }}>
-                No price lists yet. Create one to set custom procedure prices for patients with specific tags.
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ fontStyle: 'italic', textAlign: 'center', py: 4 }}
+              >
+                No price lists yet. Create one to set custom procedure prices for patients with
+                specific tags.
               </Typography>
             ) : (
               <Stack spacing={2}>
@@ -198,21 +207,46 @@ function PriceListManagement() {
                     <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
                       <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                         <Box sx={{ flex: 1 }}>
-                          <Typography variant="subtitle2" fontWeight={700}>{list.name}</Typography>
-                          <Stack direction="row" spacing={0.5} sx={{ mt: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
-                            {(list.tags || []).map(tag => (
-                              <Chip key={tag} label={tag} size="small" sx={{ height: 20, fontSize: 11, bgcolor: '#e0e7ff', color: '#4338ca' }} />
+                          <Typography variant="subtitle2" fontWeight={700}>
+                            {list.name}
+                          </Typography>
+                          <Stack
+                            direction="row"
+                            spacing={0.5}
+                            sx={{ mt: 0.5, flexWrap: 'wrap', gap: 0.5 }}
+                          >
+                            {(list.tags || []).map((tag) => (
+                              <Chip
+                                key={tag}
+                                label={tag}
+                                size="small"
+                                sx={{
+                                  height: 20,
+                                  fontSize: 11,
+                                  bgcolor: '#e0e7ff',
+                                  color: '#4338ca',
+                                }}
+                              />
                             ))}
                           </Stack>
-                          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-                            {(list.overrides || []).length} price override{(list.overrides || []).length !== 1 ? 's' : ''}
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ mt: 1, display: 'block' }}
+                          >
+                            {(list.overrides || []).length} price override
+                            {(list.overrides || []).length !== 1 ? 's' : ''}
                           </Typography>
                         </Box>
                         <Stack direction="row" spacing={0.5}>
                           <IconButton size="small" onClick={() => handleOpen(list)}>
                             <EditIcon fontSize="small" />
                           </IconButton>
-                          <IconButton size="small" color="error" onClick={() => handleDelete(list.id)}>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() => handleDelete(list.id)}
+                          >
                             <DeleteIcon fontSize="small" />
                           </IconButton>
                         </Stack>
@@ -227,7 +261,13 @@ function PriceListManagement() {
       </Card>
 
       {/* Price List Editor Dialog */}
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+      <Dialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
+      >
         <DialogTitle sx={{ fontWeight: 700 }}>
           {editingList ? 'Edit Price List' : 'New Price List'}
         </DialogTitle>
@@ -253,7 +293,7 @@ function PriceListManagement() {
                 </Typography>
               ) : (
                 <Stack direction="row" spacing={0.5} flexWrap="wrap" sx={{ gap: 0.5 }}>
-                  {customTags.map(tag => (
+                  {customTags.map((tag) => (
                     <Chip
                       key={tag}
                       label={tag}
@@ -275,16 +315,31 @@ function PriceListManagement() {
               </Typography>
               {overrides.length > 0 && (
                 <Stack spacing={0.5} sx={{ mb: 2, maxHeight: 200, overflow: 'auto' }}>
-                  {overrides.map(o => (
-                    <Stack key={o.code} direction="row" justifyContent="space-between" alignItems="center"
+                  {overrides.map((o) => (
+                    <Stack
+                      key={o.code}
+                      direction="row"
+                      justifyContent="space-between"
+                      alignItems="center"
                       sx={{ p: 1, bgcolor: '#f8fafc', borderRadius: 1 }}
                     >
                       <Box>
-                        <Typography variant="body2" fontWeight={600}>{o.name}</Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{o.code}</Typography>
+                        <Typography variant="body2" fontWeight={600}>
+                          {o.name}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ fontFamily: 'monospace' }}
+                        >
+                          {o.code}
+                        </Typography>
                       </Box>
                       <Stack direction="row" spacing={1} alignItems="center">
-                        <Typography variant="body2" fontWeight={700} color="primary">£{parseFloat(o.price).toFixed(2)}</Typography>
+                        <Typography variant="body2" fontWeight={700} color="primary">
+                          {currencySymbol()}
+                          {parseFloat(o.price).toFixed(2)}
+                        </Typography>
                         <IconButton size="small" onClick={() => handleRemoveOverride(o.code)}>
                           <DeleteIcon fontSize="small" />
                         </IconButton>
@@ -302,7 +357,7 @@ function PriceListManagement() {
                   size="small"
                   sx={{ flex: 2 }}
                 >
-                  {procedures.map(p => (
+                  {procedures.map((p) => (
                     <MenuItem key={p.code} value={p.code}>
                       {p.name} ({p.code})
                     </MenuItem>
@@ -316,7 +371,9 @@ function PriceListManagement() {
                   size="small"
                   sx={{ flex: 1 }}
                   InputProps={{
-                    startAdornment: <Typography sx={{ mr: 0.5, fontSize: 14 }}>£</Typography>
+                    startAdornment: (
+                      <Typography sx={{ mr: 0.5, fontSize: 14 }}>{currencySymbol()}</Typography>
+                    ),
                   }}
                 />
                 <Button
@@ -334,11 +391,7 @@ function PriceListManagement() {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>
           <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={handleSave}
-            disabled={!form.name.trim()}
-          >
+          <Button variant="contained" onClick={handleSave} disabled={!form.name.trim()}>
             {editingList ? 'Save Changes' : 'Create List'}
           </Button>
         </DialogActions>
