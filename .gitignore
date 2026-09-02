@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# Webpack output (public/ also holds hand-written source: main.js, preload.js,
+# database-main.js, server.js, icon.*, assets/ — those must stay tracked)
+public/bundle.js
+public/*.bundle.js
+public/*.LICENSE.txt
+public/index.html
+public/asset-manifest.json
+public/static/
+
+# electron-builder resources: keep the icons, drop the copied build output
+build/*
+!build/icon.ico
+!build/icon.png
+!build/icons/
+
+# Build artifacts
+dist/
+coverage/
+
+# Runtime data — never commit patient records
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+dentcare_backup_*.json
+
+# Logs
+*.log
+logs/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Secrets
+.env
+.env.local

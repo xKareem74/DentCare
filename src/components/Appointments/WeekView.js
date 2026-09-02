@@ -1,0 +1,413 @@
+import React, { useMemo } from 'react';
+import { Box, Chip, IconButton, Stack, Typography } from '@mui/material';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import {
+  format,
+  addWeeks,
+  subWeeks,
+  eachDayOfInterval,
+  addDays,
+  isSameDay,
+  isToday
+} from 'date-fns';
+import { motion } from 'framer-motion';
+import { getColorByProcedureCode } from '../../data/procedures';
+
+const HOUR_HEIGHT = 60;
+const START_HOUR = 7;
+const END_HOUR = 20; // 8 PM
+const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
+
+const formatHourLabel = (hour) => {
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const h = hour % 12 || 12;
+  return `${h} ${period}`;
+};
+
+const getStatusColor = (status) => {
+  switch (status) {
+    case 'completed':
+      return { bg: '#ecfdf5', color: '#059669' };
+    case 'cancelled':
+      return { bg: '#fef2f2', color: '#dc2626' };
+    case 'no-show':
+      return { bg: '#fffbeb', color: '#d97706' };
+    default:
+      return { bg: '#eff6ff', color: '#2563eb' };
+  }
+};
+
+// Parse "HH:MM" or "H:MM AM/PM" to fractional hours (e.g. 9.5 for 9:30)
+const parseTimeToHours = (time) => {
+  if (!time || typeof time !== 'string') return null;
+  // Handle 12-hour format
+  const ampmMatch = time.match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (ampmMatch) {
+    let h = parseInt(ampmMatch[1], 10);
+    const m = parseInt(ampmMatch[2], 10);
+    const period = ampmMatch[3].toUpperCase();
+    if (period === 'PM' && h !== 12) h += 12;
+    if (period === 'AM' && h === 12) h = 0;
+    return h + m / 60;
+  }
+  // Handle 24-hour format
+  const [hours, minutes] = time.split(':').map(Number);
+  if (isNaN(hours)) return null;
+  return hours + (minutes || 0) / 60;
+};
+
+const formatTime12 = (time24) => {
+  if (!time24 || typeof time24 !== 'string') return time24;
+  if (time24.includes('AM') || time24.includes('PM')) return time24;
+  const [hours, minutes] = time24.split(':').map(Number);
+  if (isNaN(hours) || isNaN(minutes)) return time24;
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 || 12;
+  return `${hour12}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
+
+function WeekView({ currentWeekStart, appointments, patientsMap, selectedDate, onDateSelect, onWeekChange, onEditAppointment, onNavigateToPatient }) {
+  const weekDays = useMemo(() =>
+    eachDayOfInterval({ start: currentWeekStart, end: addDays(currentWeekStart, 6) }),
+    [currentWeekStart]
+  );
+
+  // Group appointments by day
+  const appointmentsByDay = useMemo(() => {
+    const map = {};
+    weekDays.forEach((day) => {
+      const dateStr = format(day, 'yyyy-MM-dd');
+      map[dateStr] = [];
+    });
+    appointments.forEach((apt) => {
+      if (map[apt.appointment_date]) {
+        map[apt.appointment_date].push(apt);
+      }
+    });
+    return map;
+  }, [appointments, weekDays]);
+
+  // Current time indicator position
+  const now = new Date();
+  const nowHours = now.getHours() + now.getMinutes() / 60;
+  const showNowLine = nowHours >= START_HOUR && nowHours < END_HOUR;
+  const nowTop = (nowHours - START_HOUR) * HOUR_HEIGHT;
+
+  const weekLabel = `${format(currentWeekStart, 'MMM d')} – ${format(addDays(currentWeekStart, 6), 'MMM d, yyyy')}`;
+
+  return (
+    <Box>
+      {/* Week Navigation Header */}
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+        <IconButton
+          onClick={() => onWeekChange(subWeeks(currentWeekStart, 1))}
+          sx={{ bgcolor: '#f8fafc', '&:hover': { bgcolor: '#f1f5f9' } }}
+        >
+          <ChevronLeftIcon />
+        </IconButton>
+        <Typography variant="h6" fontWeight={700} sx={{ letterSpacing: '-0.01em' }}>
+          {weekLabel}
+        </Typography>
+        <IconButton
+          onClick={() => onWeekChange(addWeeks(currentWeekStart, 1))}
+          sx={{ bgcolor: '#f8fafc', '&:hover': { bgcolor: '#f1f5f9' } }}
+        >
+          <ChevronRightIcon />
+        </IconButton>
+      </Stack>
+
+      {/* Time Grid */}
+      <Box sx={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 3, bgcolor: 'white' }}>
+        {/* Day Column Headers */}
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: '60px repeat(7, 1fr)',
+            borderBottom: '2px solid #e2e8f0',
+            position: 'sticky',
+            top: 0,
+            bgcolor: 'white',
+            zIndex: 2
+          }}
+        >
+          {/* Empty corner cell */}
+          <Box sx={{ p: 1, borderRight: '1px solid #e2e8f0' }} />
+          {weekDays.map((day) => {
+            const dateStr = format(day, 'yyyy-MM-dd');
+            const today = isToday(day);
+            const selected = selectedDate === dateStr;
+            return (
+              <Box
+                key={dateStr}
+                onClick={() => onDateSelect(dateStr)}
+                sx={{
+                  p: 1.5,
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  borderRight: '1px solid #f1f5f9',
+                  bgcolor: selected ? '#f5f3ff' : today ? '#fafafe' : 'transparent',
+                  borderBottom: selected ? '3px solid #8b5cf6' : today ? '3px solid #c4b5fd' : '3px solid transparent',
+                  transition: 'all 0.15s ease',
+                  '&:hover': { bgcolor: '#f8fafc' }
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 600,
+                    fontSize: 11,
+                    textTransform: 'uppercase',
+                    color: selected ? '#7c3aed' : today ? '#8b5cf6' : '#94a3b8',
+                    letterSpacing: 0.5
+                  }}
+                >
+                  {format(day, 'EEE')}
+                </Typography>
+                <Typography
+                  variant="h6"
+                  sx={{
+                    fontWeight: today || selected ? 800 : 600,
+                    fontSize: 18,
+                    color: selected ? '#7c3aed' : today ? '#8b5cf6' : '#334155',
+                    lineHeight: 1.3
+                  }}
+                >
+                  {format(day, 'd')}
+                </Typography>
+                {today && (
+                  <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#8b5cf6', mx: 'auto', mt: 0.25 }} />
+                )}
+              </Box>
+            );
+          })}
+        </Box>
+
+        {/* Time Rows + Appointment Grid */}
+        <Box sx={{ position: 'relative' }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: '60px repeat(7, 1fr)',
+            }}
+          >
+            {/* Time label column + day columns for each hour */}
+            {HOURS.map((hour) => (
+              <React.Fragment key={hour}>
+                {/* Time label */}
+                <Box
+                  sx={{
+                    height: HOUR_HEIGHT,
+                    borderRight: '1px solid #e2e8f0',
+                    borderBottom: '1px solid #f1f5f9',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'flex-end',
+                    pr: 1,
+                    pt: 0.25
+                  }}
+                >
+                  <Typography variant="caption" sx={{ fontSize: 10, color: '#94a3b8', fontWeight: 500 }}>
+                    {formatHourLabel(hour)}
+                  </Typography>
+                </Box>
+                {/* Day cells */}
+                {weekDays.map((day) => {
+                  const dateStr = format(day, 'yyyy-MM-dd');
+                  const today = isToday(day);
+                  const selected = selectedDate === dateStr;
+                  return (
+                    <Box
+                      key={`${dateStr}-${hour}`}
+                      sx={{
+                        height: HOUR_HEIGHT,
+                        borderRight: '1px solid #f1f5f9',
+                        borderBottom: '1px solid #f1f5f9',
+                        position: 'relative',
+                        bgcolor: selected
+                          ? 'rgba(139,92,246,0.03)'
+                          : today
+                          ? 'rgba(139,92,246,0.015)'
+                          : 'transparent'
+                      }}
+                    />
+                  );
+                })}
+              </React.Fragment>
+            ))}
+          </Box>
+
+          {/* Appointment blocks overlay */}
+          <Box sx={{ position: 'absolute', top: 0, left: 60, right: 0, bottom: 0, pointerEvents: 'none' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', height: '100%', position: 'relative' }}>
+              {weekDays.map((day, dayIndex) => {
+                const dateStr = format(day, 'yyyy-MM-dd');
+                const dayApts = appointmentsByDay[dateStr] || [];
+                const today = isToday(day);
+
+                return (
+                  <Box key={dateStr} sx={{ position: 'relative' }}>
+                    {/* Now indicator for today */}
+                    {today && showNowLine && (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          top: nowTop,
+                          left: 0,
+                          right: 0,
+                          zIndex: 1,
+                          pointerEvents: 'none'
+                        }}
+                      >
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#ef4444', flexShrink: 0, ml: '-4px' }} />
+                          <Box sx={{ height: 2, bgcolor: '#ef4444', flex: 1 }} />
+                        </Box>
+                      </Box>
+                    )}
+
+                    {/* Appointment blocks with overlap detection */}
+                    {(() => {
+                      // Compute overlap columns for side-by-side rendering
+                      const parsed = dayApts
+                        .map(apt => {
+                          const startH = parseTimeToHours(apt.appointment_time);
+                          if (startH === null || startH < START_HOUR) return null;
+                          const dur = apt.duration || 30;
+                          return { ...apt, startH, endH: startH + dur / 60 };
+                        })
+                        .filter(Boolean)
+                        .sort((a, b) => a.startH - b.startH || a.endH - b.endH);
+
+                      // Greedy column assignment + cluster grouping
+                      const colMap = new Map();
+                      const clusters = [];
+                      parsed.forEach(apt => {
+                        // Find or create cluster
+                        let cluster = clusters.find(c => c.some(a => a.endH > apt.startH));
+                        if (!cluster) {
+                          cluster = [];
+                          clusters.push(cluster);
+                        }
+                        // Assign column: find first free column
+                        const usedCols = new Set(cluster.filter(a => a.endH > apt.startH).map(a => colMap.get(a.id).col));
+                        let col = 0;
+                        while (usedCols.has(col)) col++;
+                        cluster.push(apt);
+                        colMap.set(apt.id, { col });
+                      });
+                      // Compute totalCols per cluster
+                      clusters.forEach(cluster => {
+                        const maxCol = Math.max(...cluster.map(a => colMap.get(a.id).col)) + 1;
+                        cluster.forEach(a => { colMap.get(a.id).totalCols = maxCol; });
+                      });
+
+                      return parsed.map((apt, aptIndex) => {
+                        const top = (apt.startH - START_HOUR) * HOUR_HEIGHT;
+                        const height = Math.max(((apt.endH - apt.startH)) * HOUR_HEIGHT, 24);
+                        const procColor = apt.procedure_code
+                          ? getColorByProcedureCode(apt.procedure_code)
+                          : '#8b5cf6';
+                        const statusColors = getStatusColor(apt.status);
+                        const patient = patientsMap[apt.patient_id];
+                        const isCompact = height < 44;
+                        const { col, totalCols } = colMap.get(apt.id) || { col: 0, totalCols: 1 };
+                        const colWidth = 100 / totalCols;
+
+                        return (
+                          <motion.div
+                            key={apt.id}
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: aptIndex * 0.03, duration: 0.2 }}
+                            style={{
+                              position: 'absolute',
+                              top,
+                              left: `${col * colWidth}%`,
+                              width: `${colWidth}%`,
+                              height,
+                              zIndex: 1,
+                              pointerEvents: 'auto',
+                              paddingLeft: 2,
+                              paddingRight: 2,
+                              boxSizing: 'border-box'
+                            }}
+                          >
+                          <Box
+                            onClick={() => {
+                              if (onEditAppointment) onEditAppointment(apt);
+                            }}
+                            sx={{
+                              height: '100%',
+                              borderRadius: 1.5,
+                              borderLeft: `3px solid ${procColor}`,
+                              bgcolor: `${procColor}12`,
+                              px: 0.75,
+                              py: 0.25,
+                              overflow: 'hidden',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                              border: `1px solid ${procColor}30`,
+                              borderLeftWidth: 3,
+                              borderLeftColor: procColor,
+                              '&:hover': {
+                                bgcolor: `${procColor}22`,
+                                boxShadow: `0 2px 8px ${procColor}25`,
+                                transform: 'scale(1.02)'
+                              }
+                            }}
+                          >
+                            {isCompact ? (
+                              <Stack direction="row" spacing={0.5} alignItems="center" sx={{ height: '100%' }}>
+                                <Typography noWrap sx={{ fontSize: 10, fontWeight: 600, color: '#334155', lineHeight: 1.2 }}>
+                                  {formatTime12(apt.appointment_time)} {patient ? `${patient.first_name} ${patient.last_name?.[0] || ''}.` : ''}
+                                </Typography>
+                              </Stack>
+                            ) : (
+                              <>
+                                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={0.5}>
+                                  <Typography noWrap sx={{ fontSize: 10, fontWeight: 600, color: '#64748b', lineHeight: 1.2 }}>
+                                    {formatTime12(apt.appointment_time)}
+                                  </Typography>
+                                  <Chip
+                                    label={apt.status}
+                                    size="small"
+                                    sx={{
+                                      height: 14,
+                                      fontSize: 8,
+                                      fontWeight: 700,
+                                      bgcolor: statusColors.bg,
+                                      color: statusColors.color,
+                                      textTransform: 'capitalize',
+                                      '& .MuiChip-label': { px: 0.5 }
+                                    }}
+                                  />
+                                </Stack>
+                                <Typography noWrap sx={{ fontSize: 11, fontWeight: 700, color: '#1e293b', lineHeight: 1.3, mt: 0.25 }}>
+                                  {patient ? `${patient.first_name} ${patient.last_name}` : `Patient #${apt.patient_id}`}
+                                </Typography>
+                                {!isCompact && apt.procedure_name && height >= 58 && (
+                                  <Typography noWrap sx={{ fontSize: 9, color: procColor, fontWeight: 500, lineHeight: 1.2, mt: 0.25 }}>
+                                    {apt.procedure_name}
+                                  </Typography>
+                                )}
+                              </>
+                            )}
+                          </Box>
+                        </motion.div>
+                        );
+                      });
+                    })()}
+                  </Box>
+                );
+              })}
+            </Box>
+          </Box>
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
+export default WeekView;

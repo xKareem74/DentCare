@@ -1,0 +1,413 @@
+import React, { useState } from 'react';
+import {
+  Autocomplete,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Grid,
+  InputAdornment,
+  Stack,
+  TextField,
+  Typography
+} from '@mui/material';
+import LabelIcon from '@mui/icons-material/Label';
+import EditIcon from '@mui/icons-material/Edit';
+import PersonIcon from '@mui/icons-material/Person';
+import PhoneIcon from '@mui/icons-material/Phone';
+import EmailIcon from '@mui/icons-material/Email';
+import CakeIcon from '@mui/icons-material/Cake';
+import HomeIcon from '@mui/icons-material/Home';
+import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
+import BadgeIcon from '@mui/icons-material/Badge';
+import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
+import PercentIcon from '@mui/icons-material/Percent';
+import { format, parseISO, isValid, differenceInYears } from 'date-fns';
+import { motion } from 'framer-motion';
+import { updatePatient } from '../../services/database';
+import { gradients } from '../../theme';
+
+// Patient tags - managed in Settings
+const getPatientTags = () => {
+  return JSON.parse(localStorage.getItem('customPatientTags') || '[]');
+};
+
+const InfoItem = ({ icon: Icon, label, value, color = '#0ea5e9' }) => (
+  <Box>
+    <Stack direction="row" spacing={1.5} alignItems="flex-start">
+      <Box
+        sx={{
+          width: 36,
+          height: 36,
+          borderRadius: 2,
+          bgcolor: `${color}15`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0
+        }}
+      >
+        <Icon sx={{ fontSize: 18, color }} />
+      </Box>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+          {label}
+        </Typography>
+        <Typography variant="body2" fontWeight={600} sx={{ color: value ? '#1e293b' : '#94a3b8' }}>
+          {value || 'Not provided'}
+        </Typography>
+      </Box>
+    </Stack>
+  </Box>
+);
+
+function PatientInfo({ patient, onUpdated }) {
+  const [open, setOpen] = useState(false);
+
+  // Parse tags from patient and ensure it's an array
+  const parseTags = (tags) => {
+    if (!tags) return [];
+    if (Array.isArray(tags)) return tags;
+    try {
+      return JSON.parse(tags);
+    } catch {
+      return [];
+    }
+  };
+
+  const [form, setForm] = useState({
+    ...patient,
+    tags: parseTags(patient.tags)
+  });
+
+  // Reset form when patient changes
+  React.useEffect(() => {
+    setForm({
+      ...patient,
+      tags: parseTags(patient.tags)
+    });
+  }, [patient]);
+
+  const handleSave = () => {
+    // Convert tags array to JSON string for storage
+    const dataToSave = {
+      ...form,
+      tags: JSON.stringify(form.tags || [])
+    };
+    updatePatient(patient.id, dataToSave);
+    onUpdated({ ...dataToSave, id: patient.id });
+    setOpen(false);
+  };
+
+  const getAge = (dob) => {
+    if (!dob) return null;
+    try {
+      const date = parseISO(dob);
+      if (!isValid(date)) return null;
+      const age = differenceInYears(new Date(), date);
+      return `${age} years`;
+    } catch {
+      return null;
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+    >
+      <Card sx={{ borderRadius: 3 }}>
+        <CardContent sx={{ p: 0 }}>
+          {/* Header */}
+          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Stack direction="row" spacing={1.5} alignItems="center">
+                <Box sx={{ 
+                  width: 36, 
+                  height: 36, 
+                  borderRadius: 2, 
+                  background: gradients.primary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <PersonIcon sx={{ color: 'white', fontSize: 18 }} />
+                </Box>
+                <Typography variant="subtitle1" fontWeight={700}>Patient Details</Typography>
+              </Stack>
+              <Button 
+                variant="outlined" 
+                size="small"
+                startIcon={<EditIcon sx={{ fontSize: 16 }} />}
+                onClick={() => setOpen(true)}
+              >
+                Edit
+              </Button>
+            </Stack>
+          </Box>
+
+          {/* Content */}
+          <Box sx={{ p: 2.5 }}>
+            <Grid container spacing={3}>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InfoItem 
+                  icon={BadgeIcon} 
+                  label="Patient Code" 
+                  value={patient.patient_code}
+                  color="#667eea"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InfoItem 
+                  icon={PhoneIcon} 
+                  label="Phone" 
+                  value={patient.phone}
+                  color="#0ea5e9"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InfoItem 
+                  icon={EmailIcon} 
+                  label="Email" 
+                  value={patient.email}
+                  color="#8b5cf6"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InfoItem 
+                  icon={CakeIcon} 
+                  label="Age" 
+                  value={getAge(patient.dob)}
+                  color="#f59e0b"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InfoItem 
+                  icon={HomeIcon} 
+                  label="Address" 
+                  value={patient.address}
+                  color="#10b981"
+                />
+              </Grid>
+              {/* Tags Section */}
+              {patient.tags && (Array.isArray(patient.tags) ? patient.tags : JSON.parse(patient.tags || '[]')).length > 0 && (
+                <Grid size={12}>
+                  <Box>
+                    <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                      <Box
+                        sx={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 2,
+                          bgcolor: '#818cf815',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        <LabelIcon sx={{ fontSize: 18, color: '#818cf8' }} />
+                      </Box>
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                          Tags
+                        </Typography>
+                        <Stack direction="row" spacing={0.5} flexWrap="wrap" sx={{ mt: 0.5, gap: 0.5 }}>
+                          {(Array.isArray(patient.tags) ? patient.tags : JSON.parse(patient.tags || '[]')).map((tag, i) => (
+                            <Chip 
+                              key={i} 
+                              label={tag} 
+                              size="small" 
+                              sx={{ bgcolor: '#e0e7ff', color: '#4338ca', fontWeight: 500 }}
+                            />
+                          ))}
+                        </Stack>
+                      </Box>
+                    </Stack>
+                  </Box>
+                </Grid>
+              )}
+              <Grid size={12}>
+                <Divider sx={{ mb: 2 }} />
+                <InfoItem
+                  icon={LocalHospitalIcon}
+                  label="Medical History"
+                  value={patient.medical_history}
+                  color="#f43f5e"
+                />
+              </Grid>
+              {(patient.insurer_name || patient.policy_number) && (
+                <Grid size={12}>
+                  <Divider sx={{ mb: 2 }} />
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5, mb: 1.5, display: 'block' }}>
+                    Insurance
+                  </Typography>
+                  <Grid container spacing={2}>
+                    {patient.insurer_name && (
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <InfoItem icon={HealthAndSafetyIcon} label="Insurer" value={patient.insurer_name} color="#0ea5e9" />
+                      </Grid>
+                    )}
+                    {patient.policy_number && (
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <InfoItem icon={BadgeIcon} label="Policy Number" value={patient.policy_number} color="#8b5cf6" />
+                      </Grid>
+                    )}
+                    {patient.coverage_percent > 0 && (
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <InfoItem icon={PercentIcon} label="Coverage" value={`${patient.coverage_percent}%`} color="#10b981" />
+                      </Grid>
+                    )}
+                  </Grid>
+                </Grid>
+              )}
+            </Grid>
+          </Box>
+        </CardContent>
+      </Card>
+
+      {/* Edit Dialog */}
+      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ fontWeight: 700 }}>Edit Patient Information</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} sx={{ mt: 1 }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="First Name"
+                value={form.first_name}
+                onChange={(event) => setForm({ ...form, first_name: event.target.value })}
+                fullWidth
+                size="small"
+              />
+              <TextField
+                label="Last Name"
+                value={form.last_name}
+                onChange={(event) => setForm({ ...form, last_name: event.target.value })}
+                fullWidth
+                size="small"
+              />
+            </Stack>
+            <TextField
+              label="Date of Birth"
+              type="date"
+              InputLabelProps={{ shrink: true }}
+              value={form.dob || ''}
+              onChange={(event) => setForm({ ...form, dob: event.target.value })}
+              fullWidth
+              size="small"
+            />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="Phone"
+                value={form.phone || ''}
+                onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                fullWidth
+                size="small"
+              />
+              <TextField
+                label="Email"
+                value={form.email || ''}
+                onChange={(event) => setForm({ ...form, email: event.target.value })}
+                fullWidth
+                size="small"
+              />
+            </Stack>
+            <TextField
+              label="Address"
+              value={form.address || ''}
+              onChange={(event) => setForm({ ...form, address: event.target.value })}
+              fullWidth
+              size="small"
+            />
+            <Autocomplete
+              multiple
+              freeSolo
+              options={getPatientTags()}
+              value={form.tags || []}
+              onChange={(event, newValue) => setForm({ ...form, tags: newValue })}
+              renderTags={(value, getTagProps) =>
+                value.map((option, index) => (
+                  <Chip
+                    key={option}
+                    label={option}
+                    size="small"
+                    {...getTagProps({ index })}
+                    sx={{ bgcolor: '#e0e7ff', color: '#4338ca' }}
+                  />
+                ))
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Tags"
+                  placeholder="Add tags..."
+                  size="small"
+                  helperText="Select from list or type custom tags"
+                />
+              )}
+            />
+            <TextField
+              label="Medical History"
+              value={form.medical_history || ''}
+              onChange={(event) => setForm({ ...form, medical_history: event.target.value })}
+              multiline
+              minRows={3}
+              fullWidth
+              size="small"
+            />
+
+            {/* Insurance Section */}
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Insurance (optional)
+              </Typography>
+            </Box>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="Insurer Name"
+                value={form.insurer_name || ''}
+                onChange={(e) => setForm({ ...form, insurer_name: e.target.value })}
+                fullWidth
+                size="small"
+                placeholder="e.g. Blue Cross"
+              />
+              <TextField
+                label="Policy Number"
+                value={form.policy_number || ''}
+                onChange={(e) => setForm({ ...form, policy_number: e.target.value })}
+                fullWidth
+                size="small"
+              />
+            </Stack>
+            <TextField
+              label="Coverage %"
+              type="number"
+              value={form.coverage_percent ?? ''}
+              onChange={(e) => setForm({ ...form, coverage_percent: e.target.value === '' ? 0 : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) })}
+              fullWidth
+              size="small"
+              inputProps={{ min: 0, max: 100, step: 5 }}
+              InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
+              helperText="Percentage of charges covered by insurance"
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="contained" onClick={handleSave}>
+            Save Changes
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </motion.div>
+  );
+}
+
+export default PatientInfo;

@@ -1,0 +1,2307 @@
+/**
+ * Database handler for main process
+ * SQLite database operations that run in Electron's main process
+ */
+
+const path = require('path');
+const fs = require('fs');
+const bcrypt = require('bcryptjs');
+
+const BCRYPT_ROUNDS = 10;
+
+let Database = null;
+let db = null;
+let dataPath = null;
+
+// Seed data for initial database
+const seedData = [
+  {
+    patient_code: 'PT-0001',
+    first_name: 'Amira',
+    last_name: 'Hassan',
+    dob: '1988-03-12',
+    phone: '555-0101',
+    email: 'amira.hassan@example.com',
+    address: '12 Elm St',
+    medical_history: 'Allergic to penicillin',
+    last_visit: '2026-01-05',
+    balance: 120
+  },
+  {
+    patient_code: 'PT-0002',
+    first_name: 'David',
+    last_name: 'Nguyen',
+    dob: '1992-07-24',
+    phone: '555-0102',
+    email: 'david.nguyen@example.com',
+    address: '99 Lake Ave',
+    medical_history: 'Diabetic',
+    last_visit: '2026-01-12',
+    balance: 0
+  },
+  {
+    patient_code: 'PT-0003',
+    first_name: 'Leila',
+    last_name: 'Omar',
+    dob: '1979-11-08',
+    phone: '555-0103',
+    email: 'leila.omar@example.com',
+    address: '7 Oak Ln',
+    medical_history: 'Hypertension',
+    last_visit: '2026-01-09',
+    balance: 75
+  }
+];
+
+/**
+ * Initialize the database
+ * @param {string} userDataPath - The app's userData path
+ * @returns {boolean} - Whether initialization was successful
+ */
+function initDatabase(userDataPath) {
+  try {
+    // Try to load better-sqlite3
+    try {
+      Database = require('better-sqlite3');
+    } catch (e) {
+      // Try unpacked location for packaged app
+      const unpackedPath = path.join(
+        __dirname.replace('app.asar', 'app.asar.unpacked'),
+        'node_modules',
+        'better-sqlite3'
+      );
+      if (fs.existsSync(unpackedPath)) {
+        Database = require(unpackedPath);
+      } else {
+        throw e;
+      }
+    }
+
+    // Set up data directory
+    dataPath = path.join(userDataPath, 'data');
+    if (!fs.existsSync(dataPath)) {
+      fs.mkdirSync(dataPath, { recursive: true });
+    }
+
+    const dbPath = path.join(dataPath, 'database.db');
+    db = new Database(dbPath);
+    db.pragma('journal_mode = WAL');
+
+    // Create tables
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS patients (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_code TEXT UNIQUE,
+        first_name TEXT NOT NULL,
+        last_name TEXT NOT NULL,
+        dob TEXT,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
+        medical_history TEXT,
+        last_visit TEXT,
+        balance REAL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS dental_charts (
+        patient_id INTEGER UNIQUE,
+        chart_data TEXT,
+        updated_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS treatment_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        procedure_code TEXT,
+        procedure_name TEXT,
+        status TEXT,
+        planned_date TEXT,
+        cost REAL,
+        notes TEXT,
+        type TEXT,
+        step_order INTEGER,
+        phase_name TEXT,
+        teeth TEXT,
+        date_performed TEXT,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS prescriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        medication TEXT,
+        dosage TEXT,
+        frequency TEXT,
+        start_date TEXT,
+        end_date TEXT,
+        instructions TEXT,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS patient_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        note TEXT,
+        note_type TEXT,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS patient_instructions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        template_id TEXT NOT NULL,
+        template_name TEXT,
+        template_name_ar TEXT,
+        language TEXT NOT NULL DEFAULT 'both',
+        custom_note TEXT,
+        issued_by INTEGER,
+        issued_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS billing (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        description TEXT,
+        amount REAL,
+        paid_amount REAL DEFAULT 0,
+        discount REAL DEFAULT 0,
+        insurance_portion REAL DEFAULT 0,
+        patient_portion REAL DEFAULT 0,
+        status TEXT,
+        category TEXT,
+        notes TEXT,
+        service_date TEXT,
+        due_date TEXT,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS patient_images (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        file_name TEXT,
+        file_path TEXT,
+        category TEXT,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS appointments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        appointment_date TEXT NOT NULL,
+        appointment_time TEXT NOT NULL,
+        duration INTEGER DEFAULT 30,
+        type TEXT,
+        notes TEXT,
+        status TEXT DEFAULT 'scheduled',
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS procedure_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        category TEXT,
+        cost REAL DEFAULT 0,
+        is_custom INTEGER DEFAULT 1,
+        created_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS inventory (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        category TEXT,
+        quantity INTEGER DEFAULT 0,
+        unit TEXT,
+        min_stock_level INTEGER DEFAULT 0,
+        unit_cost REAL DEFAULT 0,
+        supplier TEXT,
+        notes TEXT,
+        created_at TEXT,
+        updated_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS expense_categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE NOT NULL,
+        color TEXT,
+        icon TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        description TEXT,
+        amount REAL NOT NULL,
+        expense_date TEXT,
+        inventory_id INTEGER,
+        receipt_ref TEXT,
+        notes TEXT,
+        created_at TEXT,
+        FOREIGN KEY (inventory_id) REFERENCES inventory(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS labs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        contact_person TEXT,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
+        notes TEXT,
+        created_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS lab_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        lab_id INTEGER,
+        request_type TEXT NOT NULL,
+        teeth TEXT,
+        shade TEXT,
+        material TEXT,
+        due_date TEXT,
+        status TEXT DEFAULT 'pending',
+        special_instructions TEXT,
+        cost REAL,
+        sent_date TEXT,
+        received_date TEXT,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id),
+        FOREIGN KEY (lab_id) REFERENCES labs(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        password TEXT NOT NULL,
+        name TEXT,
+        email TEXT,
+        role TEXT DEFAULT 'staff',
+        created_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS activity_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        username TEXT,
+        action TEXT NOT NULL,
+        description TEXT,
+        timestamp TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS providers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        title TEXT,
+        specialty TEXT,
+        phone TEXT,
+        email TEXT,
+        color TEXT DEFAULT '#0ea5e9',
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS payment_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        billing_id INTEGER,
+        total_amount REAL NOT NULL,
+        installments INTEGER NOT NULL,
+        installment_amount REAL NOT NULL,
+        frequency TEXT DEFAULT 'monthly',
+        start_date TEXT,
+        status TEXT DEFAULT 'active',
+        paid_installments INTEGER DEFAULT 0,
+        notes TEXT,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id),
+        FOREIGN KEY (billing_id) REFERENCES billing(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS payment_installments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        due_date TEXT NOT NULL,
+        status TEXT DEFAULT 'pending',
+        paid_date TEXT,
+        notes TEXT,
+        FOREIGN KEY (plan_id) REFERENCES payment_plans(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS patient_reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        type TEXT NOT NULL DEFAULT 'other',
+        title TEXT NOT NULL,
+        due_date TEXT NOT NULL,
+        due_time TEXT,
+        priority TEXT NOT NULL DEFAULT 'normal',
+        status TEXT NOT NULL DEFAULT 'pending',
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        completed_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+    `);
+
+    // Backup database before running migrations (only when DB already exists)
+    if (fs.existsSync(dbPath)) {
+      try {
+        const backupPath = path.join(dataPath, `database.backup.${Date.now()}.db`);
+        fs.copyFileSync(dbPath, backupPath);
+        // Keep only the 3 most recent backups to avoid disk bloat
+        const backups = fs.readdirSync(dataPath)
+          .filter((f) => f.startsWith('database.backup.') && f.endsWith('.db'))
+          .sort()
+          .reverse();
+        backups.slice(3).forEach((f) => {
+          try { fs.unlinkSync(path.join(dataPath, f)); } catch {}
+        });
+      } catch (e) {
+        console.warn('[Database] Could not create pre-migration backup:', e.message);
+      }
+    }
+
+    // Run migrations
+    migrateSchema();
+
+    // Seed initial data if empty
+    seedPatients();
+    seedExpenseCategories();
+    seedDefaultUser();
+
+    console.log('[Database] Initialized successfully at:', dbPath);
+    return true;
+  } catch (error) {
+    console.error('[Database] Initialization failed:', error.message);
+    return false;
+  }
+}
+
+function migrateSchema() {
+  // Whitelist of valid table names to prevent SQL injection
+  const VALID_TABLES = ['patients', 'dental_charts', 'treatment_plans', 'prescriptions',
+                        'patient_notes', 'billing', 'patient_images', 'appointments',
+                        'procedure_templates', 'inventory', 'expense_categories',
+                        'expenses', 'labs', 'lab_requests'];
+
+  const columnExists = (tableName, columnName) => {
+    // Validate tableName against whitelist to prevent SQL injection
+    if (!VALID_TABLES.includes(tableName)) {
+      console.error(`[Database] Invalid table name: ${tableName}`);
+      return false;
+    }
+    const tableInfo = db.prepare(`PRAGMA table_info(${tableName})`).all();
+    return tableInfo.some((col) => col.name === columnName);
+  };
+
+  // Migrate treatment_plans table
+  const treatmentPlanColumns = [
+    { name: 'type', type: 'TEXT' },
+    { name: 'step_order', type: 'INTEGER' },
+    { name: 'phase_name', type: 'TEXT' },
+    { name: 'teeth', type: 'TEXT' },
+    { name: 'date_performed', type: 'TEXT' },
+    { name: 'created_at', type: 'TEXT' }
+  ];
+  
+  treatmentPlanColumns.forEach(({ name, type }) => {
+    if (!columnExists('treatment_plans', name)) {
+      db.prepare(`ALTER TABLE treatment_plans ADD COLUMN ${name} ${type}`).run();
+    }
+  });
+
+  if (!columnExists('prescriptions', 'created_at')) {
+    db.prepare('ALTER TABLE prescriptions ADD COLUMN created_at TEXT').run();
+  }
+
+  if (!columnExists('billing', 'paid_amount')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN paid_amount REAL DEFAULT 0').run();
+  }
+
+  if (!columnExists('patients', 'patient_code')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN patient_code TEXT UNIQUE').run();
+    const patientsWithoutCode = db.prepare('SELECT id FROM patients WHERE patient_code IS NULL ORDER BY id').all();
+    patientsWithoutCode.forEach((patient, index) => {
+      const code = `PT-${String(index + 1).padStart(4, '0')}`;
+      db.prepare('UPDATE patients SET patient_code = ? WHERE id = ?').run(code, patient.id);
+    });
+  }
+
+  // Add tags column to patients table
+  if (!columnExists('patients', 'tags')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN tags TEXT').run();
+  }
+
+  // Add avatar_path column to patients table
+  if (!columnExists('patients', 'avatar_path')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN avatar_path TEXT').run();
+  }
+
+  // Add insurance fields to patients table
+  if (!columnExists('patients', 'insurer_name')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN insurer_name TEXT').run();
+  }
+  if (!columnExists('patients', 'policy_number')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN policy_number TEXT').run();
+  }
+  if (!columnExists('patients', 'coverage_percent')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN coverage_percent REAL DEFAULT 0').run();
+  }
+
+  // Add series_id column to appointments for recurring appointments
+  if (!columnExists('appointments', 'series_id')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN series_id TEXT').run();
+  }
+
+  // Add provider_id column to appointments for multi-provider support
+  if (!columnExists('appointments', 'provider_id')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN provider_id INTEGER').run();
+  }
+
+  // Add chart_condition column to procedure_templates
+  if (!columnExists('procedure_templates', 'chart_condition')) {
+    db.prepare('ALTER TABLE procedure_templates ADD COLUMN chart_condition TEXT').run();
+  }
+
+  // Add procedure fields to appointments table
+  if (!columnExists('appointments', 'procedure_code')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN procedure_code TEXT').run();
+  }
+  if (!columnExists('appointments', 'procedure_name')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN procedure_name TEXT').run();
+  }
+  if (!columnExists('appointments', 'procedure_cost')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN procedure_cost REAL DEFAULT 0').run();
+  }
+
+  // Migrate: add extended billing columns
+  if (!columnExists('billing', 'discount')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN discount REAL DEFAULT 0').run();
+  }
+  if (!columnExists('billing', 'insurance_portion')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN insurance_portion REAL DEFAULT 0').run();
+  }
+  if (!columnExists('billing', 'patient_portion')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN patient_portion REAL DEFAULT 0').run();
+  }
+  if (!columnExists('billing', 'category')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN category TEXT').run();
+  }
+  if (!columnExists('billing', 'notes')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN notes TEXT').run();
+  }
+  if (!columnExists('billing', 'service_date')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN service_date TEXT').run();
+    // Back-fill from created_at date for existing rows
+    db.prepare("UPDATE billing SET service_date = substr(created_at, 1, 10) WHERE service_date IS NULL").run();
+  }
+  if (!columnExists('billing', 'due_date')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN due_date TEXT').run();
+  }
+
+  // Migrate: rename legacy roles (dentist → provider, staff → receptionist)
+  db.prepare("UPDATE users SET role = 'provider' WHERE role = 'dentist'").run();
+  db.prepare("UPDATE users SET role = 'receptionist' WHERE role = 'staff'").run();
+
+  // Migrate: hash any plain-text passwords (bcrypt hashes start with $2b$)
+  const usersWithPlainText = db.prepare(
+    "SELECT id, password FROM users WHERE password NOT LIKE '$2b$%' AND password NOT LIKE '$2a$%'"
+  ).all();
+  const hashStmt = db.prepare('UPDATE users SET password = ? WHERE id = ?');
+  usersWithPlainText.forEach((u) => {
+    const hash = bcrypt.hashSync(u.password, BCRYPT_ROUNDS);
+    hashStmt.run(hash, u.id);
+  });
+
+  // Migrate: add must_change_password column
+  const userTableInfo = db.prepare('PRAGMA table_info(users)').all();
+  if (!userTableInfo.some((col) => col.name === 'must_change_password')) {
+    db.prepare('ALTER TABLE users ADD COLUMN must_change_password INTEGER DEFAULT 0').run();
+    // Mark existing seeded admin to force a password change on first login
+    db.prepare(
+      "UPDATE users SET must_change_password = 1 WHERE username = 'admin' AND name = 'Administrator'"
+    ).run();
+  }
+
+  // Migrate: add confirmed column to appointments
+  if (!columnExists('appointments', 'confirmed')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN confirmed INTEGER DEFAULT 0').run();
+  }
+
+  // Migrate: add procedure-specific note fields to patient_notes
+  if (!columnExists('patient_notes', 'procedure_code')) {
+    db.prepare('ALTER TABLE patient_notes ADD COLUMN procedure_code TEXT').run();
+  }
+  if (!columnExists('patient_notes', 'structured_data')) {
+    db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
+  }
+}
+
+function seedPatients() {
+  const count = db.prepare('SELECT COUNT(*) as count FROM patients').get().count;
+  if (count > 0) return;
+
+  const insert = db.prepare(
+    `INSERT INTO patients (patient_code, first_name, last_name, dob, phone, email, address, medical_history, last_visit, balance)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  seedData.forEach((patient) => {
+    insert.run(
+      patient.patient_code,
+      patient.first_name,
+      patient.last_name,
+      patient.dob,
+      patient.phone,
+      patient.email,
+      patient.address,
+      patient.medical_history,
+      patient.last_visit,
+      patient.balance
+    );
+  });
+}
+
+function seedExpenseCategories() {
+  const count = db.prepare('SELECT COUNT(*) as count FROM expense_categories').get().count;
+  if (count > 0) return;
+
+  const defaultCategories = [
+    { name: 'Inventory Purchase', color: '#3b82f6', icon: 'Inventory2' },
+    { name: 'Equipment', color: '#8b5cf6', icon: 'Build' },
+    { name: 'Utilities', color: '#f59e0b', icon: 'Bolt' },
+    { name: 'Rent', color: '#ef4444', icon: 'Home' },
+    { name: 'Salaries', color: '#10b981', icon: 'People' },
+    { name: 'Lab Fees', color: '#06b6d4', icon: 'Science' },
+    { name: 'Marketing', color: '#ec4899', icon: 'Campaign' },
+    { name: 'Other', color: '#64748b', icon: 'MoreHoriz' }
+  ];
+
+  const insert = db.prepare(
+    'INSERT INTO expense_categories (name, color, icon) VALUES (?, ?, ?)'
+  );
+
+  defaultCategories.forEach((cat) => {
+    insert.run(cat.name, cat.color, cat.icon);
+  });
+}
+
+function seedDefaultUser() {
+  const count = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
+  if (count > 0) return;
+
+  const createdAt = new Date().toISOString();
+  const hash = bcrypt.hashSync('admin123', BCRYPT_ROUNDS);
+  db.prepare(
+    `INSERT INTO users (username, password, name, email, role, must_change_password, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run('admin', hash, 'Administrator', 'admin@dentcare.com', 'admin', 1, createdAt);
+}
+
+// Returns today's date as YYYY-MM-DD in LOCAL time (not UTC).
+// new Date().toISOString() returns UTC which shifts the date by -1 for UTC+ users.
+function localDateStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Helper to convert string IDs to numbers
+const toNumber = (value) => {
+  if (typeof value === 'string') {
+    const parsed = parseInt(value, 10);
+    return Number.isNaN(parsed) ? value : parsed;
+  }
+  return value;
+};
+
+// ============================================
+// Database Query Functions
+// ============================================
+
+function isDatabaseAvailable() {
+  return db !== null;
+}
+
+function getDatabasePath() {
+  if (!db) return 'Not initialized';
+  return path.join(dataPath, 'database.db');
+}
+
+function generatePatientCode() {
+  const result = db.prepare(
+    "SELECT patient_code FROM patients WHERE patient_code LIKE 'PT-%' ORDER BY CAST(SUBSTR(patient_code, 4) AS INTEGER) DESC LIMIT 1"
+  ).get();
+  
+  if (result && result.patient_code) {
+    const match = result.patient_code.match(/PT-(\d+)/);
+    if (match) {
+      const nextNum = parseInt(match[1], 10) + 1;
+      return `PT-${String(nextNum).padStart(4, '0')}`;
+    }
+  }
+  return 'PT-0001';
+}
+
+function findDuplicatePatients(firstName, lastName, phone) {
+  const nameLower = `${firstName || ''} ${lastName || ''}`.trim().toLowerCase();
+  const candidates = db.prepare('SELECT * FROM patients').all();
+  return candidates.filter((p) => {
+    const pName = `${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase();
+    const nameMatch = pName === nameLower;
+    const phoneMatch = phone && p.phone && p.phone.replace(/\D/g, '') === phone.replace(/\D/g, '');
+    return nameMatch || phoneMatch;
+  });
+}
+
+function getPatients() {
+  return db.prepare('SELECT * FROM patients ORDER BY last_name').all();
+}
+
+function getPatientById(id) {
+  return db.prepare('SELECT * FROM patients WHERE id = ?').get(toNumber(id));
+}
+
+function addPatient(patient) {
+  const patientCode = patient.patient_code || generatePatientCode();
+  const stmt = db.prepare(
+    `INSERT INTO patients (patient_code, first_name, last_name, dob, phone, email, address, medical_history, last_visit, balance)
+     VALUES (@patient_code, @first_name, @last_name, @dob, @phone, @email, @address, @medical_history, @last_visit, @balance)`
+  );
+  const result = stmt.run({ ...patient, patient_code: patientCode });
+  return result.lastInsertRowid;
+}
+
+function updatePatient(id, updates) {
+  const stmt = db.prepare(
+    `UPDATE patients
+     SET patient_code = @patient_code,
+         first_name = @first_name,
+         last_name = @last_name,
+         dob = @dob,
+         phone = @phone,
+         email = @email,
+         address = @address,
+         medical_history = @medical_history,
+         last_visit = @last_visit,
+         balance = @balance
+     WHERE id = @id`
+  );
+  stmt.run({ ...updates, id: toNumber(id) });
+}
+
+function deletePatient(id) {
+  const patientId = toNumber(id);
+  const exists = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
+  if (!exists) return { deleted: false };
+  db.transaction(() => {
+    db.prepare('DELETE FROM dental_charts WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM treatment_plans WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM prescriptions WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM billing WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM patient_images WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM appointments WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM patient_notes WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM patient_instructions WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM patient_reminders WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM lab_requests WHERE patient_id = ?').run(patientId);
+    db.prepare('DELETE FROM patients WHERE id = ?').run(patientId);
+  })();
+  return { deleted: true };
+}
+
+function getDentalChart(patientId) {
+  const row = db.prepare('SELECT chart_data FROM dental_charts WHERE patient_id = ?').get(toNumber(patientId));
+  return row ? JSON.parse(row.chart_data) : null;
+}
+
+// Batch query - get all dental charts for backup
+function getAllDentalCharts() {
+  const rows = db.prepare('SELECT patient_id, chart_data FROM dental_charts ORDER BY patient_id').all();
+  return rows.map(row => ({
+    patient_id: row.patient_id,
+    chart_data: JSON.parse(row.chart_data)
+  }));
+}
+
+function upsertDentalChart(patientId, chartData) {
+  const id = toNumber(patientId);
+  const exists = db.prepare('SELECT patient_id FROM dental_charts WHERE patient_id = ?').get(id);
+  const payload = {
+    patient_id: id,
+    chart_data: JSON.stringify(chartData),
+    updated_at: new Date().toISOString()
+  };
+  if (exists) {
+    db.prepare(
+      `UPDATE dental_charts SET chart_data = @chart_data, updated_at = @updated_at WHERE patient_id = @patient_id`
+    ).run(payload);
+  } else {
+    db.prepare(
+      `INSERT INTO dental_charts (patient_id, chart_data, updated_at) VALUES (@patient_id, @chart_data, @updated_at)`
+    ).run(payload);
+  }
+}
+
+function getTreatmentPlans(patientId) {
+  return db.prepare('SELECT * FROM treatment_plans WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+}
+
+// Batch query - get all treatment plans for backup
+function getAllTreatmentPlans() {
+  return db.prepare('SELECT * FROM treatment_plans ORDER BY patient_id, id DESC').all();
+}
+
+function addTreatmentPlan(patientId, plan) {
+  const createdAt = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO treatment_plans (patient_id, procedure_code, procedure_name, status, planned_date, cost, notes, type, step_order, phase_name, teeth, date_performed, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    toNumber(patientId),
+    plan.procedure_code,
+    plan.procedure_name,
+    plan.status,
+    plan.planned_date,
+    plan.cost,
+    plan.notes,
+    plan.type || null,
+    plan.step_order || null,
+    plan.phase_name || null,
+    plan.teeth || null,
+    plan.date_performed || null,
+    createdAt
+  );
+}
+
+function updateTreatmentPlan(id, plan) {
+  db.prepare(
+    `UPDATE treatment_plans SET 
+      procedure_code = ?, procedure_name = ?, status = ?, planned_date = ?, cost = ?, notes = ?,
+      type = ?, step_order = ?, phase_name = ?, teeth = ?, date_performed = ?
+    WHERE id = ?`
+  ).run(
+    plan.procedure_code,
+    plan.procedure_name,
+    plan.status,
+    plan.planned_date,
+    plan.cost,
+    plan.notes,
+    plan.type || null,
+    plan.step_order || null,
+    plan.phase_name || null,
+    plan.teeth || null,
+    plan.date_performed || null,
+    toNumber(id)
+  );
+}
+
+function deleteTreatmentPlan(id) {
+  db.prepare('DELETE FROM treatment_plans WHERE id = ?').run(toNumber(id));
+}
+
+function getPrescriptions(patientId) {
+  return db.prepare('SELECT * FROM prescriptions WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+}
+
+// Batch query - get all prescriptions for backup
+function getAllPrescriptions() {
+  return db.prepare('SELECT * FROM prescriptions ORDER BY patient_id, id DESC').all();
+}
+
+function addPrescription(patientId, prescription) {
+  const createdAt = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO prescriptions (patient_id, medication, dosage, frequency, start_date, end_date, instructions, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    toNumber(patientId),
+    prescription.medication,
+    prescription.dosage,
+    prescription.frequency,
+    prescription.start_date,
+    prescription.end_date,
+    prescription.instructions,
+    createdAt
+  );
+}
+
+function updatePrescription(id, prescription) {
+  db.prepare(
+    `UPDATE prescriptions SET medication = ?, dosage = ?, frequency = ?, start_date = ?, end_date = ?, instructions = ? WHERE id = ?`
+  ).run(
+    prescription.medication,
+    prescription.dosage,
+    prescription.frequency,
+    prescription.start_date,
+    prescription.end_date,
+    prescription.instructions,
+    toNumber(id)
+  );
+}
+
+function deletePrescription(id) {
+  db.prepare('DELETE FROM prescriptions WHERE id = ?').run(toNumber(id));
+}
+
+function getBillingItems(patientId) {
+  return db.prepare('SELECT * FROM billing WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+}
+
+function addBillingItem(patientId, item) {
+  const serviceDate = item.service_date || localDateStr();
+  const result = db.prepare(
+    `INSERT INTO billing
+       (patient_id, description, amount, paid_amount, discount, insurance_portion, patient_portion,
+        status, category, notes, service_date, due_date, created_at)
+     VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    toNumber(patientId),
+    item.description,
+    item.amount,
+    item.discount || 0,
+    item.insurance_portion || 0,
+    item.patient_portion || 0,
+    item.status || 'unpaid',
+    item.category || null,
+    item.notes || null,
+    serviceDate,
+    item.due_date || null,
+    new Date().toISOString()
+  );
+  return result.lastInsertRowid;
+}
+
+function updateBillingItem(id, updates) {
+  const allowed = ['description', 'amount', 'discount', 'insurance_portion', 'patient_portion',
+                   'status', 'category', 'notes', 'service_date', 'due_date', 'paid_amount'];
+  const fields = [];
+  const values = [];
+  for (const key of allowed) {
+    if (key in updates) {
+      fields.push(`${key} = ?`);
+      values.push(updates[key]);
+    }
+  }
+  if (fields.length === 0) return;
+  values.push(toNumber(id));
+  db.prepare(`UPDATE billing SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+}
+
+function updateBillingStatus(id, status, paidAmount) {
+  if (paidAmount !== null && paidAmount !== undefined) {
+    db.prepare('UPDATE billing SET status = ?, paid_amount = COALESCE(paid_amount, 0) + ? WHERE id = ?').run(status, parseFloat(paidAmount), toNumber(id));
+  } else {
+    db.prepare('UPDATE billing SET status = ? WHERE id = ?').run(status, toNumber(id));
+  }
+}
+
+function deleteBillingItem(id) {
+  db.prepare('DELETE FROM billing WHERE id = ?').run(toNumber(id));
+}
+
+function getPatientImages(patientId) {
+  return db.prepare('SELECT * FROM patient_images WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+}
+
+// Batch query - get all patient images for backup
+function getAllPatientImages() {
+  return db.prepare('SELECT * FROM patient_images ORDER BY patient_id, id DESC').all();
+}
+
+function addPatientImage(patientId, image) {
+  db.prepare(
+    `INSERT INTO patient_images (patient_id, file_name, file_path, category, created_at)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(toNumber(patientId), image.file_name, image.file_path, image.category, new Date().toISOString());
+}
+
+function deletePatientImage(id) {
+  db.prepare('DELETE FROM patient_images WHERE id = ?').run(toNumber(id));
+}
+
+function getAppointments(date) {
+  if (date) {
+    return db.prepare('SELECT * FROM appointments WHERE appointment_date = ? ORDER BY appointment_time').all(date);
+  }
+  return db.prepare('SELECT * FROM appointments ORDER BY appointment_date, appointment_time').all();
+}
+
+function getAppointmentsByPatient(patientId) {
+  return db.prepare('SELECT * FROM appointments WHERE patient_id = ? ORDER BY appointment_date DESC, appointment_time DESC').all(toNumber(patientId));
+}
+
+function addAppointment(appointment) {
+  return db.transaction(() => {
+    // Atomically check for conflict then insert to prevent double-booking race conditions
+    const conflict = checkAppointmentConflict(
+      appointment.appointment_date,
+      appointment.appointment_time,
+      appointment.duration,
+      null
+    );
+    if (conflict) {
+      const err = new Error('Appointment time conflicts with an existing appointment');
+      err.code = 'CONFLICT';
+      err.conflict = conflict;
+      throw err;
+    }
+    const stmt = db.prepare(
+      `INSERT INTO appointments (patient_id, appointment_date, appointment_time, duration, type, notes, status, series_id, provider_id, procedure_code, procedure_name, procedure_cost, confirmed, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const result = stmt.run(
+      toNumber(appointment.patient_id),
+      appointment.appointment_date,
+      appointment.appointment_time,
+      appointment.duration || 30,
+      appointment.type,
+      appointment.notes,
+      appointment.status || 'scheduled',
+      appointment.series_id || null,
+      appointment.provider_id ? toNumber(appointment.provider_id) : null,
+      appointment.procedure_code || null,
+      appointment.procedure_name || null,
+      appointment.procedure_cost || 0,
+      appointment.confirmed ? 1 : 0,
+      new Date().toISOString()
+    );
+    return result.lastInsertRowid;
+  })();
+}
+
+function updateAppointment(id, updates) {
+  db.prepare(
+    `UPDATE appointments
+     SET patient_id = @patient_id,
+         appointment_date = @appointment_date,
+         appointment_time = @appointment_time,
+         duration = @duration,
+         type = @type,
+         notes = @notes,
+         status = @status,
+         provider_id = @provider_id,
+         procedure_code = @procedure_code,
+         procedure_name = @procedure_name,
+         procedure_cost = @procedure_cost,
+         confirmed = @confirmed
+     WHERE id = @id`
+  ).run({
+    ...updates,
+    id: toNumber(id),
+    provider_id: updates.provider_id ? toNumber(updates.provider_id) : null,
+    procedure_code: updates.procedure_code || null,
+    procedure_name: updates.procedure_name || null,
+    procedure_cost: updates.procedure_cost || 0,
+    confirmed: updates.confirmed ? 1 : 0
+  });
+}
+
+function toggleAppointmentConfirmed(id, confirmed) {
+  db.prepare('UPDATE appointments SET confirmed = ? WHERE id = ?').run(confirmed ? 1 : 0, toNumber(id));
+}
+
+function deleteAppointment(id) {
+  db.prepare('DELETE FROM appointments WHERE id = ?').run(toNumber(id));
+}
+
+function getAppointmentsBySeries(seriesId) {
+  return db.prepare(
+    'SELECT * FROM appointments WHERE series_id = ? ORDER BY appointment_date, appointment_time'
+  ).all(seriesId);
+}
+
+function updateAppointmentSeries(seriesId, updates, fromDate) {
+  // Update all appointments in the series on or after fromDate (or all if fromDate is null)
+  const base = {
+    appointment_time: updates.appointment_time,
+    duration: updates.duration,
+    type: updates.type,
+    notes: updates.notes,
+    provider_id: updates.provider_id ? toNumber(updates.provider_id) : null,
+    procedure_code: updates.procedure_code || null,
+    procedure_name: updates.procedure_name || null,
+    procedure_cost: updates.procedure_cost || 0
+  };
+  if (fromDate) {
+    db.prepare(
+      `UPDATE appointments
+       SET appointment_time = @appointment_time,
+           duration = @duration,
+           type = @type,
+           notes = @notes,
+           provider_id = @provider_id,
+           procedure_code = @procedure_code,
+           procedure_name = @procedure_name,
+           procedure_cost = @procedure_cost
+       WHERE series_id = @series_id AND appointment_date >= @from_date`
+    ).run({ ...base, series_id: seriesId, from_date: fromDate });
+  } else {
+    db.prepare(
+      `UPDATE appointments
+       SET appointment_time = @appointment_time,
+           duration = @duration,
+           type = @type,
+           notes = @notes,
+           provider_id = @provider_id,
+           procedure_code = @procedure_code,
+           procedure_name = @procedure_name,
+           procedure_cost = @procedure_cost
+       WHERE series_id = @series_id`
+    ).run({ ...base, series_id: seriesId });
+  }
+}
+
+function deleteAppointmentSeries(seriesId, fromDate) {
+  if (fromDate) {
+    db.prepare(
+      'DELETE FROM appointments WHERE series_id = ? AND appointment_date >= ?'
+    ).run(seriesId, fromDate);
+  } else {
+    db.prepare('DELETE FROM appointments WHERE series_id = ?').run(seriesId);
+  }
+}
+
+function checkAppointmentConflict(date, time, duration, excludeId) {
+  // Use a single SQL query with JOIN for better performance
+  const appointments = db.prepare(
+    `SELECT appointments.*,
+            (patients.first_name || ' ' || patients.last_name) as patient_name
+     FROM appointments
+     LEFT JOIN patients ON appointments.patient_id = patients.id
+     WHERE appointments.appointment_date = ?
+     ORDER BY appointments.appointment_time`
+  ).all(date);
+
+  const timeToMinutes = (timeStr) => {
+    const [hours, minutes] = timeStr.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+
+  const newStart = timeToMinutes(time);
+  const newEnd = newStart + (duration || 30);
+
+  for (const apt of appointments) {
+    if (excludeId && apt.id === toNumber(excludeId)) continue;
+
+    const aptStart = timeToMinutes(apt.appointment_time);
+    const aptEnd = aptStart + (apt.duration || 30);
+
+    if (newStart < aptEnd && newEnd > aptStart) {
+      return {
+        ...apt,
+        patient_name: apt.patient_name || `Patient #${apt.patient_id}`
+      };
+    }
+  }
+  return null;
+}
+
+function getPatientNotes(patientId) {
+  return db.prepare('SELECT * FROM patient_notes WHERE patient_id = ? ORDER BY created_at DESC').all(toNumber(patientId));
+}
+
+function addPatientNote(patientId, note) {
+  const createdAt = new Date().toISOString();
+  const structuredData = note.structured_data
+    ? (typeof note.structured_data === 'string' ? note.structured_data : JSON.stringify(note.structured_data))
+    : null;
+  const result = db.prepare(
+    `INSERT INTO patient_notes (patient_id, note, note_type, procedure_code, structured_data, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(toNumber(patientId), note.note, note.note_type || 'general', note.procedure_code || null, structuredData, createdAt);
+  return { id: result.lastInsertRowid, ...note, patient_id: toNumber(patientId), created_at: createdAt };
+}
+
+function updatePatientNote(noteId, updates) {
+  const structuredData = updates.structured_data
+    ? (typeof updates.structured_data === 'string' ? updates.structured_data : JSON.stringify(updates.structured_data))
+    : null;
+  db.prepare(
+    `UPDATE patient_notes SET note = ?, note_type = ?, procedure_code = ?, structured_data = ? WHERE id = ?`
+  ).run(updates.note, updates.note_type, updates.procedure_code || null, structuredData, toNumber(noteId));
+}
+
+function deletePatientNote(noteId) {
+  db.prepare('DELETE FROM patient_notes WHERE id = ?').run(toNumber(noteId));
+}
+
+// ============================================
+// Patient Instructions Functions
+// ============================================
+
+function getPatientInstructions(patientId) {
+  return db.prepare(
+    `SELECT pi.*, u.name as issued_by_name
+     FROM patient_instructions pi
+     LEFT JOIN users u ON pi.issued_by = u.id
+     WHERE pi.patient_id = ?
+     ORDER BY pi.issued_at DESC`
+  ).all(toNumber(patientId));
+}
+
+function addPatientInstruction(patientId, record) {
+  const issuedAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO patient_instructions
+       (patient_id, template_id, template_name, template_name_ar, language, custom_note, issued_by, issued_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    toNumber(patientId),
+    record.template_id,
+    record.template_name || null,
+    record.template_name_ar || null,
+    record.language || 'both',
+    record.custom_note || null,
+    record.issued_by ? toNumber(record.issued_by) : null,
+    issuedAt
+  );
+  return { id: result.lastInsertRowid, patient_id: toNumber(patientId), ...record, issued_at: issuedAt };
+}
+
+function deletePatientInstruction(id) {
+  db.prepare('DELETE FROM patient_instructions WHERE id = ?').run(toNumber(id));
+}
+
+// ─── Patient Reminders ───────────────────────────────────────────────────────
+
+function getPatientReminders(patientId) {
+  return db.prepare(
+    `SELECT pr.*, p.first_name, p.last_name, p.patient_code
+     FROM patient_reminders pr
+     JOIN patients p ON pr.patient_id = p.id
+     WHERE pr.patient_id = ?
+     ORDER BY
+       CASE pr.status WHEN 'pending' THEN 0 ELSE 1 END,
+       pr.due_date ASC,
+       CASE pr.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END`
+  ).all(toNumber(patientId));
+}
+
+function getAllPendingReminders() {
+  const today = localDateStr();
+  return db.prepare(
+    `SELECT pr.*, p.first_name, p.last_name, p.patient_code
+     FROM patient_reminders pr
+     JOIN patients p ON pr.patient_id = p.id
+     WHERE pr.status = 'pending'
+     ORDER BY
+       CASE WHEN pr.due_date < ? THEN 0 ELSE 1 END,
+       pr.due_date ASC,
+       CASE pr.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END`
+  ).all(today);
+}
+
+function getPendingReminderCount() {
+  return db.prepare(
+    'SELECT COUNT(*) as count FROM patient_reminders WHERE status = \'pending\''
+  ).get().count;
+}
+
+function addPatientReminder(patientId, reminder) {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO patient_reminders
+       (patient_id, type, title, due_date, due_time, priority, status, notes, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
+  ).run(
+    toNumber(patientId),
+    reminder.type || 'other',
+    reminder.title,
+    reminder.due_date,
+    reminder.due_time || null,
+    reminder.priority || 'normal',
+    reminder.notes || null,
+    reminder.created_by ? toNumber(reminder.created_by) : null,
+    createdAt
+  );
+  return { id: result.lastInsertRowid, patient_id: toNumber(patientId), ...reminder, status: 'pending', created_at: createdAt };
+}
+
+function updateReminderStatus(id, status) {
+  const completedAt = status === 'completed' ? new Date().toISOString() : null;
+  db.prepare(
+    'UPDATE patient_reminders SET status = ?, completed_at = ? WHERE id = ?'
+  ).run(status, completedAt, toNumber(id));
+}
+
+function updateReminder(id, updates) {
+  db.prepare(
+    `UPDATE patient_reminders
+     SET type = ?, title = ?, due_date = ?, due_time = ?, priority = ?, notes = ?
+     WHERE id = ?`
+  ).run(
+    updates.type,
+    updates.title,
+    updates.due_date,
+    updates.due_time || null,
+    updates.priority || 'normal',
+    updates.notes || null,
+    toNumber(id)
+  );
+}
+
+function deleteReminder(id) {
+  db.prepare('DELETE FROM patient_reminders WHERE id = ?').run(toNumber(id));
+}
+
+// Analytics
+function getPatientCount() {
+  return db.prepare('SELECT COUNT(*) as count FROM patients').get().count;
+}
+
+function getTodayAppointmentCount() {
+  const today = localDateStr();
+  return db.prepare('SELECT COUNT(*) as count FROM appointments WHERE appointment_date = ?').get(today).count;
+}
+
+function getPendingBillingTotal() {
+  const result = db.prepare("SELECT SUM(amount) as total FROM billing WHERE status != 'paid'").get();
+  return result.total || 0;
+}
+
+function getUpcomingAppointments(limit) {
+  const today = localDateStr();
+  return db.prepare(
+    `SELECT * FROM appointments WHERE appointment_date >= ? AND status = 'scheduled' ORDER BY appointment_date, appointment_time LIMIT ?`
+  ).all(today, limit || 5);
+}
+
+function getRecentPatients(limit) {
+  return db.prepare('SELECT * FROM patients ORDER BY last_visit DESC LIMIT ?').all(limit || 5);
+}
+
+function getAllBillingItems() {
+  return db.prepare(
+    `SELECT billing.*, patients.first_name, patients.last_name, patients.phone,
+     (patients.first_name || ' ' || patients.last_name) as patient_name,
+     patients.patient_code
+     FROM billing
+     LEFT JOIN patients ON billing.patient_id = patients.id
+     ORDER BY COALESCE(billing.service_date, billing.created_at) DESC`
+  ).all();
+}
+
+function getBillingStats() {
+  const now = new Date();
+  const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  
+  const outstanding = db.prepare("SELECT SUM(amount) as total FROM billing WHERE status != 'paid'").get();
+  const paid = db.prepare("SELECT SUM(amount) as total FROM billing WHERE status = 'paid' AND created_at >= ?").get(startOfMonth);
+  
+  return {
+    totalOutstanding: outstanding.total || 0,
+    paidThisMonth: paid.total || 0
+  };
+}
+
+function getAppointmentStats() {
+  const total = db.prepare('SELECT COUNT(*) as count FROM appointments').get().count;
+  const completed = db.prepare("SELECT COUNT(*) as count FROM appointments WHERE status = 'completed'").get().count;
+  const cancelled = db.prepare("SELECT COUNT(*) as count FROM appointments WHERE status = 'cancelled'").get().count;
+  return { total, completed, cancelled };
+}
+
+function getTreatmentStats() {
+  return db.prepare(
+    `SELECT procedure_name as name, COUNT(*) as count 
+     FROM treatment_plans 
+     GROUP BY procedure_name 
+     ORDER BY count DESC 
+     LIMIT 5`
+  ).all();
+}
+
+// Procedure Templates
+function getProcedureTemplates() {
+  return db.prepare('SELECT * FROM procedure_templates ORDER BY category, code').all();
+}
+
+function getProcedureTemplateByCode(code) {
+  return db.prepare('SELECT * FROM procedure_templates WHERE code = ?').get(code) || null;
+}
+
+function addProcedureTemplate(template) {
+  const createdAt = new Date().toISOString();
+  // Use INSERT OR IGNORE to avoid duplicate key errors
+  const result = db.prepare(
+    `INSERT OR IGNORE INTO procedure_templates (code, name, category, cost, is_custom, created_at, chart_condition) VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    template.code,
+    template.name,
+    template.category || null,
+    template.cost || 0,
+    template.is_custom !== undefined ? template.is_custom : 1,
+    createdAt,
+    template.chart_condition || null
+  );
+  return result.lastInsertRowid;
+}
+
+function updateProcedureTemplate(id, template) {
+  db.prepare(
+    `UPDATE procedure_templates SET code = ?, name = ?, category = ?, cost = ?, chart_condition = ? WHERE id = ?`
+  ).run(template.code, template.name, template.category || null, template.cost || 0, template.chart_condition || null, toNumber(id));
+}
+
+function deleteProcedureTemplate(id) {
+  db.prepare('DELETE FROM procedure_templates WHERE id = ?').run(toNumber(id));
+}
+
+function deleteBuiltInProcedureTemplates() {
+  const result = db.prepare('DELETE FROM procedure_templates WHERE is_custom = 0 OR is_custom IS NULL').run();
+  return result.changes;
+}
+
+function getProcedureTemplateCount() {
+  return db.prepare('SELECT COUNT(*) as count FROM procedure_templates').get().count;
+}
+
+function seedProcedureTemplates(procedures) {
+  const count = getProcedureTemplateCount();
+  if (count > 0) return false;
+
+  procedures.forEach((proc) => {
+    addProcedureTemplate({
+      code: proc.code,
+      name: proc.name,
+      category: proc.category,
+      cost: proc.cost,
+      is_custom: 0
+    });
+  });
+  return true;
+}
+
+function getBillingBalance(id) {
+  const item = db.prepare('SELECT amount, paid_amount FROM billing WHERE id = ?').get(toNumber(id));
+  if (item) {
+    return parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0);
+  }
+  return 0;
+}
+
+// ============================================
+// Inventory Functions
+// ============================================
+
+function getInventoryItems() {
+  return db.prepare('SELECT * FROM inventory ORDER BY category, name').all();
+}
+
+function getInventoryItemById(id) {
+  return db.prepare('SELECT * FROM inventory WHERE id = ?').get(toNumber(id)) || null;
+}
+
+function addInventoryItem(item) {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO inventory (name, category, quantity, unit, min_stock_level, unit_cost, supplier, notes, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    item.name,
+    item.category || null,
+    item.quantity || 0,
+    item.unit || null,
+    item.min_stock_level || 0,
+    item.unit_cost || 0,
+    item.supplier || null,
+    item.notes || null,
+    createdAt,
+    createdAt
+  );
+  return result.lastInsertRowid;
+}
+
+function updateInventoryItem(id, item) {
+  const updatedAt = new Date().toISOString();
+  db.prepare(
+    `UPDATE inventory SET name = ?, category = ?, quantity = ?, unit = ?, min_stock_level = ?, unit_cost = ?, supplier = ?, notes = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(
+    item.name,
+    item.category || null,
+    item.quantity || 0,
+    item.unit || null,
+    item.min_stock_level || 0,
+    item.unit_cost || 0,
+    item.supplier || null,
+    item.notes || null,
+    updatedAt,
+    toNumber(id)
+  );
+}
+
+function deleteInventoryItem(id) {
+  db.prepare('DELETE FROM inventory WHERE id = ?').run(toNumber(id));
+}
+
+function adjustInventoryStock(id, adjustment) {
+  const updatedAt = new Date().toISOString();
+  db.prepare(
+    'UPDATE inventory SET quantity = quantity + ?, updated_at = ? WHERE id = ?'
+  ).run(adjustment, updatedAt, toNumber(id));
+}
+
+function getLowStockItems() {
+  return db.prepare(
+    'SELECT * FROM inventory WHERE quantity <= min_stock_level AND min_stock_level > 0 ORDER BY quantity ASC'
+  ).all();
+}
+
+// ============================================
+// Expense Categories Functions
+// ============================================
+
+function getExpenseCategories() {
+  return db.prepare('SELECT * FROM expense_categories ORDER BY name').all();
+}
+
+function addExpenseCategory(category) {
+  const result = db.prepare(
+    'INSERT OR IGNORE INTO expense_categories (name, color, icon) VALUES (?, ?, ?)'
+  ).run(category.name, category.color || '#64748b', category.icon || null);
+  return result.lastInsertRowid;
+}
+
+function updateExpenseCategory(id, category) {
+  db.prepare(
+    'UPDATE expense_categories SET name = ?, color = ?, icon = ? WHERE id = ?'
+  ).run(category.name, category.color || '#64748b', category.icon || null, toNumber(id));
+}
+
+function deleteExpenseCategory(id) {
+  db.prepare('DELETE FROM expense_categories WHERE id = ?').run(toNumber(id));
+}
+
+// ============================================
+// Expenses Functions
+// ============================================
+
+function getExpenses(dateRange = null) {
+  if (dateRange && dateRange.start && dateRange.end) {
+    return db.prepare(
+      `SELECT expenses.*, inventory.name as inventory_name
+       FROM expenses
+       LEFT JOIN inventory ON expenses.inventory_id = inventory.id
+       WHERE expense_date BETWEEN ? AND ?
+       ORDER BY expense_date DESC, created_at DESC`
+    ).all(dateRange.start, dateRange.end);
+  }
+  return db.prepare(
+    `SELECT expenses.*, inventory.name as inventory_name
+     FROM expenses
+     LEFT JOIN inventory ON expenses.inventory_id = inventory.id
+     ORDER BY expense_date DESC, created_at DESC`
+  ).all();
+}
+
+function getExpenseById(id) {
+  return db.prepare(
+    `SELECT expenses.*, inventory.name as inventory_name
+     FROM expenses
+     LEFT JOIN inventory ON expenses.inventory_id = inventory.id
+     WHERE expenses.id = ?`
+  ).get(toNumber(id)) || null;
+}
+
+function addExpense(expense) {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO expenses (category, description, amount, expense_date, inventory_id, receipt_ref, notes, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    expense.category,
+    expense.description || null,
+    expense.amount,
+    expense.expense_date || createdAt.split('T')[0],
+    expense.inventory_id || null,
+    expense.receipt_ref || null,
+    expense.notes || null,
+    createdAt
+  );
+  return result.lastInsertRowid;
+}
+
+function updateExpense(id, expense) {
+  db.prepare(
+    `UPDATE expenses SET category = ?, description = ?, amount = ?, expense_date = ?, inventory_id = ?, receipt_ref = ?, notes = ?
+     WHERE id = ?`
+  ).run(
+    expense.category,
+    expense.description || null,
+    expense.amount,
+    expense.expense_date || null,
+    expense.inventory_id || null,
+    expense.receipt_ref || null,
+    expense.notes || null,
+    toNumber(id)
+  );
+}
+
+function deleteExpense(id) {
+  db.prepare('DELETE FROM expenses WHERE id = ?').run(toNumber(id));
+}
+
+function getExpensesByCategory(category, dateRange = null) {
+  if (dateRange && dateRange.start && dateRange.end) {
+    return db.prepare(
+      'SELECT * FROM expenses WHERE category = ? AND expense_date BETWEEN ? AND ? ORDER BY expense_date DESC'
+    ).all(category, dateRange.start, dateRange.end);
+  }
+  return db.prepare('SELECT * FROM expenses WHERE category = ? ORDER BY expense_date DESC').all(category);
+}
+
+function getExpenseSummary(dateRange = null) {
+  let query = `
+    SELECT category, SUM(amount) as total, COUNT(*) as count
+    FROM expenses
+  `;
+  
+  if (dateRange && dateRange.start && dateRange.end) {
+    query += ` WHERE expense_date BETWEEN ? AND ?`;
+    query += ` GROUP BY category ORDER BY total DESC`;
+    return db.prepare(query).all(dateRange.start, dateRange.end);
+  }
+  
+  query += ` GROUP BY category ORDER BY total DESC`;
+  return db.prepare(query).all();
+}
+
+function getTotalExpenses(dateRange = null) {
+  if (dateRange && dateRange.start && dateRange.end) {
+    const result = db.prepare(
+      'SELECT SUM(amount) as total FROM expenses WHERE expense_date BETWEEN ? AND ?'
+    ).get(dateRange.start, dateRange.end);
+    return result.total || 0;
+  }
+  const result = db.prepare('SELECT SUM(amount) as total FROM expenses').get();
+  return result.total || 0;
+}
+
+// ============================================
+// Labs Functions
+// ============================================
+
+function getLabs() {
+  return db.prepare('SELECT * FROM labs ORDER BY name').all();
+}
+
+function getLabById(id) {
+  return db.prepare('SELECT * FROM labs WHERE id = ?').get(toNumber(id)) || null;
+}
+
+function addLab(lab) {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO labs (name, contact_person, phone, email, address, notes, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    lab.name,
+    lab.contact_person || null,
+    lab.phone || null,
+    lab.email || null,
+    lab.address || null,
+    lab.notes || null,
+    createdAt
+  );
+  return result.lastInsertRowid;
+}
+
+function updateLab(id, lab) {
+  db.prepare(
+    `UPDATE labs SET name = ?, contact_person = ?, phone = ?, email = ?, address = ?, notes = ?
+     WHERE id = ?`
+  ).run(
+    lab.name,
+    lab.contact_person || null,
+    lab.phone || null,
+    lab.email || null,
+    lab.address || null,
+    lab.notes || null,
+    toNumber(id)
+  );
+}
+
+function deleteLab(id) {
+  db.prepare('DELETE FROM labs WHERE id = ?').run(toNumber(id));
+}
+
+// ============================================
+// Lab Requests Functions
+// ============================================
+
+function getLabRequests(patientId = null) {
+  if (patientId) {
+    return db.prepare(
+      `SELECT lab_requests.*, 
+              patients.first_name, patients.last_name,
+              (patients.first_name || ' ' || patients.last_name) as patient_name,
+              labs.name as lab_name
+       FROM lab_requests
+       LEFT JOIN patients ON lab_requests.patient_id = patients.id
+       LEFT JOIN labs ON lab_requests.lab_id = labs.id
+       WHERE lab_requests.patient_id = ?
+       ORDER BY lab_requests.created_at DESC`
+    ).all(toNumber(patientId));
+  }
+  return db.prepare(
+    `SELECT lab_requests.*, 
+            patients.first_name, patients.last_name,
+            (patients.first_name || ' ' || patients.last_name) as patient_name,
+            labs.name as lab_name
+     FROM lab_requests
+     LEFT JOIN patients ON lab_requests.patient_id = patients.id
+     LEFT JOIN labs ON lab_requests.lab_id = labs.id
+     ORDER BY lab_requests.created_at DESC`
+  ).all();
+}
+
+function getLabRequestById(id) {
+  return db.prepare(
+    `SELECT lab_requests.*, 
+            patients.first_name, patients.last_name, patients.dob,
+            (patients.first_name || ' ' || patients.last_name) as patient_name,
+            labs.name as lab_name, labs.phone as lab_phone, labs.email as lab_email, labs.address as lab_address
+     FROM lab_requests
+     LEFT JOIN patients ON lab_requests.patient_id = patients.id
+     LEFT JOIN labs ON lab_requests.lab_id = labs.id
+     WHERE lab_requests.id = ?`
+  ).get(toNumber(id)) || null;
+}
+
+function addLabRequest(request) {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO lab_requests (patient_id, lab_id, request_type, teeth, shade, material, due_date, status, special_instructions, cost, sent_date, received_date, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    toNumber(request.patient_id),
+    request.lab_id ? toNumber(request.lab_id) : null,
+    request.request_type,
+    request.teeth || null,
+    request.shade || null,
+    request.material || null,
+    request.due_date || null,
+    request.status || 'pending',
+    request.special_instructions || null,
+    request.cost || null,
+    request.sent_date || null,
+    request.received_date || null,
+    createdAt
+  );
+  return result.lastInsertRowid;
+}
+
+function updateLabRequest(id, request) {
+  db.prepare(
+    `UPDATE lab_requests SET lab_id = ?, request_type = ?, teeth = ?, shade = ?, material = ?, due_date = ?, status = ?, special_instructions = ?, cost = ?, sent_date = ?, received_date = ?
+     WHERE id = ?`
+  ).run(
+    request.lab_id ? toNumber(request.lab_id) : null,
+    request.request_type,
+    request.teeth || null,
+    request.shade || null,
+    request.material || null,
+    request.due_date || null,
+    request.status || 'pending',
+    request.special_instructions || null,
+    request.cost || null,
+    request.sent_date || null,
+    request.received_date || null,
+    toNumber(id)
+  );
+}
+
+function deleteLabRequest(id) {
+  db.prepare('DELETE FROM lab_requests WHERE id = ?').run(toNumber(id));
+}
+
+function getLabRequestsByStatus(status) {
+  return db.prepare(
+    `SELECT lab_requests.*, 
+            patients.first_name, patients.last_name,
+            (patients.first_name || ' ' || patients.last_name) as patient_name,
+            labs.name as lab_name
+     FROM lab_requests
+     LEFT JOIN patients ON lab_requests.patient_id = patients.id
+     LEFT JOIN labs ON lab_requests.lab_id = labs.id
+     WHERE lab_requests.status = ?
+     ORDER BY lab_requests.due_date ASC`
+  ).all(status);
+}
+
+function getPendingLabRequests() {
+  return db.prepare(
+    `SELECT lab_requests.*, 
+            patients.first_name, patients.last_name,
+            (patients.first_name || ' ' || patients.last_name) as patient_name,
+            labs.name as lab_name
+     FROM lab_requests
+     LEFT JOIN patients ON lab_requests.patient_id = patients.id
+     LEFT JOIN labs ON lab_requests.lab_id = labs.id
+     WHERE lab_requests.status NOT IN ('received', 'delivered')
+     ORDER BY lab_requests.due_date ASC`
+  ).all();
+}
+
+function getLabRequestCount() {
+  return db.prepare('SELECT COUNT(*) as count FROM lab_requests').get().count;
+}
+
+function getPendingLabRequestCount() {
+  return db.prepare(
+    "SELECT COUNT(*) as count FROM lab_requests WHERE status NOT IN ('received', 'delivered')"
+  ).get().count;
+}
+
+// ============================================
+// Settings Functions
+// ============================================
+
+function getSetting(key) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : null;
+}
+
+function setSetting(key, value) {
+  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, value);
+}
+
+function getClinicInfo() {
+  const value = getSetting('clinicInfo');
+  if (value) {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function setClinicInfo(info) {
+  setSetting('clinicInfo', JSON.stringify(info));
+}
+
+// ============================================
+// Users Functions
+// ============================================
+
+function getUsers() {
+  return db.prepare('SELECT * FROM users ORDER BY name').all();
+}
+
+function getUserById(id) {
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(toNumber(id)) || null;
+}
+
+function getUserByUsername(username) {
+  return db.prepare('SELECT * FROM users WHERE username = ?').get(username) || null;
+}
+
+async function addUser(user) {
+  const createdAt = new Date().toISOString();
+  const passwordHash = await bcrypt.hash(user.password, BCRYPT_ROUNDS);
+  const result = db.prepare(
+    `INSERT INTO users (username, password, name, email, role, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(
+    user.username,
+    passwordHash,
+    user.name || null,
+    user.email || null,
+    user.role || 'receptionist',
+    createdAt
+  );
+  return result.lastInsertRowid;
+}
+
+async function updateUser(id, user) {
+  // Build dynamic update query
+  const fields = [];
+  const values = [];
+
+  if (user.name !== undefined) {
+    fields.push('name = ?');
+    values.push(user.name);
+  }
+  if (user.email !== undefined) {
+    fields.push('email = ?');
+    values.push(user.email);
+  }
+  if (user.role !== undefined) {
+    fields.push('role = ?');
+    values.push(user.role);
+  }
+  if (user.password !== undefined) {
+    fields.push('password = ?');
+    values.push(await bcrypt.hash(user.password, BCRYPT_ROUNDS));
+  }
+
+  if (fields.length === 0) return;
+
+  values.push(toNumber(id));
+  db.prepare(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+}
+
+function deleteUser(id) {
+  db.prepare('DELETE FROM users WHERE id = ?').run(toNumber(id));
+}
+
+async function authenticateUser(username, password) {
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (!user) return null;
+  const isValid = await bcrypt.compare(password, user.password);
+  if (!isValid) return null;
+  // Return user without password hash
+  const { password: _pw, ...safeUser } = user;
+  return safeUser;
+}
+
+async function changePassword(userId, currentPassword, newPassword) {
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(toNumber(userId));
+  if (!user) return { success: false, error: 'User not found' };
+  const isValid = await bcrypt.compare(currentPassword, user.password);
+  if (!isValid) return { success: false, error: 'Current password is incorrect' };
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  db.prepare('UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?')
+    .run(newHash, toNumber(userId));
+  return { success: true };
+}
+
+// ============================================
+// Activity Log Functions
+// ============================================
+
+const ACTIVITY_LOG_MAX = 5000;
+const ACTIVITY_LOG_TRIM = 4000; // trim to this size when limit is hit
+
+function logActivity(activity) {
+  const timestamp = activity.timestamp || new Date().toISOString();
+  db.prepare(
+    `INSERT INTO activity_log (user_id, username, action, description, timestamp)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(
+    activity.user_id || null,
+    activity.username || null,
+    activity.action,
+    activity.description || null,
+    timestamp
+  );
+  // Rotate log when it exceeds the maximum
+  const count = db.prepare('SELECT COUNT(*) as count FROM activity_log').get().count;
+  if (count > ACTIVITY_LOG_MAX) {
+    db.prepare(
+      `DELETE FROM activity_log WHERE id IN (
+         SELECT id FROM activity_log ORDER BY timestamp ASC LIMIT ?
+       )`
+    ).run(count - ACTIVITY_LOG_TRIM);
+  }
+}
+
+function getActivityLog(limit = 100, userId = null, action = null, offset = 0) {
+  let query = 'SELECT * FROM activity_log WHERE 1=1';
+  const params = [];
+  if (userId) { query += ' AND user_id = ?'; params.push(toNumber(userId)); }
+  if (action) { query += ' AND action LIKE ?'; params.push(`%${action}%`); }
+  query += ' ORDER BY timestamp DESC LIMIT ? OFFSET ?';
+  params.push(limit, offset);
+  return db.prepare(query).all(...params);
+}
+
+function countActivityLog(userId = null, action = null) {
+  let query = 'SELECT COUNT(*) as count FROM activity_log WHERE 1=1';
+  const params = [];
+  if (userId) { query += ' AND user_id = ?'; params.push(toNumber(userId)); }
+  if (action) { query += ' AND action LIKE ?'; params.push(`%${action}%`); }
+  return db.prepare(query).get(...params).count;
+}
+
+function getOverdueBillingPatients(daysPastDue = 30) {
+  const row = db.prepare(`
+    SELECT
+      COUNT(DISTINCT patient_id) AS patient_count,
+      COALESCE(SUM(amount - COALESCE(paid_amount, 0)), 0) AS total_amount
+    FROM billing
+    WHERE status != 'paid'
+      AND (
+        (due_date IS NOT NULL AND due_date != '' AND due_date < date('now'))
+        OR (
+          (due_date IS NULL OR due_date = '')
+          AND service_date IS NOT NULL AND service_date != ''
+          AND service_date < date('now', '-' || ? || ' days')
+        )
+      )
+  `).get(daysPastDue);
+  return { patientCount: row?.patient_count || 0, totalAmount: row?.total_amount || 0 };
+}
+
+// ============================================
+// Providers Functions
+// ============================================
+
+function getProviders() {
+  return db.prepare('SELECT * FROM providers ORDER BY name').all();
+}
+
+function getProviderById(id) {
+  return db.prepare('SELECT * FROM providers WHERE id = ?').get(toNumber(id)) || null;
+}
+
+function addProvider(provider) {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO providers (name, title, specialty, phone, email, color, is_active, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    provider.name,
+    provider.title || null,
+    provider.specialty || null,
+    provider.phone || null,
+    provider.email || null,
+    provider.color || '#0ea5e9',
+    provider.is_active !== undefined ? provider.is_active : 1,
+    createdAt
+  );
+  return result.lastInsertRowid;
+}
+
+function updateProvider(id, provider) {
+  db.prepare(
+    `UPDATE providers SET name = ?, title = ?, specialty = ?, phone = ?, email = ?, color = ?, is_active = ?
+     WHERE id = ?`
+  ).run(
+    provider.name,
+    provider.title || null,
+    provider.specialty || null,
+    provider.phone || null,
+    provider.email || null,
+    provider.color || '#0ea5e9',
+    provider.is_active !== undefined ? provider.is_active : 1,
+    toNumber(id)
+  );
+}
+
+function deleteProvider(id) {
+  db.prepare('DELETE FROM providers WHERE id = ?').run(toNumber(id));
+}
+
+// ============================================
+// Payment Plans Functions
+// ============================================
+
+function getPaymentPlans(patientId = null) {
+  if (patientId) {
+    return db.prepare(
+      `SELECT payment_plans.*, billing.description as billing_description
+       FROM payment_plans
+       LEFT JOIN billing ON payment_plans.billing_id = billing.id
+       WHERE payment_plans.patient_id = ?
+       ORDER BY payment_plans.created_at DESC`
+    ).all(toNumber(patientId));
+  }
+  return db.prepare(
+    `SELECT payment_plans.*, billing.description as billing_description,
+            patients.first_name, patients.last_name,
+            (patients.first_name || ' ' || patients.last_name) as patient_name
+     FROM payment_plans
+     LEFT JOIN billing ON payment_plans.billing_id = billing.id
+     LEFT JOIN patients ON payment_plans.patient_id = patients.id
+     ORDER BY payment_plans.created_at DESC`
+  ).all();
+}
+
+function getPaymentPlanById(id) {
+  return db.prepare(
+    `SELECT payment_plans.*, billing.description as billing_description
+     FROM payment_plans
+     LEFT JOIN billing ON payment_plans.billing_id = billing.id
+     WHERE payment_plans.id = ?`
+  ).get(toNumber(id)) || null;
+}
+
+function addPaymentPlan(plan) {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(
+    `INSERT INTO payment_plans (patient_id, billing_id, total_amount, installments, installment_amount, frequency, start_date, status, notes, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    toNumber(plan.patient_id),
+    plan.billing_id ? toNumber(plan.billing_id) : null,
+    plan.total_amount,
+    plan.installments,
+    plan.installment_amount,
+    plan.frequency || 'monthly',
+    plan.start_date,
+    plan.status || 'active',
+    plan.notes || null,
+    createdAt
+  );
+  return result.lastInsertRowid;
+}
+
+function updatePaymentPlan(id, plan) {
+  db.prepare(
+    `UPDATE payment_plans SET status = ?, notes = ?, paid_installments = ?
+     WHERE id = ?`
+  ).run(
+    plan.status || 'active',
+    plan.notes || null,
+    plan.paid_installments || 0,
+    toNumber(id)
+  );
+}
+
+function deletePaymentPlan(id) {
+  // Delete associated installments first
+  db.prepare('DELETE FROM payment_installments WHERE plan_id = ?').run(toNumber(id));
+  db.prepare('DELETE FROM payment_plans WHERE id = ?').run(toNumber(id));
+}
+
+function getPaymentInstallments(planId) {
+  return db.prepare(
+    'SELECT * FROM payment_installments WHERE plan_id = ? ORDER BY due_date'
+  ).all(toNumber(planId));
+}
+
+function addPaymentInstallment(installment) {
+  const result = db.prepare(
+    `INSERT INTO payment_installments (plan_id, amount, due_date, status, paid_date, notes)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(
+    toNumber(installment.plan_id),
+    installment.amount,
+    installment.due_date,
+    installment.status || 'pending',
+    installment.paid_date || null,
+    installment.notes || null
+  );
+  return result.lastInsertRowid;
+}
+
+function updatePaymentInstallment(id, installment) {
+  db.prepare(
+    `UPDATE payment_installments SET status = ?, paid_date = ?, notes = ?
+     WHERE id = ?`
+  ).run(
+    installment.status || 'pending',
+    installment.paid_date || null,
+    installment.notes || null,
+    toNumber(id)
+  );
+}
+
+// ============================================
+// Global Search Function
+// ============================================
+
+function globalSearch(query, limit = 20) {
+  const searchTerm = `%${query}%`;
+  const results = {
+    patients: [],
+    appointments: [],
+    billing: []
+  };
+
+  // Search patients
+  results.patients = db.prepare(
+    `SELECT id, patient_code, first_name, last_name, phone, email
+     FROM patients
+     WHERE first_name LIKE ? OR last_name LIKE ? OR patient_code LIKE ? OR phone LIKE ? OR email LIKE ?
+     LIMIT ?`
+  ).all(searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, limit);
+
+  // Search appointments (with patient info)
+  results.appointments = db.prepare(
+    `SELECT appointments.*,
+            patients.first_name, patients.last_name,
+            (patients.first_name || ' ' || patients.last_name) as patient_name
+     FROM appointments
+     LEFT JOIN patients ON appointments.patient_id = patients.id
+     WHERE appointments.type LIKE ? OR appointments.notes LIKE ? OR patients.first_name LIKE ? OR patients.last_name LIKE ?
+     ORDER BY appointments.appointment_date DESC
+     LIMIT ?`
+  ).all(searchTerm, searchTerm, searchTerm, searchTerm, limit);
+
+  // Search billing
+  results.billing = db.prepare(
+    `SELECT billing.*,
+            patients.first_name, patients.last_name,
+            (patients.first_name || ' ' || patients.last_name) as patient_name
+     FROM billing
+     LEFT JOIN patients ON billing.patient_id = patients.id
+     WHERE billing.description LIKE ? OR patients.first_name LIKE ? OR patients.last_name LIKE ?
+     ORDER BY billing.created_at DESC
+     LIMIT ?`
+  ).all(searchTerm, searchTerm, searchTerm, limit);
+
+  return results;
+}
+
+// Export all functions
+module.exports = {
+  initDatabase,
+  isDatabaseAvailable,
+  getDatabasePath,
+  generatePatientCode,
+  findDuplicatePatients,
+  getPatients,
+  getPatientById,
+  addPatient,
+  updatePatient,
+  deletePatient,
+  getDentalChart,
+  getAllDentalCharts,
+  upsertDentalChart,
+  getTreatmentPlans,
+  getAllTreatmentPlans,
+  addTreatmentPlan,
+  updateTreatmentPlan,
+  deleteTreatmentPlan,
+  getPrescriptions,
+  getAllPrescriptions,
+  addPrescription,
+  updatePrescription,
+  deletePrescription,
+  getBillingItems,
+  addBillingItem,
+  updateBillingItem,
+  updateBillingStatus,
+  deleteBillingItem,
+  getBillingBalance,
+  getPatientImages,
+  getAllPatientImages,
+  addPatientImage,
+  deletePatientImage,
+  getAppointments,
+  getAppointmentsByPatient,
+  addAppointment,
+  updateAppointment,
+  toggleAppointmentConfirmed,
+  deleteAppointment,
+  getAppointmentsBySeries,
+  updateAppointmentSeries,
+  deleteAppointmentSeries,
+  checkAppointmentConflict,
+  getPatientNotes,
+  addPatientNote,
+  updatePatientNote,
+  deletePatientNote,
+  getPatientInstructions,
+  addPatientInstruction,
+  deletePatientInstruction,
+  getPatientReminders,
+  getAllPendingReminders,
+  getPendingReminderCount,
+  addPatientReminder,
+  updateReminderStatus,
+  updateReminder,
+  deleteReminder,
+  getPatientCount,
+  getTodayAppointmentCount,
+  getPendingBillingTotal,
+  getUpcomingAppointments,
+  getRecentPatients,
+  getAllBillingItems,
+  getBillingStats,
+  getAppointmentStats,
+  getTreatmentStats,
+  getProcedureTemplates,
+  getProcedureTemplateByCode,
+  addProcedureTemplate,
+  updateProcedureTemplate,
+  deleteProcedureTemplate,
+  deleteBuiltInProcedureTemplates,
+  getProcedureTemplateCount,
+  seedProcedureTemplates,
+  // Inventory
+  getInventoryItems,
+  getInventoryItemById,
+  addInventoryItem,
+  updateInventoryItem,
+  deleteInventoryItem,
+  adjustInventoryStock,
+  getLowStockItems,
+  // Expense Categories
+  getExpenseCategories,
+  addExpenseCategory,
+  updateExpenseCategory,
+  deleteExpenseCategory,
+  // Expenses
+  getExpenses,
+  getExpenseById,
+  addExpense,
+  updateExpense,
+  deleteExpense,
+  getExpensesByCategory,
+  getExpenseSummary,
+  getTotalExpenses,
+  // Labs
+  getLabs,
+  getLabById,
+  addLab,
+  updateLab,
+  deleteLab,
+  // Lab Requests
+  getLabRequests,
+  getLabRequestById,
+  addLabRequest,
+  updateLabRequest,
+  deleteLabRequest,
+  getLabRequestsByStatus,
+  getPendingLabRequests,
+  getLabRequestCount,
+  getPendingLabRequestCount,
+  // Settings
+  getSetting,
+  setSetting,
+  getClinicInfo,
+  setClinicInfo,
+  // Users
+  getUsers,
+  getUserById,
+  getUserByUsername,
+  authenticateUser,
+  changePassword,
+  addUser,
+  updateUser,
+  deleteUser,
+  // Activity Log
+  logActivity,
+  getActivityLog,
+  countActivityLog,
+  getOverdueBillingPatients,
+  // Providers
+  getProviders,
+  getProviderById,
+  addProvider,
+  updateProvider,
+  deleteProvider,
+  // Payment Plans
+  getPaymentPlans,
+  getPaymentPlanById,
+  addPaymentPlan,
+  updatePaymentPlan,
+  deletePaymentPlan,
+  getPaymentInstallments,
+  addPaymentInstallment,
+  updatePaymentInstallment,
+  // Search
+  globalSearch
+};

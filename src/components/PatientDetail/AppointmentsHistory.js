@@ -1,0 +1,377 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Divider,
+  IconButton,
+  Stack,
+  Tooltip,
+  Typography
+} from '@mui/material';
+import EventIcon from '@mui/icons-material/Event';
+import AddIcon from '@mui/icons-material/Add';
+import EventRepeatIcon from '@mui/icons-material/EventRepeat';
+import NoteAltIcon from '@mui/icons-material/NoteAlt';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import CancelIcon from '@mui/icons-material/Cancel';
+import PersonOffIcon from '@mui/icons-material/PersonOff';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
+import { format, parseISO, isPast, isToday, isFuture } from 'date-fns';
+import { motion } from 'framer-motion';
+import { getAppointmentsAsync, updateAppointmentAsync, updatePatient } from '../../services/database';
+import { gradients } from '../../theme';
+
+// Format 24-hour time to 12-hour format
+const formatTime = (time24) => {
+  if (!time24 || typeof time24 !== 'string') return time24;
+  if (time24.includes('AM') || time24.includes('PM')) return time24;
+
+  const [hours, minutes] = time24.split(':').map(Number);
+  if (isNaN(hours) || isNaN(minutes)) return time24;
+
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 || 12;
+  return `${hour12}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
+
+const getStatusColor = (status) => {
+  switch (status) {
+    case 'completed':
+      return { bg: '#ecfdf5', color: '#059669' };
+    case 'cancelled':
+      return { bg: '#fef2f2', color: '#dc2626' };
+    case 'no-show':
+      return { bg: '#fffbeb', color: '#d97706' };
+    default:
+      return { bg: '#eff6ff', color: '#2563eb' };
+  }
+};
+
+function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadAppointments = async () => {
+    setLoading(true);
+    const allAppointments = await getAppointmentsAsync();
+    const patientAppointments = allAppointments
+      .filter(apt => apt.patient_id === patientId)
+      .sort((a, b) => {
+        // Sort by date descending (newest first), but upcoming first
+        const dateA = parseISO(a.appointment_date);
+        const dateB = parseISO(b.appointment_date);
+        const aIsUpcoming = isFuture(dateA) || isToday(dateA);
+        const bIsUpcoming = isFuture(dateB) || isToday(dateB);
+
+        if (aIsUpcoming && !bIsUpcoming) return -1;
+        if (!aIsUpcoming && bIsUpcoming) return 1;
+
+        // Both upcoming: sort ascending (nearest first)
+        if (aIsUpcoming && bIsUpcoming) {
+          return dateA - dateB;
+        }
+
+        // Both past: sort descending (most recent first)
+        return dateB - dateA;
+      });
+    setAppointments(patientAppointments);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadAppointments();
+  }, [patientId]);
+
+  const handleQuickStatusChange = async (apt, newStatus) => {
+    try {
+      await updateAppointmentAsync(apt.id, { ...apt, status: newStatus });
+      if (newStatus === 'completed') {
+        updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
+      }
+      loadAppointments();
+    } catch (e) {
+      console.error('Failed to update status:', e);
+    }
+  };
+
+  const upcomingAppointments = appointments.filter(apt => {
+    const date = parseISO(apt.appointment_date);
+    return (isFuture(date) || isToday(date)) && apt.status === 'scheduled';
+  });
+
+  const pastAppointments = appointments.filter(apt => {
+    const date = parseISO(apt.appointment_date);
+    return isPast(date) && !isToday(date) || apt.status !== 'scheduled';
+  });
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+    >
+      <Card sx={{ borderRadius: 3 }}>
+        <CardContent sx={{ p: 0 }}>
+          {/* Header */}
+          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Stack direction="row" spacing={1.5} alignItems="center">
+                <Box sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 2,
+                  background: gradients.secondary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <EventIcon sx={{ color: 'white', fontSize: 18 }} />
+                </Box>
+                <Box>
+                  <Typography variant="subtitle1" fontWeight={700}>Appointments History</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {appointments.length} total appointments
+                  </Typography>
+                </Box>
+              </Stack>
+              {onScheduleNew && (
+                <Button
+                  variant="contained"
+                  size="small"
+                  startIcon={<AddIcon />}
+                  onClick={onScheduleNew}
+                >
+                  Schedule
+                </Button>
+              )}
+            </Stack>
+          </Box>
+
+          {/* Content */}
+          <Box sx={{ p: 2.5 }}>
+            {appointments.length === 0 ? (
+              <Box sx={{ textAlign: 'center', py: 4 }}>
+                <EventIcon sx={{ fontSize: 48, color: '#e2e8f0', mb: 1 }} />
+                <Typography color="text.secondary">No appointments found</Typography>
+                {onScheduleNew && (
+                  <Button
+                    variant="outlined"
+                    startIcon={<AddIcon />}
+                    onClick={onScheduleNew}
+                    sx={{ mt: 2 }}
+                  >
+                    Schedule First Appointment
+                  </Button>
+                )}
+              </Box>
+            ) : (
+              <Stack spacing={3}>
+                {/* Upcoming Appointments */}
+                {upcomingAppointments.length > 0 && (
+                  <Box>
+                    <Typography variant="caption" color="primary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      Upcoming ({upcomingAppointments.length})
+                    </Typography>
+                    <Stack spacing={1.5} sx={{ mt: 1.5 }}>
+                      {upcomingAppointments.map((apt) => {
+                        const statusColors = getStatusColor(apt.status);
+                        const aptDate = parseISO(apt.appointment_date);
+                        const isAptToday = isToday(aptDate);
+
+                        return (
+                          <Box
+                            key={apt.id}
+                            sx={{
+                              p: 2,
+                              borderRadius: 2,
+                              border: isAptToday ? '2px solid #8b5cf6' : '1px solid #e2e8f0',
+                              bgcolor: isAptToday ? '#faf5ff' : 'white'
+                            }}
+                          >
+                            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                              <Box>
+                                <Stack direction="row" spacing={1} alignItems="center">
+                                  <Typography variant="subtitle2" fontWeight={700}>
+                                    {isAptToday ? 'Today' : format(aptDate, 'EEE, MMM d, yyyy')}
+                                  </Typography>
+                                  {isAptToday && (
+                                    <Chip label="Today" size="small" color="primary" sx={{ height: 20, fontSize: 10 }} />
+                                  )}
+                                </Stack>
+                                <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                                  <AccessTimeIcon sx={{ fontSize: 14, color: '#94a3b8' }} />
+                                  <Typography variant="body2" color="text.secondary">
+                                    {formatTime(apt.appointment_time)}
+                                    {apt.duration && ` • ${apt.duration} min`}
+                                  </Typography>
+                                </Stack>
+                                {apt.type && (
+                                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                                    {apt.type}
+                                  </Typography>
+                                )}
+                                {apt.procedure_name && (
+                                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5 }}>
+                                    <MedicalServicesIcon sx={{ fontSize: 14, color: '#8b5cf6' }} />
+                                    <Typography variant="body2" color="text.secondary" fontSize={13}>
+                                      {apt.procedure_code && `${apt.procedure_code} - `}{apt.procedure_name}
+                                    </Typography>
+                                    {apt.procedure_cost > 0 && (
+                                      <Chip label={`£${apt.procedure_cost}`} size="small" sx={{ height: 18, fontSize: 10, bgcolor: '#f0fdf4', color: '#16a34a' }} />
+                                    )}
+                                  </Stack>
+                                )}
+                              </Box>
+                              <Stack direction="row" spacing={0.5} alignItems="center">
+                                <Chip
+                                  label={apt.status}
+                                  size="small"
+                                  sx={{ fontWeight: 600, bgcolor: statusColors.bg, color: statusColors.color }}
+                                />
+                                <Tooltip title="Mark Completed">
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => handleQuickStatusChange(apt, 'completed')}
+                                    sx={{ color: '#10b981' }}
+                                  >
+                                    <CheckCircleIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Tooltip title="Mark No-Show">
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => handleQuickStatusChange(apt, 'no-show')}
+                                    sx={{ color: '#f59e0b' }}
+                                  >
+                                    <PersonOffIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Tooltip title="Cancel">
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => handleQuickStatusChange(apt, 'cancelled')}
+                                    sx={{ color: '#ef4444' }}
+                                  >
+                                    <CancelIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              </Stack>
+                            </Stack>
+                            {apt.notes && (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                                Note: {apt.notes}
+                              </Typography>
+                            )}
+                          </Box>
+                        );
+                      })}
+                    </Stack>
+                  </Box>
+                )}
+
+                {/* Past Appointments */}
+                {pastAppointments.length > 0 && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      Past ({pastAppointments.length})
+                    </Typography>
+                    <Stack spacing={1} sx={{ mt: 1.5 }}>
+                      {pastAppointments.slice(0, 10).map((apt) => {
+                        const statusColors = getStatusColor(apt.status);
+                        const aptDate = parseISO(apt.appointment_date);
+
+                        return (
+                          <Box
+                            key={apt.id}
+                            sx={{
+                              p: 1.5,
+                              borderRadius: 2,
+                              bgcolor: '#f8fafc',
+                              border: '1px solid #f1f5f9'
+                            }}
+                          >
+                            <Stack direction="row" justifyContent="space-between" alignItems="center">
+                              <Box>
+                                <Typography variant="body2" fontWeight={600}>
+                                  {format(aptDate, 'MMM d, yyyy')} at {formatTime(apt.appointment_time)}
+                                </Typography>
+                                {apt.type && (
+                                  <Typography variant="caption" color="text.secondary">
+                                    {apt.type}
+                                  </Typography>
+                                )}
+                                {apt.procedure_name && (
+                                  <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <MedicalServicesIcon sx={{ fontSize: 12, color: '#8b5cf6' }} />
+                                    {apt.procedure_code && `${apt.procedure_code} - `}{apt.procedure_name}
+                                    {apt.procedure_cost > 0 && ` (£${apt.procedure_cost})`}
+                                  </Typography>
+                                )}
+                              </Box>
+                              <Stack direction="row" spacing={0.5} alignItems="center">
+                                <Chip
+                                  label={apt.status}
+                                  size="small"
+                                  sx={{ height: 22, fontSize: 11, fontWeight: 600, bgcolor: statusColors.bg, color: statusColors.color }}
+                                />
+                                {(apt.status === 'cancelled' || apt.status === 'no-show') && (
+                                  <Tooltip title="Reschedule">
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => handleQuickStatusChange(apt, 'scheduled')}
+                                      sx={{ color: '#3b82f6' }}
+                                    >
+                                      <PlayArrowIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
+                                {apt.status === 'completed' && onScheduleNew && (
+                                  <Tooltip title="Book Follow-Up">
+                                    <IconButton
+                                      size="small"
+                                      onClick={onScheduleNew}
+                                      sx={{ color: '#16a34a' }}
+                                    >
+                                      <EventRepeatIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
+                                {apt.status === 'completed' && apt.procedure_code && onAddNote && (
+                                  <Tooltip title="Add Clinical Note">
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => onAddNote(apt.procedure_code)}
+                                      sx={{ color: '#8b5cf6' }}
+                                    >
+                                      <NoteAltIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
+                              </Stack>
+                            </Stack>
+                          </Box>
+                        );
+                      })}
+                      {pastAppointments.length > 10 && (
+                        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', display: 'block' }}>
+                          + {pastAppointments.length - 10} more appointments
+                        </Typography>
+                      )}
+                    </Stack>
+                  </Box>
+                )}
+              </Stack>
+            )}
+          </Box>
+        </CardContent>
+      </Card>
+    </motion.div>
+  );
+}
+
+export default AppointmentsHistory;

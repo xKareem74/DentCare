@@ -1,0 +1,185 @@
+import React, { useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  IconButton,
+  InputAdornment,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
+import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import { gradients, colors } from '../../theme';
+
+export default function Login() {
+  const { login } = useAuth();
+  const { clinicInfo } = useClinicInfoContext();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const sessionExpired = location.state?.expired === true;
+
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!username.trim() || !password) {
+      setError('Please enter your username and password.');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    const result = await login(username.trim(), password);
+    setLoading(false);
+    if (result.success) {
+      navigate('/', { replace: true });
+    } else {
+      setError(result.error || 'Login failed. Please try again.');
+    }
+  };
+
+  return (
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: `linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%)`,
+        p: 2,
+      }}
+    >
+      <Paper
+        elevation={24}
+        sx={{
+          width: '100%',
+          maxWidth: 400,
+          borderRadius: 3,
+          overflow: 'hidden',
+        }}
+      >
+        {/* Header */}
+        <Box
+          sx={{
+            background: gradients.primary,
+            p: 4,
+            textAlign: 'center',
+          }}
+        >
+          <Box
+            sx={{
+              width: 56,
+              height: 56,
+              borderRadius: 2,
+              background: 'rgba(255,255,255,0.2)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              mx: 'auto',
+              mb: 2,
+            }}
+          >
+            <Typography sx={{ fontSize: 28, fontWeight: 800, color: 'white' }}>D</Typography>
+          </Box>
+          <Typography variant="h5" fontWeight={700} color="white">
+            {clinicInfo?.clinicName || 'DentCare'}
+          </Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.5 }}>
+            Sign in to continue
+          </Typography>
+        </Box>
+
+        {/* Form */}
+        <Box component="form" onSubmit={handleSubmit} sx={{ p: 4 }}>
+          <Stack spacing={2.5}>
+            {sessionExpired && !error && (
+              <Alert severity="info" sx={{ borderRadius: 2 }}>
+                Your session expired due to inactivity. Please sign in again.
+              </Alert>
+            )}
+            {error && (
+              <Alert severity="error" sx={{ borderRadius: 2 }}>
+                {error}
+              </Alert>
+            )}
+
+            <TextField
+              fullWidth
+              label="Username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              autoFocus
+              disabled={loading}
+            />
+
+            <Box>
+              <TextField
+                fullWidth
+                label="Password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyUp={(e) => setCapsLock(e.getModifierState('CapsLock'))}
+                autoComplete="current-password"
+                disabled={loading}
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={() => setShowPassword((s) => !s)}
+                        edge="end"
+                        disabled={loading}
+                      >
+                        {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
+              {capsLock && (
+                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.75, px: 0.5 }}>
+                  <WarningAmberIcon sx={{ fontSize: 14, color: '#d97706' }} />
+                  <Typography variant="caption" sx={{ color: '#d97706', fontWeight: 500 }}>
+                    Caps Lock is on
+                  </Typography>
+                </Stack>
+              )}
+            </Box>
+
+            <Button
+              type="submit"
+              variant="contained"
+              fullWidth
+              size="large"
+              disabled={loading}
+              sx={{
+                background: gradients.primary,
+                borderRadius: 2,
+                py: 1.5,
+                fontWeight: 600,
+                fontSize: 15,
+                '&:hover': { background: colors.primary.dark },
+              }}
+            >
+              {loading ? <CircularProgress size={22} color="inherit" /> : 'Sign In'}
+            </Button>
+          </Stack>
+
+        </Box>
+      </Paper>
+    </Box>
+  );
+}

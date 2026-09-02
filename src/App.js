@@ -1,0 +1,72 @@
+import React, { Suspense, lazy } from 'react';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AnimatePresence } from 'framer-motion';
+import MainLayout from './components/Layout/MainLayout';
+import PageLoader from './components/Common/PageLoader';
+import PrivateRoute from './components/Common/PrivateRoute';
+import Login from './components/Common/Login';
+import useKeyboardShortcuts from './hooks/useKeyboardShortcuts';
+import { AuthProvider } from './contexts/AuthContext';
+import { ClinicInfoProvider } from './contexts/ClinicInfoContext';
+
+// Lazy load route components for code splitting
+const Dashboard = lazy(() => import('./components/Dashboard/Dashboard'));
+const PatientList = lazy(() => import('./components/PatientList/PatientList'));
+const PatientDetail = lazy(() => import('./components/PatientDetail/PatientDetail'));
+const Appointments = lazy(() => import('./components/Appointments/Appointments'));
+const GlobalBilling = lazy(() => import('./components/GlobalBilling/GlobalBilling'));
+const Inventory = lazy(() => import('./components/Inventory/Inventory'));
+const Expenses = lazy(() => import('./components/Expenses/Expenses'));
+const LabRequests = lazy(() => import('./components/LabRequests/LabRequests'));
+const Reports = lazy(() => import('./components/Reports/Reports'));
+const Settings = lazy(() => import('./components/Settings/Settings'));
+const RemindersPage = lazy(() => import('./components/Reminders/RemindersPage'));
+
+function ProtectedRoutes() {
+  const location = useLocation();
+
+  // Enable global keyboard shortcuts
+  useKeyboardShortcuts();
+
+  return (
+    <PrivateRoute>
+      <MainLayout>
+        <Suspense fallback={<PageLoader />}>
+          <AnimatePresence mode="wait">
+            <Routes location={location} key={location.pathname}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/patients" element={<PatientList />} />
+              <Route path="/patients/:patientId" element={<PatientDetail />} />
+              <Route path="/appointments" element={<Appointments />} />
+              <Route path="/billing" element={<GlobalBilling />} />
+              <Route path="/lab-requests" element={<LabRequests />} />
+              <Route path="/inventory" element={<Inventory />} />
+              <Route path="/expenses" element={<Expenses />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/reminders" element={<RemindersPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AnimatePresence>
+        </Suspense>
+      </MainLayout>
+    </PrivateRoute>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <ClinicInfoProvider>
+        <HashRouter>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/*" element={<ProtectedRoutes />} />
+          </Routes>
+        </HashRouter>
+      </ClinicInfoProvider>
+    </AuthProvider>
+  );
+}
+
+export default App;

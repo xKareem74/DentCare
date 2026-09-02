@@ -1,0 +1,354 @@
+/**
+ * Electron Preload Script
+ * Securely exposes Node.js APIs to the renderer process via IPC
+ */
+
+const { contextBridge, ipcRenderer } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+// Compute userData path synchronously (matches Electron's app.getPath('userData'))
+function getUserDataPath() {
+  const appName = 'DentCare';
+  switch (process.platform) {
+    case 'win32':
+      return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), appName);
+    case 'darwin':
+      return path.join(os.homedir(), 'Library', 'Application Support', appName);
+    default: // linux and others
+      return path.join(os.homedir(), '.config', appName);
+  }
+}
+
+function getDataPath() {
+  const dataPath = path.join(getUserDataPath(), 'data');
+  if (!fs.existsSync(dataPath)) {
+    fs.mkdirSync(dataPath, { recursive: true });
+  }
+  return dataPath;
+}
+
+// Security: Validate that a path is within the allowed data directory
+function isPathSafe(targetPath) {
+  const dataDir = getDataPath();
+  const userDataDir = getUserDataPath();
+  const resolvedPath = path.resolve(targetPath);
+
+  // Allow access to data directory and its subdirectories
+  // Also allow access to userData directory for logs, etc.
+  return resolvedPath.startsWith(dataDir) || resolvedPath.startsWith(userDataDir);
+}
+
+// Sanitize filename to prevent directory traversal
+function sanitizeFilename(filename) {
+  // Remove path separators and null bytes
+  return filename.replace(/[/\\:\0]/g, '_').replace(/\.\./g, '_');
+}
+
+// Expose a secure, limited set of APIs to the renderer
+contextBridge.exposeInMainWorld('electronAPI', {
+  // Path utilities (safe - only string manipulation)
+  path: {
+    join: (...args) => path.join(...args),
+    dirname: (p) => path.dirname(p),
+    basename: (p, ext) => path.basename(p, ext),
+    resolve: (...args) => path.resolve(...args)
+  },
+
+  // File system utilities - SCOPED to app data directory only
+  fs: {
+    existsSync: (p) => {
+      if (!isPathSafe(p)) {
+        console.warn('[Security] Blocked existsSync access to:', p);
+        return false;
+      }
+      return fs.existsSync(p);
+    },
+    readFileSync: (p, options) => {
+      if (!isPathSafe(p)) {
+        throw new Error('Access denied: path outside app data directory');
+      }
+      return fs.readFileSync(p, options);
+    },
+    mkdirSync: (p, options) => {
+      if (!isPathSafe(p)) {
+        throw new Error('Access denied: path outside app data directory');
+      }
+      return fs.mkdirSync(p, options);
+    },
+    writeFileSync: (p, data, options) => {
+      if (!isPathSafe(p)) {
+        throw new Error('Access denied: path outside app data directory');
+      }
+      return fs.writeFileSync(p, data, options);
+    },
+    unlinkSync: (p) => {
+      if (!isPathSafe(p)) {
+        throw new Error('Access denied: path outside app data directory');
+      }
+      return fs.unlinkSync(p);
+    },
+    readdirSync: (p) => {
+      if (!isPathSafe(p)) {
+        throw new Error('Access denied: path outside app data directory');
+      }
+      return fs.readdirSync(p);
+    },
+    copyFileSync: (src, dest) => {
+      if (!isPathSafe(dest)) {
+        throw new Error('Access denied: destination path outside app data directory');
+      }
+      return fs.copyFileSync(src, dest);
+    }
+  },
+
+  // Helper to sanitize filenames
+  sanitizeFilename,
+
+  // Process info
+  process: {
+    cwd: () => process.cwd(),
+    platform: process.platform
+  },
+
+  // IPC methods for main process communication
+  getAppPath: (name) => ipcRenderer.invoke('get-app-path', name),
+  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  getDataPathAsync: () => ipcRenderer.invoke('get-data-path'),
+  
+  // Synchronous data path (for database initialization)
+  getDataPath: () => getDataPath(),
+  getUserDataPath: () => getUserDataPath(),
+  
+  // Session sync with main process (for server-side permission enforcement)
+  setSession: (userId) => ipcRenderer.invoke('set-session', userId),
+  clearSession: () => ipcRenderer.invoke('clear-session'),
+
+  // Logging
+  log: {
+    info: (message) => ipcRenderer.send('log', 'info', message),
+    warn: (message) => ipcRenderer.send('log', 'warn', message),
+    error: (message) => ipcRenderer.send('log', 'error', message)
+  },
+
+  // Auto-updater events
+  onUpdateAvailable: (callback) => ipcRenderer.on('update-available', callback),
+  onUpdateDownloaded: (callback) => ipcRenderer.on('update-downloaded', callback),
+  installUpdate: () => ipcRenderer.send('install-update'),
+  checkForUpdates: () => ipcRenderer.send('check-for-updates'),
+
+  // Database IPC methods (runs in main process for SQLite support)
+  database: {
+    isAvailable: () => ipcRenderer.invoke('db-is-available'),
+    getPath: () => ipcRenderer.invoke('db-get-path'),
+    generatePatientCode: () => ipcRenderer.invoke('db-generate-patient-code'),
+    getSetting: (key) => ipcRenderer.invoke('db-get-setting', key),
+    setSetting: (key, value) => ipcRenderer.invoke('db-set-setting', key, value),
+
+    // Patients
+    findDuplicatePatients: (firstName, lastName, phone) => ipcRenderer.invoke('db-find-duplicate-patients', firstName, lastName, phone),
+    getPatients: () => ipcRenderer.invoke('db-get-patients'),
+    getPatientById: (id) => ipcRenderer.invoke('db-get-patient-by-id', id),
+    addPatient: (patient) => ipcRenderer.invoke('db-add-patient', patient),
+    updatePatient: (id, updates) => ipcRenderer.invoke('db-update-patient', id, updates),
+    deletePatient: (id) => ipcRenderer.invoke('db-delete-patient', id),
+    
+    // Dental Charts
+    getDentalChart: (patientId) => ipcRenderer.invoke('db-get-dental-chart', patientId),
+    getAllDentalCharts: () => ipcRenderer.invoke('db-get-all-dental-charts'),
+    upsertDentalChart: (patientId, chartData) => ipcRenderer.invoke('db-upsert-dental-chart', patientId, chartData),
+
+    // Treatment Plans
+    getTreatmentPlans: (patientId) => ipcRenderer.invoke('db-get-treatment-plans', patientId),
+    getAllTreatmentPlans: () => ipcRenderer.invoke('db-get-all-treatment-plans'),
+    addTreatmentPlan: (patientId, plan) => ipcRenderer.invoke('db-add-treatment-plan', patientId, plan),
+    updateTreatmentPlan: (id, plan) => ipcRenderer.invoke('db-update-treatment-plan', id, plan),
+    deleteTreatmentPlan: (id) => ipcRenderer.invoke('db-delete-treatment-plan', id),
+    
+    // Prescriptions
+    getPrescriptions: (patientId) => ipcRenderer.invoke('db-get-prescriptions', patientId),
+    getAllPrescriptions: () => ipcRenderer.invoke('db-get-all-prescriptions'),
+    addPrescription: (patientId, prescription) => ipcRenderer.invoke('db-add-prescription', patientId, prescription),
+    updatePrescription: (id, prescription) => ipcRenderer.invoke('db-update-prescription', id, prescription),
+    deletePrescription: (id) => ipcRenderer.invoke('db-delete-prescription', id),
+    
+    // Billing
+    getBillingItems: (patientId) => ipcRenderer.invoke('db-get-billing-items', patientId),
+    addBillingItem: (patientId, item) => ipcRenderer.invoke('db-add-billing-item', patientId, item),
+    updateBillingItem: (id, updates) => ipcRenderer.invoke('db-update-billing-item', id, updates),
+    updateBillingStatus: (id, status, paidAmount) => ipcRenderer.invoke('db-update-billing-status', id, status, paidAmount),
+    deleteBillingItem: (id) => ipcRenderer.invoke('db-delete-billing-item', id),
+    getBillingBalance: (id) => ipcRenderer.invoke('db-get-billing-balance', id),
+    
+    // Patient Images
+    getPatientImages: (patientId) => ipcRenderer.invoke('db-get-patient-images', patientId),
+    getAllPatientImages: () => ipcRenderer.invoke('db-get-all-patient-images'),
+    addPatientImage: (patientId, image) => ipcRenderer.invoke('db-add-patient-image', patientId, image),
+    deletePatientImage: (id) => ipcRenderer.invoke('db-delete-patient-image', id),
+    
+    // Appointments
+    getAppointments: (date) => ipcRenderer.invoke('db-get-appointments', date),
+    getAppointmentsByPatient: (patientId) => ipcRenderer.invoke('db-get-appointments-by-patient', patientId),
+    addAppointment: (appointment) => ipcRenderer.invoke('db-add-appointment', appointment),
+    updateAppointment: (id, updates) => ipcRenderer.invoke('db-update-appointment', id, updates),
+    toggleAppointmentConfirmed: (id, confirmed) => ipcRenderer.invoke('db-toggle-appointment-confirmed', id, confirmed),
+    deleteAppointment: (id) => ipcRenderer.invoke('db-delete-appointment', id),
+    getAppointmentsBySeries: (seriesId) => ipcRenderer.invoke('db-get-appointments-by-series', seriesId),
+    updateAppointmentSeries: (seriesId, updates, fromDate) => ipcRenderer.invoke('db-update-appointment-series', seriesId, updates, fromDate),
+    deleteAppointmentSeries: (seriesId, fromDate) => ipcRenderer.invoke('db-delete-appointment-series', seriesId, fromDate),
+    checkAppointmentConflict: (date, time, duration, excludeId) => ipcRenderer.invoke('db-check-appointment-conflict', date, time, duration, excludeId),
+    
+    // Patient Notes
+    getPatientNotes: (patientId) => ipcRenderer.invoke('db-get-patient-notes', patientId),
+    addPatientNote: (patientId, note) => ipcRenderer.invoke('db-add-patient-note', patientId, note),
+    updatePatientNote: (noteId, updates) => ipcRenderer.invoke('db-update-patient-note', noteId, updates),
+    deletePatientNote: (noteId) => ipcRenderer.invoke('db-delete-patient-note', noteId),
+
+    // Patient Instructions
+    getPatientInstructions: (patientId) => ipcRenderer.invoke('db-get-patient-instructions', patientId),
+    addPatientInstruction: (patientId, record) => ipcRenderer.invoke('db-add-patient-instruction', patientId, record),
+    deletePatientInstruction: (id) => ipcRenderer.invoke('db-delete-patient-instruction', id),
+
+    // Patient Reminders
+    getPatientReminders: (patientId) => ipcRenderer.invoke('db-get-patient-reminders', patientId),
+    getAllPendingReminders: () => ipcRenderer.invoke('db-get-all-pending-reminders'),
+    getPendingReminderCount: () => ipcRenderer.invoke('db-get-pending-reminder-count'),
+    addPatientReminder: (patientId, reminder) => ipcRenderer.invoke('db-add-patient-reminder', patientId, reminder),
+    updateReminderStatus: (id, status) => ipcRenderer.invoke('db-update-reminder-status', id, status),
+    updateReminder: (id, updates) => ipcRenderer.invoke('db-update-reminder', id, updates),
+    deleteReminder: (id) => ipcRenderer.invoke('db-delete-reminder', id),
+    
+    // Analytics
+    getPatientCount: () => ipcRenderer.invoke('db-get-patient-count'),
+    getTodayAppointmentCount: () => ipcRenderer.invoke('db-get-today-appointment-count'),
+    getPendingBillingTotal: () => ipcRenderer.invoke('db-get-pending-billing-total'),
+    getUpcomingAppointments: (limit) => ipcRenderer.invoke('db-get-upcoming-appointments', limit),
+    getRecentPatients: (limit) => ipcRenderer.invoke('db-get-recent-patients', limit),
+    getAllBillingItems: () => ipcRenderer.invoke('db-get-all-billing-items'),
+    getBillingStats: () => ipcRenderer.invoke('db-get-billing-stats'),
+    getAppointmentStats: () => ipcRenderer.invoke('db-get-appointment-stats'),
+    getTreatmentStats: () => ipcRenderer.invoke('db-get-treatment-stats'),
+    
+    // Procedure Templates
+    getProcedureTemplates: () => ipcRenderer.invoke('db-get-procedure-templates'),
+    getProcedureTemplateByCode: (code) => ipcRenderer.invoke('db-get-procedure-template-by-code', code),
+    addProcedureTemplate: (template) => ipcRenderer.invoke('db-add-procedure-template', template),
+    updateProcedureTemplate: (id, template) => ipcRenderer.invoke('db-update-procedure-template', id, template),
+    deleteProcedureTemplate: (id) => ipcRenderer.invoke('db-delete-procedure-template', id),
+    deleteBuiltInProcedureTemplates: () => ipcRenderer.invoke('db-delete-builtin-procedure-templates'),
+    getProcedureTemplateCount: () => ipcRenderer.invoke('db-get-procedure-template-count'),
+    seedProcedureTemplates: (procedures) => ipcRenderer.invoke('db-seed-procedure-templates', procedures),
+    
+    // Inventory
+    getInventoryItems: () => ipcRenderer.invoke('db-get-inventory-items'),
+    getInventoryItemById: (id) => ipcRenderer.invoke('db-get-inventory-item-by-id', id),
+    addInventoryItem: (item) => ipcRenderer.invoke('db-add-inventory-item', item),
+    updateInventoryItem: (id, item) => ipcRenderer.invoke('db-update-inventory-item', id, item),
+    deleteInventoryItem: (id) => ipcRenderer.invoke('db-delete-inventory-item', id),
+    adjustInventoryStock: (id, adjustment) => ipcRenderer.invoke('db-adjust-inventory-stock', id, adjustment),
+    getLowStockItems: () => ipcRenderer.invoke('db-get-low-stock-items'),
+    
+    // Expense Categories
+    getExpenseCategories: () => ipcRenderer.invoke('db-get-expense-categories'),
+    addExpenseCategory: (category) => ipcRenderer.invoke('db-add-expense-category', category),
+    updateExpenseCategory: (id, category) => ipcRenderer.invoke('db-update-expense-category', id, category),
+    deleteExpenseCategory: (id) => ipcRenderer.invoke('db-delete-expense-category', id),
+    
+    // Expenses
+    getExpenses: (dateRange) => ipcRenderer.invoke('db-get-expenses', dateRange),
+    getExpenseById: (id) => ipcRenderer.invoke('db-get-expense-by-id', id),
+    addExpense: (expense) => ipcRenderer.invoke('db-add-expense', expense),
+    updateExpense: (id, expense) => ipcRenderer.invoke('db-update-expense', id, expense),
+    deleteExpense: (id) => ipcRenderer.invoke('db-delete-expense', id),
+    getExpensesByCategory: (category, dateRange) => ipcRenderer.invoke('db-get-expenses-by-category', category, dateRange),
+    getExpenseSummary: (dateRange) => ipcRenderer.invoke('db-get-expense-summary', dateRange),
+    getTotalExpenses: (dateRange) => ipcRenderer.invoke('db-get-total-expenses', dateRange),
+    
+    // Labs
+    getLabs: () => ipcRenderer.invoke('db-get-labs'),
+    getLabById: (id) => ipcRenderer.invoke('db-get-lab-by-id', id),
+    addLab: (lab) => ipcRenderer.invoke('db-add-lab', lab),
+    updateLab: (id, lab) => ipcRenderer.invoke('db-update-lab', id, lab),
+    deleteLab: (id) => ipcRenderer.invoke('db-delete-lab', id),
+    
+    // Lab Requests
+    getLabRequests: (patientId) => ipcRenderer.invoke('db-get-lab-requests', patientId),
+    getLabRequestById: (id) => ipcRenderer.invoke('db-get-lab-request-by-id', id),
+    addLabRequest: (request) => ipcRenderer.invoke('db-add-lab-request', request),
+    updateLabRequest: (id, request) => ipcRenderer.invoke('db-update-lab-request', id, request),
+    deleteLabRequest: (id) => ipcRenderer.invoke('db-delete-lab-request', id),
+    getLabRequestsByStatus: (status) => ipcRenderer.invoke('db-get-lab-requests-by-status', status),
+    getPendingLabRequests: () => ipcRenderer.invoke('db-get-pending-lab-requests'),
+    getLabRequestCount: () => ipcRenderer.invoke('db-get-lab-request-count'),
+    getPendingLabRequestCount: () => ipcRenderer.invoke('db-get-pending-lab-request-count'),
+
+    // Settings
+    getClinicInfo: () => ipcRenderer.invoke('db-get-clinic-info'),
+    setClinicInfo: (info) => ipcRenderer.invoke('db-set-clinic-info', info),
+
+    // Users
+    getUsers: () => ipcRenderer.invoke('db-get-users'),
+    getUserById: (id) => ipcRenderer.invoke('db-get-user-by-id', id),
+    getUserByUsername: (username) => ipcRenderer.invoke('db-get-user-by-username', username),
+    authenticateUser: (username, password) => ipcRenderer.invoke('db-authenticate-user', username, password),
+    changePassword: (userId, currentPassword, newPassword) => ipcRenderer.invoke('db-change-password', userId, currentPassword, newPassword),
+    addUser: (user) => ipcRenderer.invoke('db-add-user', user),
+    updateUser: (id, user) => ipcRenderer.invoke('db-update-user', id, user),
+    deleteUser: (id) => ipcRenderer.invoke('db-delete-user', id),
+
+    // Activity Log
+    logActivity: (activity) => ipcRenderer.invoke('db-log-activity', activity),
+    getActivityLog: (limit, userId, action, offset) => ipcRenderer.invoke('db-get-activity-log', limit, userId, action, offset),
+    countActivityLog: (userId, action) => ipcRenderer.invoke('db-count-activity-log', userId, action),
+    getOverdueBillingPatients: (daysPastDue) => ipcRenderer.invoke('db-get-overdue-billing-patients', daysPastDue),
+
+    // Providers
+    getProviders: () => ipcRenderer.invoke('db-get-providers'),
+    getProviderById: (id) => ipcRenderer.invoke('db-get-provider-by-id', id),
+    addProvider: (provider) => ipcRenderer.invoke('db-add-provider', provider),
+    updateProvider: (id, provider) => ipcRenderer.invoke('db-update-provider', id, provider),
+    deleteProvider: (id) => ipcRenderer.invoke('db-delete-provider', id),
+
+    // Payment Plans
+    getPaymentPlans: (patientId) => ipcRenderer.invoke('db-get-payment-plans', patientId),
+    getPaymentPlanById: (id) => ipcRenderer.invoke('db-get-payment-plan-by-id', id),
+    addPaymentPlan: (plan) => ipcRenderer.invoke('db-add-payment-plan', plan),
+    updatePaymentPlan: (id, plan) => ipcRenderer.invoke('db-update-payment-plan', id, plan),
+    deletePaymentPlan: (id) => ipcRenderer.invoke('db-delete-payment-plan', id),
+    getPaymentInstallments: (planId) => ipcRenderer.invoke('db-get-payment-installments', planId),
+    addPaymentInstallment: (installment) => ipcRenderer.invoke('db-add-payment-installment', installment),
+    updatePaymentInstallment: (id, installment) => ipcRenderer.invoke('db-update-payment-installment', id, installment),
+
+    // Global Search
+    globalSearch: (query, limit) => ipcRenderer.invoke('db-global-search', query, limit)
+  },
+
+  // Data sync: listen for changes from other clients
+  onDataChanged: (callback) => ipcRenderer.on('data-changed', callback),
+
+  // Reminder service
+  reminders: {
+    getSettings: () => ipcRenderer.invoke('get-reminder-settings'),
+    setSettings: (settings) => ipcRenderer.invoke('set-reminder-settings', settings),
+    testNotification: () => ipcRenderer.invoke('test-notification')
+  },
+
+  // Email / SMTP
+  email: {
+    getSmtpSettings: () => ipcRenderer.invoke('get-smtp-settings'),
+    setSmtpSettings: (config) => ipcRenderer.invoke('set-smtp-settings', config),
+    sendEmail: (opts) => ipcRenderer.invoke('send-email', opts),
+    testEmail: (address) => ipcRenderer.invoke('test-email', address),
+  },
+
+  // Avatar / photo management
+  avatar: {
+    pick: (patientId) => ipcRenderer.invoke('pick-avatar', patientId),
+    get: (avatarPath) => ipcRenderer.invoke('get-avatar', avatarPath),
+    remove: (patientId, avatarPath) => ipcRenderer.invoke('remove-avatar', patientId, avatarPath),
+  }
+});
+
+// Note: Database operations now run in the main process via IPC
+// The database API is exposed through electronAPI.database

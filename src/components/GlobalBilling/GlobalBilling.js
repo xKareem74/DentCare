@@ -1,0 +1,664 @@
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import {
+  Avatar,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Checkbox,
+  Chip,
+  Collapse,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormControl,
+  Grid,
+  IconButton,
+  InputAdornment,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  Tab,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Tabs,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import PaymentIcon from '@mui/icons-material/Payment';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import TrendingUpIcon from '@mui/icons-material/TrendingUp';
+import PendingIcon from '@mui/icons-material/Pending';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import SearchIcon from '@mui/icons-material/Search';
+import ClearIcon from '@mui/icons-material/Clear';
+import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
+import DoneAllIcon from '@mui/icons-material/DoneAll';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import { format, parseISO, isValid } from 'date-fns';
+import { useNavigate } from 'react-router-dom';
+import MonthlyBreakdown from './MonthlyBreakdown';
+import { motion } from 'framer-motion';
+import { gradients, animations } from '../../theme';
+import {
+  getAllBillingItemsAsync,
+  updateBillingStatus,
+} from '../../services/database';
+import { useDataSync } from '../../hooks/useDataSync';
+import { useAuth } from '../../contexts/AuthContext';
+import ConfirmDialog from '../Common/ConfirmDialog';
+
+const containerVariants = animations.container;
+const itemVariants = animations.item;
+
+const _d = new Date();
+const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
+
+function fmtDate(s) {
+  if (!s) return '—';
+  try {
+    const d = parseISO(s);
+    return isValid(d) ? format(d, 'MMM d, yyyy') : s;
+  } catch { return s; }
+}
+
+function fmtAmt(v) {
+  return `£${parseFloat(v || 0).toFixed(2)}`;
+}
+
+function itemIsOverdue(item) {
+  return item.due_date && item.due_date < today && item.status !== 'paid';
+}
+
+function getStatusStyles(status, overdue) {
+  if (overdue) return { bg: '#fff1f2', color: '#be123c' };
+  switch (status) {
+    case 'paid':    return { bg: '#ecfdf5', color: '#059669' };
+    case 'partial': return { bg: '#fffbeb', color: '#d97706' };
+    default:        return { bg: '#fef2f2', color: '#dc2626' };
+  }
+}
+
+function exportCSV(rows) {
+  const headers = ['Patient', 'Code', 'Description', 'Category', 'Service Date', 'Due Date', 'Amount', 'Discount', 'Insurance', 'Patient Portion', 'Paid', 'Remaining', 'Status'];
+  const lines = rows.map((r) => [
+    r.patient_name || '',
+    r.patient_code || '',
+    r.description || '',
+    r.category || '',
+    r.service_date || '',
+    r.due_date || '',
+    parseFloat(r.amount || 0).toFixed(2),
+    parseFloat(r.discount || 0).toFixed(2),
+    parseFloat(r.insurance_portion || 0).toFixed(2),
+    parseFloat(r.patient_portion || 0).toFixed(2),
+    parseFloat(r.paid_amount || 0).toFixed(2),
+    Math.max(0, parseFloat(r.amount || 0) - parseFloat(r.paid_amount || 0)).toFixed(2),
+    r.status || '',
+  ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
+
+  const csv = [headers.join(','), ...lines].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `billing-export-${today}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function SummaryCards({ items }) {
+  const totalBilled    = items.reduce((s, i) => s + parseFloat(i.amount || 0), 0);
+  const totalCollected = items.reduce((s, i) => s + parseFloat(i.paid_amount || 0), 0);
+  const outstanding    = items.filter((i) => i.status !== 'paid')
+    .reduce((s, i) => s + Math.max(0, parseFloat(i.amount || 0) - parseFloat(i.paid_amount || 0)), 0);
+  const overdueCount   = items.filter(itemIsOverdue).length;
+
+  const cards = [
+    { title: 'Total Billed',    value: fmtAmt(totalBilled),    icon: <ReceiptLongIcon />, gradient: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)' },
+    { title: 'Collected',       value: fmtAmt(totalCollected), icon: <TrendingUpIcon />,  gradient: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)' },
+    { title: 'Outstanding',     value: fmtAmt(outstanding),    icon: <PendingIcon />,     gradient: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)' },
+    { title: 'Overdue Items',   value: overdueCount,            icon: <WarningAmberIcon />, gradient: overdueCount > 0 ? 'linear-gradient(135deg, #f43f5e 0%, #fb7185 100%)' : 'linear-gradient(135deg, #94a3b8 0%, #cbd5e1 100%)' },
+  ];
+
+  return (
+    <Grid container spacing={2.5} sx={{ mb: 3 }}>
+      {cards.map((c) => (
+        <Grid key={c.title} size={{ xs: 12, sm: 6, md: 3 }}>
+          <Card sx={{ borderRadius: 3, background: c.gradient, color: 'white', border: 'none' }}>
+            <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                <Box>
+                  <Typography variant="body2" sx={{ opacity: 0.9, fontWeight: 500, mb: 0.5, fontSize: 12 }}>
+                    {c.title}
+                  </Typography>
+                  <Typography variant="h5" fontWeight={700}>{c.value}</Typography>
+                </Box>
+                <Box sx={{ width: 38, height: 38, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {c.icon}
+                </Box>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Grid>
+      ))}
+    </Grid>
+  );
+}
+
+function GlobalBilling() {
+  const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canManageBilling = hasPermission('manage_billing');
+
+  const [tab, setTab] = useState(0);
+  const [items, setItems] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('date');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+
+  const loadData = useCallback(async () => {
+    const data = await getAllBillingItemsAsync();
+    setItems(data || []);
+    setSelectedIds(new Set());
+  }, []);
+
+  useEffect(() => { loadData(); }, [loadData]);
+  useDataSync(loadData);
+
+  const filtered = useMemo(() => {
+    let rows = items;
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      rows = rows.filter((r) =>
+        (r.patient_name || '').toLowerCase().includes(q) ||
+        (r.description || '').toLowerCase().includes(q) ||
+        (r.category || '').toLowerCase().includes(q) ||
+        (r.patient_code || '').toLowerCase().includes(q)
+      );
+    }
+
+    if (statusFilter !== 'all') {
+      if (statusFilter === 'overdue') {
+        rows = rows.filter(itemIsOverdue);
+      } else if (statusFilter === 'pending') {
+        rows = rows.filter((r) => r.status !== 'paid');
+      } else {
+        rows = rows.filter((r) => r.status === statusFilter);
+      }
+    }
+
+    if (dateFrom) rows = rows.filter((r) => (r.service_date || r.created_at?.slice(0, 10)) >= dateFrom);
+    if (dateTo)   rows = rows.filter((r) => (r.service_date || r.created_at?.slice(0, 10)) <= dateTo);
+
+    return [...rows].sort((a, b) => {
+      switch (sortBy) {
+        case 'amount':  return parseFloat(b.amount || 0) - parseFloat(a.amount || 0);
+        case 'patient': return (a.patient_name || '').localeCompare(b.patient_name || '');
+        case 'status':  return (a.status || '').localeCompare(b.status || '');
+        default:
+          return ((b.service_date || b.created_at) || '').localeCompare((a.service_date || a.created_at) || '');
+      }
+    });
+  }, [items, search, statusFilter, dateFrom, dateTo, sortBy]);
+
+  const overdueInFiltered = filtered.filter(itemIsOverdue).length;
+  const allSelected = filtered.length > 0 && filtered.every((r) => selectedIds.has(r.id));
+  const someSelected = selectedIds.size > 0;
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((r) => r.id)));
+    }
+  };
+
+  const handleBulkMarkPaid = () => {
+    const unpaid = filtered.filter((r) => selectedIds.has(r.id) && r.status !== 'paid');
+    unpaid.forEach((r) => {
+      const remaining = parseFloat(r.amount || 0) - parseFloat(r.paid_amount || 0);
+      if (remaining > 0) updateBillingStatus(r.id, 'paid', remaining);
+    });
+    setBulkConfirmOpen(false);
+    loadData();
+  };
+
+  const handleBulkExport = () => {
+    const rows = filtered.filter((r) => selectedIds.has(r.id));
+    exportCSV(rows);
+  };
+
+  const handlePayment = (item) => {
+    setSelectedItem(item);
+    const remaining = Math.max(0, parseFloat(item.amount) - parseFloat(item.paid_amount || 0));
+    setPaymentAmount(remaining.toFixed(2));
+    setPaymentOpen(true);
+  };
+
+  const handlePaymentSubmit = () => {
+    if (!selectedItem || !paymentAmount) return;
+    const payAmt  = parseFloat(paymentAmount);
+    const nowPaid = parseFloat(selectedItem.paid_amount || 0) + payAmt;
+    const total   = parseFloat(selectedItem.amount);
+    updateBillingStatus(selectedItem.id, nowPaid >= total ? 'paid' : 'partial', payAmt);
+    loadData();
+    setPaymentOpen(false);
+    setSelectedItem(null);
+    setPaymentAmount('');
+  };
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const hasActiveFilters = search || statusFilter !== 'all' || dateFrom || dateTo;
+
+  return (
+    <motion.div variants={containerVariants} initial="hidden" animate="visible">
+
+      {/* Header */}
+      <motion.div variants={animations.header}>
+        <Paper elevation={0} sx={{
+          p: 3, mb: 3, borderRadius: 4,
+          background: 'linear-gradient(135deg, #10b981 0%, #14b8a6 50%, #06B6D4 100%)',
+          color: 'white', position: 'relative', overflow: 'hidden',
+          '&::before': { content: '""', position: 'absolute', inset: 0, background: 'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)', pointerEvents: 'none' },
+        }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ position: 'relative', zIndex: 1 }}>
+            <Stack direction="row" spacing={2} alignItems="center">
+              <Box sx={{ width: 52, height: 52, borderRadius: 3, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <PaymentIcon sx={{ fontSize: 28 }} />
+              </Box>
+              <Box>
+                <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>Billing</Typography>
+                <Typography variant="body2" sx={{ opacity: 0.9 }}>Manage all patient billing and payments</Typography>
+              </Box>
+            </Stack>
+            <Button
+              variant="contained"
+              startIcon={<FileDownloadIcon />}
+              onClick={() => exportCSV(filtered)}
+              sx={{ bgcolor: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(4px)', '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' }, boxShadow: 'none' }}
+            >
+              Export CSV
+            </Button>
+          </Stack>
+        </Paper>
+      </motion.div>
+
+      {/* Tab switcher */}
+      <motion.div variants={itemVariants}>
+        <Card sx={{ mb: 3, borderRadius: 3 }}>
+          <Tabs
+            value={tab}
+            onChange={(_, v) => setTab(v)}
+            sx={{ px: 2, borderBottom: '1px solid #e2e8f0', minHeight: 48 }}
+          >
+            <Tab icon={<ReceiptLongIcon sx={{ fontSize: 18 }} />} label="All Transactions" iconPosition="start" sx={{ minHeight: 48, fontSize: 13 }} />
+            <Tab icon={<CalendarMonthIcon sx={{ fontSize: 18 }} />} label="Monthly Breakdown" iconPosition="start" sx={{ minHeight: 48, fontSize: 13 }} />
+          </Tabs>
+        </Card>
+      </motion.div>
+
+      {/* Monthly breakdown tab */}
+      {tab === 1 && (
+        <motion.div variants={itemVariants}>
+          <MonthlyBreakdown items={items} />
+        </motion.div>
+      )}
+
+      {/* All transactions tab */}
+      {tab === 0 && <>
+
+      {/* Summary cards */}
+      <motion.div variants={itemVariants}>
+        <SummaryCards items={items} />
+      </motion.div>
+
+      {/* Filters */}
+      <motion.div variants={itemVariants}>
+        <Card sx={{ mb: 2, borderRadius: 3 }}>
+          <CardContent sx={{ py: 2 }}>
+            <Stack spacing={2}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
+                <TextField
+                  size="small"
+                  placeholder="Search patient, description, category…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  sx={{ flex: 1, minWidth: 200 }}
+                  InputProps={{
+                    startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} /></InputAdornment>,
+                    endAdornment: search && (
+                      <InputAdornment position="end">
+                        <IconButton size="small" onClick={() => setSearch('')}><ClearIcon sx={{ fontSize: 16 }} /></IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+                <FormControl size="small" sx={{ minWidth: 140 }}>
+                  <InputLabel>Status</InputLabel>
+                  <Select value={statusFilter} label="Status" onChange={(e) => setStatusFilter(e.target.value)}>
+                    <MenuItem value="all">All</MenuItem>
+                    <MenuItem value="unpaid">Unpaid</MenuItem>
+                    <MenuItem value="partial">Partial</MenuItem>
+                    <MenuItem value="paid">Paid</MenuItem>
+                    <MenuItem value="pending">Pending (any)</MenuItem>
+                    <MenuItem value="overdue">Overdue</MenuItem>
+                  </Select>
+                </FormControl>
+                <FormControl size="small" sx={{ minWidth: 150 }}>
+                  <InputLabel>Sort By</InputLabel>
+                  <Select value={sortBy} label="Sort By" onChange={(e) => setSortBy(e.target.value)}>
+                    <MenuItem value="date">Date (newest)</MenuItem>
+                    <MenuItem value="amount">Amount (highest)</MenuItem>
+                    <MenuItem value="patient">Patient name</MenuItem>
+                    <MenuItem value="status">Status</MenuItem>
+                  </Select>
+                </FormControl>
+              </Stack>
+
+              <Stack direction="row" spacing={2} alignItems="center">
+                <TextField size="small" type="date" label="From" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} InputLabelProps={{ shrink: true }} sx={{ width: 160 }} />
+                <TextField size="small" type="date" label="To"   value={dateTo}   onChange={(e) => setDateTo(e.target.value)}   InputLabelProps={{ shrink: true }} sx={{ width: 160 }} />
+                {hasActiveFilters && (
+                  <Button size="small" onClick={clearFilters} startIcon={<ClearIcon sx={{ fontSize: 14 }} />}>
+                    Clear filters
+                  </Button>
+                )}
+                <Stack direction="row" spacing={1} sx={{ ml: 'auto' }} alignItems="center">
+                  {overdueInFiltered > 0 && (
+                    <Chip icon={<WarningAmberIcon sx={{ fontSize: 14 }} />} label={`${overdueInFiltered} overdue`} size="small" sx={{ bgcolor: '#fff1f2', color: '#be123c', fontWeight: 600 }} />
+                  )}
+                  <Chip label={`${filtered.length} of ${items.length} items`} size="small" sx={{ fontWeight: 500 }} />
+                </Stack>
+              </Stack>
+            </Stack>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {/* Bulk action bar */}
+      <Collapse in={someSelected}>
+        <Card sx={{ mb: 2, borderRadius: 3, background: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)', color: 'white' }}>
+          <CardContent sx={{ py: 1.5 }}>
+            <Stack direction="row" spacing={2} alignItems="center">
+              <Typography variant="body2" fontWeight={600} sx={{ color: 'white' }}>
+                {selectedIds.size} selected
+              </Typography>
+              <Divider orientation="vertical" flexItem sx={{ bgcolor: 'rgba(255,255,255,0.3)' }} />
+              {canManageBilling && (
+                <Button size="small" startIcon={<DoneAllIcon />} onClick={() => setBulkConfirmOpen(true)}
+                  sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' } }} variant="outlined">
+                  Mark Paid
+                </Button>
+              )}
+              <Button size="small" startIcon={<FileDownloadIcon />} onClick={handleBulkExport}
+                sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' } }} variant="outlined">
+                Export Selected
+              </Button>
+              <Button size="small" startIcon={<ClearIcon />} onClick={() => setSelectedIds(new Set())}
+                sx={{ color: 'rgba(255,255,255,0.8)', ml: 'auto !important' }}>
+                Clear
+              </Button>
+            </Stack>
+          </CardContent>
+        </Card>
+      </Collapse>
+
+      {/* Table */}
+      <motion.div variants={itemVariants}>
+        <Card sx={{ borderRadius: 3, overflow: 'hidden' }}>
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ bgcolor: '#f8fafc' }}>
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={allSelected}
+                      indeterminate={someSelected && !allSelected}
+                      onChange={toggleAll}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Patient</TableCell>
+                  <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Description</TableCell>
+                  <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Service Date</TableCell>
+                  <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Due Date</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Amount</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Paid</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Remaining</TableCell>
+                  <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Status</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 700, fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={10} align="center">
+                      <Box sx={{ py: 6 }}>
+                        <ReceiptLongIcon sx={{ fontSize: 48, color: '#e2e8f0', mb: 1 }} />
+                        <Typography color="text.secondary">No billing items found</Typography>
+                      </Box>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filtered.map((item) => {
+                    const overdue  = itemIsOverdue(item);
+                    const styles   = getStatusStyles(item.status, overdue);
+                    const label    = overdue ? 'overdue' : item.status;
+                    const remaining = Math.max(0, parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0));
+                    const initials  = (item.patient_name || '?').split(' ').map((n) => n[0]).join('').slice(0, 2);
+
+                    return (
+                      <TableRow
+                        key={item.id}
+                        hover
+                        selected={selectedIds.has(item.id)}
+                        sx={{
+                          borderLeft: overdue ? '3px solid #be123c' : '3px solid transparent',
+                          bgcolor: selectedIds.has(item.id) ? '#f5f3ff' : undefined,
+                          '&:hover': { bgcolor: selectedIds.has(item.id) ? '#ede9fe' : '#fafafa' },
+                        }}
+                      >
+                        <TableCell padding="checkbox">
+                          <Checkbox size="small" checked={selectedIds.has(item.id)} onChange={() => toggleSelect(item.id)} />
+                        </TableCell>
+                        <TableCell>
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Avatar sx={{ width: 28, height: 28, bgcolor: '#0ea5e9', fontSize: 11 }}>{initials}</Avatar>
+                            <Box>
+                              <Button size="small" sx={{ textTransform: 'none', p: 0, minWidth: 0, fontWeight: 600, fontSize: 12, display: 'block' }}
+                                onClick={() => navigate(`/patients/${item.patient_id}`)}>
+                                {item.patient_name || `#${item.patient_id}`}
+                              </Button>
+                              {item.patient_code && (
+                                <Typography variant="caption" color="text.secondary">{item.patient_code}</Typography>
+                              )}
+                            </Box>
+                          </Stack>
+                        </TableCell>
+                        <TableCell>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>{item.description}</Typography>
+                          {item.category && (
+                            <Chip label={item.category} size="small" sx={{ mt: 0.25, height: 16, fontSize: 9, bgcolor: '#f1f5f9' }} />
+                          )}
+                          {item.notes && (
+                            <Typography variant="caption" color="text.secondary" display="block" sx={{ fontStyle: 'italic', mt: 0.25 }}>
+                              {item.notes}
+                            </Typography>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Typography variant="body2">{fmtDate(item.service_date || item.created_at)}</Typography>
+                        </TableCell>
+                        <TableCell>
+                          {item.due_date ? (
+                            <Typography variant="body2" sx={{ color: overdue ? '#be123c' : 'text.primary', fontWeight: overdue ? 600 : 400 }}>
+                              {fmtDate(item.due_date)}
+                            </Typography>
+                          ) : (
+                            <Typography variant="body2" color="text.disabled">—</Typography>
+                          )}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Typography variant="body2" fontWeight={700}>{fmtAmt(item.amount)}</Typography>
+                          {parseFloat(item.discount || 0) > 0 && (
+                            <Typography variant="caption" color="text.secondary">-{fmtAmt(item.discount)}</Typography>
+                          )}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Typography variant="body2" sx={{ color: '#059669', fontWeight: 500 }}>
+                            {fmtAmt(item.paid_amount)}
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="right">
+                          <Typography variant="body2" sx={{ color: remaining > 0 ? '#dc2626' : '#059669', fontWeight: 600 }}>
+                            {fmtAmt(remaining)}
+                          </Typography>
+                        </TableCell>
+                        <TableCell>
+                          <Chip label={label} size="small" sx={{ fontWeight: 600, fontSize: 10, height: 22, bgcolor: styles.bg, color: styles.color }} />
+                        </TableCell>
+                        <TableCell align="center">
+                          {item.status !== 'paid' ? (
+                            canManageBilling ? (
+                              <Tooltip title="Record payment">
+                                <IconButton size="small" onClick={() => handlePayment(item)}
+                                  sx={{ bgcolor: '#ecfdf5', color: '#059669', '&:hover': { bgcolor: '#d1fae5' } }}>
+                                  <CheckCircleIcon sx={{ fontSize: 16 }} />
+                                </IconButton>
+                              </Tooltip>
+                            ) : (
+                              <Typography variant="caption" color="text.disabled">—</Typography>
+                            )
+                          ) : (
+                            <CheckCircleIcon sx={{ fontSize: 18, color: '#059669' }} />
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Card>
+      </motion.div>
+
+      {/* Payment dialog */}
+      <Dialog open={paymentOpen} onClose={() => setPaymentOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ fontWeight: 700 }}>Record Payment</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} sx={{ mt: 1, minWidth: 320 }}>
+            <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Patient</Typography>
+              <Typography variant="subtitle1" fontWeight={600}>{selectedItem?.patient_name}</Typography>
+              {selectedItem?.description && (
+                <Typography variant="body2" color="text.secondary">{selectedItem.description}</Typography>
+              )}
+            </Box>
+            <Stack direction="row" spacing={2}>
+              <Box sx={{ p: 2, bgcolor: '#f1f5f9', borderRadius: 2, flex: 1 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Total</Typography>
+                <Typography variant="h6" fontWeight={600}>{fmtAmt(selectedItem?.amount)}</Typography>
+              </Box>
+              {parseFloat(selectedItem?.paid_amount || 0) > 0 && (
+                <Box sx={{ p: 2, bgcolor: '#ecfdf5', borderRadius: 2, flex: 1 }}>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Already Paid</Typography>
+                  <Typography variant="h6" fontWeight={600} color="#059669">{fmtAmt(selectedItem?.paid_amount)}</Typography>
+                </Box>
+              )}
+            </Stack>
+            {parseFloat(selectedItem?.insurance_portion || 0) > 0 && (
+              <Stack direction="row" spacing={2}>
+                <Box sx={{ p: 2, bgcolor: '#eef2ff', borderRadius: 2, flex: 1 }}>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Insurance</Typography>
+                  <Typography variant="h6" fontWeight={600} color="#6366f1">{fmtAmt(selectedItem?.insurance_portion)}</Typography>
+                </Box>
+                <Box sx={{ p: 2, bgcolor: '#f0fdf4', borderRadius: 2, flex: 1 }}>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Patient Portion</Typography>
+                  <Typography variant="h6" fontWeight={600} color="#16a34a">{fmtAmt(selectedItem?.patient_portion)}</Typography>
+                </Box>
+              </Stack>
+            )}
+            <Box sx={{ p: 2, bgcolor: '#fef3c7', borderRadius: 2 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Remaining Balance</Typography>
+              <Typography variant="h5" fontWeight={700} color="#b45309">
+                {fmtAmt(Math.max(0, parseFloat(selectedItem?.amount || 0) - parseFloat(selectedItem?.paid_amount || 0)))}
+              </Typography>
+            </Box>
+            <TextField
+              label="Payment Amount"
+              type="number"
+              value={paymentAmount}
+              onChange={(e) => setPaymentAmount(e.target.value)}
+              fullWidth
+              InputProps={{ startAdornment: <InputAdornment position="start">£</InputAdornment> }}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button onClick={() => setPaymentOpen(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handlePaymentSubmit}
+            disabled={!paymentAmount || parseFloat(paymentAmount) <= 0}
+            sx={{ background: gradients.secondary, '&:hover': { background: gradients.secondary } }}
+          >
+            Record Payment
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Bulk mark paid confirm */}
+      <ConfirmDialog
+        open={bulkConfirmOpen}
+        onClose={() => setBulkConfirmOpen(false)}
+        onConfirm={handleBulkMarkPaid}
+        title="Mark Selected as Paid"
+        message={`Mark ${selectedIds.size} item(s) as fully paid? This will record the remaining balance as paid for each selected unpaid item.`}
+        confirmText="Mark Paid"
+        variant="warning"
+      />
+
+      </> /* end tab === 0 */}
+
+    </motion.div>
+  );
+}
+
+export default GlobalBilling;
