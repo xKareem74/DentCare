@@ -45,6 +45,7 @@ import {
   addBillingItem,
   updatePatient,
   addAppointmentAsync,
+  addAppointmentSeriesAsync,
   updateAppointmentAsync,
   deleteAppointmentAsync,
   getAppointmentsAsync,
@@ -213,16 +214,28 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
 
   // Check for conflicts when date/time/duration changes
   useEffect(() => {
-    if (form.appointment_date && form.appointment_time) {
-      const conflict = checkAppointmentConflict(
-        form.appointment_date,
-        form.appointment_time,
-        form.duration,
-        isEditing ? appointment.id : null
-      );
-      setConflictWarning(conflict);
-    }
-  }, [form.appointment_date, form.appointment_time, form.duration, isEditing, appointment]);
+    if (!form.appointment_date || !form.appointment_time) return;
+    let cancelled = false;
+    checkAppointmentConflict(
+      form.appointment_date,
+      form.appointment_time,
+      form.duration,
+      isEditing ? appointment.id : null,
+      form.provider_id || null
+    ).then((conflict) => {
+      if (!cancelled) setConflictWarning(conflict);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    form.appointment_date,
+    form.appointment_time,
+    form.duration,
+    form.provider_id,
+    isEditing,
+    appointment,
+  ]);
 
   const validateForm = () => {
     const newErrors = {};
@@ -314,9 +327,15 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         }
       } else {
         if (form.is_recurring && recurringDates.length > 0) {
-          const seriesId = Date.now().toString();
-          for (const date of recurringDates) {
-            await addAppointmentAsync({
+          // One call, one transaction: a clash on any occurrence rolls the
+          // whole series back rather than leaving a partial one behind.
+          // randomUUID stops two series created in the same millisecond from
+          // sharing an id.
+          const seriesId =
+            (window.crypto?.randomUUID && window.crypto.randomUUID()) ||
+            `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+          await addAppointmentSeriesAsync(
+            recurringDates.map((date) => ({
               patient_id: form.patient_id,
               provider_id: form.provider_id || null,
               appointment_date: date,
@@ -329,8 +348,8 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               procedure_name: form.procedure_name,
               procedure_cost: form.procedure_cost,
               series_id: seriesId,
-            });
-          }
+            }))
+          );
         } else {
           await addAppointmentAsync(form);
         }

@@ -184,13 +184,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAppointments: (date) => ipcRenderer.invoke('db-get-appointments', date),
     getAppointmentsByPatient: (patientId) => ipcRenderer.invoke('db-get-appointments-by-patient', patientId),
     addAppointment: (appointment) => ipcRenderer.invoke('db-add-appointment', appointment),
+    addAppointmentSeries: (appointments) => ipcRenderer.invoke('db-add-appointment-series', appointments),
     updateAppointment: (id, updates) => ipcRenderer.invoke('db-update-appointment', id, updates),
     toggleAppointmentConfirmed: (id, confirmed) => ipcRenderer.invoke('db-toggle-appointment-confirmed', id, confirmed),
     deleteAppointment: (id) => ipcRenderer.invoke('db-delete-appointment', id),
     getAppointmentsBySeries: (seriesId) => ipcRenderer.invoke('db-get-appointments-by-series', seriesId),
     updateAppointmentSeries: (seriesId, updates, fromDate) => ipcRenderer.invoke('db-update-appointment-series', seriesId, updates, fromDate),
     deleteAppointmentSeries: (seriesId, fromDate) => ipcRenderer.invoke('db-delete-appointment-series', seriesId, fromDate),
-    checkAppointmentConflict: (date, time, duration, excludeId) => ipcRenderer.invoke('db-check-appointment-conflict', date, time, duration, excludeId),
+    checkAppointmentConflict: (date, time, duration, excludeId, providerId) =>
+      ipcRenderer.invoke('db-check-appointment-conflict', date, time, duration, excludeId, providerId),
     
     // Patient Notes
     getPatientNotes: (patientId) => ipcRenderer.invoke('db-get-patient-notes', patientId),

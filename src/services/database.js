@@ -1126,6 +1126,15 @@ export const addAppointment = (appointment) => {
   return id;
 };
 
+/**
+ * Book a whole recurring series atomically. Throws with `conflicts` listing
+ * every clash, so the editor can show them all rather than one per attempt.
+ */
+export const addAppointmentSeriesAsync = async (appointments) => {
+  if (!hasIPC || ipcDbAvailable === false) return { created: [] };
+  return window.electronAPI.database.addAppointmentSeries(appointments);
+};
+
 export const addAppointmentAsync = async (appointment) => {
   const patientId = toNumber(appointment.patient_id);
   const newAppointment = {
@@ -1274,37 +1283,35 @@ export const deleteAppointmentAsync = async (id) => {
   return true;
 };
 
-export const checkAppointmentConflict = (date, time, duration = 30, excludeId = null) => {
-  const appointments = getAppointments(date);
-  const patients = getPatients();
-  const patientMap = {};
-  patients.forEach((p) => {
-    patientMap[p.id] = `${p.first_name} ${p.last_name}`;
-  });
-
-  const timeToMinutes = (timeStr) => {
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    return hours * 60 + minutes;
-  };
-
-  const newStart = timeToMinutes(time);
-  const newEnd = newStart + duration;
-
-  for (const apt of appointments) {
-    if (excludeId && apt.id === toNumber(excludeId)) continue;
-
-    const aptStart = timeToMinutes(apt.appointment_time);
-    const aptEnd = aptStart + (apt.duration || 30);
-
-    if (newStart < aptEnd && newEnd > aptStart) {
-      return {
-        ...apt,
-        patient_name: patientMap[apt.patient_id] || `Patient #${apt.patient_id}`,
-      };
-    }
+/**
+ * Ask the database whether a slot is taken.
+ *
+ * This used to be a fifth copy of the overlap logic, walking the in-memory
+ * store and carrying the same bugs as the original: it ignored provider_id, so
+ * two providers could never work in parallel, and ignored status, so a
+ * cancelled appointment went on blocking its slot. There is one implementation
+ * now, in the main process, and this asks it.
+ */
+export const checkAppointmentConflict = async (
+  date,
+  time,
+  duration = 30,
+  excludeId = null,
+  providerId = null
+) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    return await window.electronAPI.database.checkAppointmentConflict(
+      date,
+      time,
+      duration,
+      excludeId,
+      providerId
+    );
+  } catch (e) {
+    reportReadFailure('checkAppointmentConflict', e);
+    return null;
   }
-
-  return null;
 };
 
 // ============================================

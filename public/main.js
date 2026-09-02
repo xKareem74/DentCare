@@ -540,6 +540,11 @@ handleRead('db-get-appointments-by-patient', (event, patientId) => {
   return dbModule.getAppointmentsByPatient(patientId);
 });
 
+handleWrite('db-add-appointment-series', (event, appointments) => {
+  if (!dbModule) return null;
+  return dbModule.addAppointmentSeries(appointments);
+});
+
 handleWrite('db-add-appointment', (event, appointment) => {
   if (!dbModule) return null;
   return dbModule.addAppointment(appointment);
@@ -628,9 +633,9 @@ ipcMain.handle('remove-avatar', (event, patientId, avatarPath) => {
   return true;
 });
 
-handleRead('db-check-appointment-conflict', (event, date, time, duration, excludeId) => {
+handleRead('db-check-appointment-conflict', (event, date, time, duration, excludeId, providerId) => {
   if (!dbModule) return null;
-  return dbModule.checkAppointmentConflict(date, time, duration, excludeId);
+  return dbModule.checkAppointmentConflict(date, time, duration, excludeId, providerId);
 });
 
 handleRead('db-get-patient-notes', (event, patientId) => {

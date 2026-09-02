@@ -218,6 +218,71 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('lab requests by patient', usesIndex('SELECT * FROM lab_requests WHERE patient_id = 1', 'idx_lab_requests_patient'), true);
   ro.close();
 
+  console.log('\n--- scheduling: conflicts respect provider and status (BUG-4) ---');
+  const pA = db.addPatient({ first_name: 'Slot', last_name: 'One' });
+  const pB = db.addPatient({ first_name: 'Slot', last_name: 'Two' });
+  const drA = db.addProvider({ name: 'Dr A' });
+  const drB = db.addProvider({ name: 'Dr B' });
+  const DAY = '2030-06-01';
+  const slot = (extra) => ({ patient_id: pA, appointment_date: DAY, appointment_time: '10:00', duration: 60, type: 'Checkup', ...extra });
+
+  const bookedA = db.addAppointment(slot({ provider_id: drA }));
+  check('same provider, overlapping time is refused', (() => {
+    try { db.addAppointment(slot({ patient_id: pB, provider_id: drA })); return 'allowed'; }
+    catch (e) { return e.code === 'CONFLICT' ? 'refused' : e.message; }
+  })(), 'refused');
+  check('a different provider may work in parallel', (() => {
+    try { db.addAppointment(slot({ patient_id: pB, provider_id: drB, appointment_time: '10:30' })); return 'allowed'; }
+    catch (e) { return e.code === 'CONFLICT' ? 'refused' : e.message; }
+  })(), 'allowed');
+  check('unassigned appointments still contend with each other', (() => {
+    db.addAppointment(slot({ appointment_date: '2030-06-02' }));
+    try { db.addAppointment(slot({ patient_id: pB, appointment_date: '2030-06-02' })); return 'allowed'; }
+    catch (e) { return e.code === 'CONFLICT' ? 'refused' : e.message; }
+  })(), 'refused');
+
+  db.updateAppointment(bookedA, { status: 'cancelled' });
+  check('a cancelled appointment frees its slot', (() => {
+    try { db.addAppointment(slot({ patient_id: pB, provider_id: drA })); return 'allowed'; }
+    catch (e) { return e.code === 'CONFLICT' ? 'refused' : e.message; }
+  })(), 'allowed');
+
+  console.log('\n--- scheduling: updates are checked too (BUG-4) ---');
+  const far = db.addAppointment(slot({ patient_id: pA, provider_id: drB, appointment_date: '2030-06-09', appointment_time: '14:00' }));
+  check('rescheduling onto an occupied slot is refused', (() => {
+    try { db.updateAppointment(far, { appointment_date: '2030-06-01', appointment_time: '10:30', duration: 60, provider_id: drB }); return 'allowed'; }
+    catch (e) { return e.code === 'CONFLICT' ? 'refused' : e.message; }
+  })(), 'refused');
+  check('cancelling is never blocked', (() => {
+    try { db.updateAppointment(far, { status: 'cancelled' }); return 'ok'; } catch (e) { return e.message; }
+  })(), 'ok');
+  check('a partial update no longer throws', (() => {
+    try { db.updateAppointment(far, { notes: 'just a note' }); return 'ok'; } catch (e) { return e.message; }
+  })(), 'ok');
+  check('  ...and left the other columns alone',
+        db.getAppointmentsByPatient(pA).find((a) => a.id === far).appointment_time, '14:00');
+
+  console.log('\n--- scheduling: a series is all or nothing (BUG-5) ---');
+  const before = db.getAppointments('2030-07-06').length;
+  const series = ['2030-07-06', '2030-07-13', '2030-07-20'].map((d) => ({
+    patient_id: pA, appointment_date: d, appointment_time: '09:00', duration: 30, type: 'Ortho', series_id: 'series-1'
+  }));
+  check('a clean series books', db.addAppointmentSeries(series).created.length, 3);
+
+  // Now make the middle occurrence of a second series clash.
+  const clashing = ['2030-08-03', '2030-08-10', '2030-08-17'].map((d) => ({
+    patient_id: pB, appointment_date: d, appointment_time: '11:00', duration: 30, type: 'Ortho', series_id: 'series-2'
+  }));
+  db.addAppointment({ patient_id: pA, appointment_date: '2030-08-10', appointment_time: '11:00', duration: 30, type: 'Blocker' });
+  const outcome = (() => {
+    try { db.addAppointmentSeries(clashing); return 'booked'; }
+    catch (e) { return e.code === 'CONFLICT' ? `refused:${e.conflicts.length}` : e.message; }
+  })();
+  check('a series with one clash is refused, reporting it', outcome, 'refused:1');
+  check('  ...and nothing from that series was written', db.getAppointments('2030-08-03').length, 0);
+  check('  ...including the occurrences after the clash', db.getAppointments('2030-08-17').length, 0);
+  void before;
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

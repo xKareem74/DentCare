@@ -29,7 +29,17 @@ import ReceiptIcon from '@mui/icons-material/Receipt';
 import HistoryIcon from '@mui/icons-material/History';
 import ScienceIcon from '@mui/icons-material/Science';
 import { format, addDays } from 'date-fns';
-import { addAppointment, addTreatmentPlan, addPrescription, addBillingItem, checkAppointmentConflict, getDentalChartAsync, addLabRequest, getLabsAsync, getProcedureTemplatesAsync } from '../../services/database';
+import {
+  addAppointment,
+  addTreatmentPlan,
+  addPrescription,
+  addBillingItem,
+  checkAppointmentConflict,
+  getDentalChartAsync,
+  addLabRequest,
+  getLabsAsync,
+  getProcedureTemplatesAsync,
+} from '../../services/database';
 import { getCategoryColor } from '../../data/procedures';
 import TeethPickerDialog from '../Common/TeethPickerDialog';
 import TimeSlotGrid from '../Common/TimeSlotGrid';
@@ -41,7 +51,7 @@ const quickActionItems = [
     shortLabel: 'Schedule',
     icon: EventIcon,
     color: '#667eea',
-    description: 'Book a new appointment'
+    description: 'Book a new appointment',
   },
   {
     id: 'procedure',
@@ -49,7 +59,7 @@ const quickActionItems = [
     shortLabel: 'Record',
     icon: HistoryIcon,
     color: '#10b981',
-    description: 'Log completed procedure'
+    description: 'Log completed procedure',
   },
   {
     id: 'prescription',
@@ -57,7 +67,7 @@ const quickActionItems = [
     shortLabel: 'Prescribe',
     icon: MedicationIcon,
     color: '#8b5cf6',
-    description: 'Write a prescription'
+    description: 'Write a prescription',
   },
   {
     id: 'lab',
@@ -65,7 +75,7 @@ const quickActionItems = [
     shortLabel: 'Lab',
     icon: ScienceIcon,
     color: '#06b6d4',
-    description: 'Create lab work request'
+    description: 'Create lab work request',
   },
   {
     id: 'billing',
@@ -73,11 +83,21 @@ const quickActionItems = [
     shortLabel: 'Charge',
     icon: ReceiptIcon,
     color: '#f59e0b',
-    description: 'Add billing item'
-  }
+    description: 'Add billing item',
+  },
 ];
 
-const labRequestTypes = ['Crown', 'Bridge', 'Denture', 'Partial Denture', 'Implant Crown', 'Veneer', 'Night Guard', 'Retainer', 'Other'];
+const labRequestTypes = [
+  'Crown',
+  'Bridge',
+  'Denture',
+  'Partial Denture',
+  'Implant Crown',
+  'Veneer',
+  'Night Guard',
+  'Retainer',
+  'Other',
+];
 
 const commonMedications = [
   { name: 'Amoxicillin', dosage: '500mg', frequency: '3 times daily', duration: 7 },
@@ -85,7 +105,7 @@ const commonMedications = [
   { name: 'Chlorhexidine Rinse', dosage: '15ml', frequency: '2 times daily', duration: 14 },
   { name: 'Metronidazole', dosage: '400mg', frequency: '3 times daily', duration: 5 },
   { name: 'Clindamycin', dosage: '300mg', frequency: '4 times daily', duration: 7 },
-  { name: 'Acetaminophen', dosage: '500mg', frequency: 'Every 6 hours as needed', duration: 3 }
+  { name: 'Acetaminophen', dosage: '500mg', frequency: 'Every 6 hours as needed', duration: 3 },
 ];
 
 // Map procedure category to appointment type
@@ -147,7 +167,7 @@ function QuickActions({ patient, onActionComplete }) {
     duration: 30,
     procedure_code: '',
     procedure_name: '',
-    procedure_cost: 0
+    procedure_cost: 0,
   });
   const [procedureForm, setProcedureForm] = useState({
     procedure_code: '',
@@ -155,7 +175,7 @@ function QuickActions({ patient, onActionComplete }) {
     teeth: '',
     date_performed: format(new Date(), 'yyyy-MM-dd'),
     cost: '',
-    notes: ''
+    notes: '',
   });
   const [prescriptionForm, setPrescriptionForm] = useState({
     medication: '',
@@ -163,18 +183,18 @@ function QuickActions({ patient, onActionComplete }) {
     frequency: '',
     start_date: format(new Date(), 'yyyy-MM-dd'),
     end_date: '',
-    instructions: ''
+    instructions: '',
   });
   const [billingForm, setBillingForm] = useState({
     description: '',
     amount: '',
-    status: 'pending'
+    status: 'pending',
   });
   const [labForm, setLabForm] = useState({
     request_type: '',
     teeth: '',
     due_date: format(addDays(new Date(), 14), 'yyyy-MM-dd'),
-    special_instructions: ''
+    special_instructions: '',
   });
   const [conflict, setConflict] = useState(null);
 
@@ -189,13 +209,13 @@ function QuickActions({ patient, onActionComplete }) {
   };
 
   // Appointment
-  const handleAppointmentSubmit = () => {
-    const conflictCheck = checkAppointmentConflict(
+  const handleAppointmentSubmit = async () => {
+    const conflictCheck = await checkAppointmentConflict(
       appointmentForm.date,
       appointmentForm.time,
       appointmentForm.duration
     );
-    
+
     if (conflictCheck) {
       setConflict(conflictCheck);
       return;
@@ -211,7 +231,7 @@ function QuickActions({ patient, onActionComplete }) {
       procedure_code: appointmentForm.procedure_code,
       procedure_name: appointmentForm.procedure_name,
       procedure_cost: appointmentForm.procedure_cost,
-      status: 'scheduled'
+      status: 'scheduled',
     });
     handleClose();
     onActionComplete?.('appointment', 'Appointment scheduled successfully');
@@ -222,18 +242,18 @@ function QuickActions({ patient, onActionComplete }) {
     addTreatmentPlan(patient.id, {
       ...procedureForm,
       type: 'procedure',
-      status: 'completed'
+      status: 'completed',
     });
-    
+
     // Also add to billing
     if (procedureForm.cost) {
       addBillingItem(patient.id, {
         description: `${procedureForm.procedure_code} - ${procedureForm.procedure_name}${procedureForm.teeth ? ` (Teeth: ${procedureForm.teeth})` : ''}`,
         amount: procedureForm.cost,
-        status: 'pending'
+        status: 'pending',
       });
     }
-    
+
     handleClose();
     onActionComplete?.('procedure', 'Procedure recorded');
   };
@@ -243,7 +263,7 @@ function QuickActions({ patient, onActionComplete }) {
       ...procedureForm,
       procedure_code: proc.code,
       procedure_name: proc.name,
-      cost: proc.cost
+      cost: proc.cost,
     });
   };
 
@@ -262,7 +282,7 @@ function QuickActions({ patient, onActionComplete }) {
       medication: med.name,
       dosage: med.dosage,
       frequency: med.frequency,
-      end_date: format(endDate, 'yyyy-MM-dd')
+      end_date: format(endDate, 'yyyy-MM-dd'),
     });
   };
 
@@ -282,14 +302,14 @@ function QuickActions({ patient, onActionComplete }) {
       teeth: labForm.teeth,
       due_date: labForm.due_date,
       special_instructions: labForm.special_instructions,
-      status: 'pending'
+      status: 'pending',
     });
     handleClose();
     setLabForm({
       request_type: '',
       teeth: '',
       due_date: format(addDays(new Date(), 14), 'yyyy-MM-dd'),
-      special_instructions: ''
+      special_instructions: '',
     });
     onActionComplete?.('lab', 'Lab request created');
   };
@@ -325,38 +345,43 @@ function QuickActions({ patient, onActionComplete }) {
                 label="Duration (min)"
                 type="number"
                 value={appointmentForm.duration}
-                onChange={(e) => setAppointmentForm({ ...appointmentForm, duration: parseInt(e.target.value) || 30 })}
+                onChange={(e) =>
+                  setAppointmentForm({
+                    ...appointmentForm,
+                    duration: parseInt(e.target.value) || 30,
+                  })
+                }
                 fullWidth
                 size="small"
               />
             </Stack>
             <TimeSlotGrid
               value={appointmentForm.time}
-              onChange={(time) => setAppointmentForm(prev => ({ ...prev, time }))}
+              onChange={(time) => setAppointmentForm((prev) => ({ ...prev, time }))}
               interval={30}
               maxHeight={180}
               rangeMode
               duration={appointmentForm.duration}
-              onDurationChange={(dur) => setAppointmentForm(prev => ({ ...prev, duration: dur }))}
+              onDurationChange={(dur) => setAppointmentForm((prev) => ({ ...prev, duration: dur }))}
             />
             <Autocomplete
               options={procedures}
-              value={procedures.find(p => p.code === appointmentForm.procedure_code) || null}
+              value={procedures.find((p) => p.code === appointmentForm.procedure_code) || null}
               onChange={(e, newValue) => {
                 if (newValue) {
-                  setAppointmentForm(prev => ({
+                  setAppointmentForm((prev) => ({
                     ...prev,
                     procedure_code: newValue.code,
                     procedure_name: newValue.name,
                     procedure_cost: newValue.cost,
-                    type: categoryToType(newValue.category) || prev.type
+                    type: categoryToType(newValue.category) || prev.type,
                   }));
                 } else {
-                  setAppointmentForm(prev => ({
+                  setAppointmentForm((prev) => ({
                     ...prev,
                     procedure_code: '',
                     procedure_name: '',
-                    procedure_cost: 0
+                    procedure_cost: 0,
                   }));
                 }
               }}
@@ -364,10 +389,11 @@ function QuickActions({ patient, onActionComplete }) {
               groupBy={(option) => option.category}
               filterOptions={(options, { inputValue }) => {
                 const search = inputValue.toLowerCase();
-                return options.filter(opt =>
-                  opt.code.toLowerCase().includes(search) ||
-                  opt.name.toLowerCase().includes(search) ||
-                  opt.category.toLowerCase().includes(search)
+                return options.filter(
+                  (opt) =>
+                    opt.code.toLowerCase().includes(search) ||
+                    opt.name.toLowerCase().includes(search) ||
+                    opt.category.toLowerCase().includes(search)
                 );
               }}
               renderInput={(params) => (
@@ -383,7 +409,7 @@ function QuickActions({ patient, onActionComplete }) {
                         <MedicalServicesIcon sx={{ color: '#94a3b8', mr: 1, fontSize: 18 }} />
                         {params.InputProps.startAdornment}
                       </>
-                    )
+                    ),
                   }}
                 />
               )}
@@ -391,10 +417,24 @@ function QuickActions({ patient, onActionComplete }) {
               ListboxProps={{ sx: { maxHeight: 200 } }}
             />
             {appointmentForm.procedure_code && (
-              <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: '#f5f3ff', border: '1px solid #ede9fe' }}>
+              <Box
+                sx={{ p: 1, borderRadius: 1.5, bgcolor: '#f5f3ff', border: '1px solid #ede9fe' }}
+              >
                 <Stack direction="row" spacing={1} alignItems="center">
-                  <Chip label={appointmentForm.procedure_code} size="small" sx={{ height: 20, fontSize: 10, fontWeight: 700, bgcolor: '#8b5cf6', color: 'white' }} />
-                  <Typography variant="caption" fontWeight={500}>{appointmentForm.procedure_name}</Typography>
+                  <Chip
+                    label={appointmentForm.procedure_code}
+                    size="small"
+                    sx={{
+                      height: 20,
+                      fontSize: 10,
+                      fontWeight: 700,
+                      bgcolor: '#8b5cf6',
+                      color: 'white',
+                    }}
+                  />
+                  <Typography variant="caption" fontWeight={500}>
+                    {appointmentForm.procedure_name}
+                  </Typography>
                 </Stack>
               </Box>
             )}
@@ -430,8 +470,10 @@ function QuickActions({ patient, onActionComplete }) {
             <Alert severity="info" sx={{ fontSize: 13 }}>
               This records a procedure that was completed and adds it to billing.
             </Alert>
-            
-            <Typography variant="caption" color="text.secondary">Common Procedures:</Typography>
+
+            <Typography variant="caption" color="text.secondary">
+              Common Procedures:
+            </Typography>
             <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
               {procedures.slice(0, 8).map((proc) => (
                 <Chip
@@ -442,21 +484,26 @@ function QuickActions({ patient, onActionComplete }) {
                   sx={{
                     cursor: 'pointer',
                     fontSize: 11,
-                    bgcolor: procedureForm.procedure_code === proc.code ? getCategoryColor(proc.category) : '#f1f5f9',
-                    color: procedureForm.procedure_code === proc.code ? 'white' : 'text.primary'
+                    bgcolor:
+                      procedureForm.procedure_code === proc.code
+                        ? getCategoryColor(proc.category)
+                        : '#f1f5f9',
+                    color: procedureForm.procedure_code === proc.code ? 'white' : 'text.primary',
                   }}
                 />
               ))}
             </Stack>
-            
+
             <Divider />
-            
+
             <Grid container spacing={2}>
               <Grid size={6}>
                 <TextField
                   label="Procedure Code"
                   value={procedureForm.procedure_code}
-                  onChange={(e) => setProcedureForm({ ...procedureForm, procedure_code: e.target.value })}
+                  onChange={(e) =>
+                    setProcedureForm({ ...procedureForm, procedure_code: e.target.value })
+                  }
                   fullWidth
                   size="small"
                 />
@@ -472,27 +519,31 @@ function QuickActions({ patient, onActionComplete }) {
                   onClick={() => setTeethPickerOpen(true)}
                   InputProps={{
                     readOnly: true,
-                    sx: { cursor: 'pointer' }
+                    sx: { cursor: 'pointer' },
                   }}
                 />
               </Grid>
             </Grid>
-            
+
             <TextField
               label="Procedure Name"
               value={procedureForm.procedure_name}
-              onChange={(e) => setProcedureForm({ ...procedureForm, procedure_name: e.target.value })}
+              onChange={(e) =>
+                setProcedureForm({ ...procedureForm, procedure_name: e.target.value })
+              }
               fullWidth
               size="small"
             />
-            
+
             <Stack direction="row" spacing={2}>
               <TextField
                 label="Date Performed"
                 type="date"
                 InputLabelProps={{ shrink: true }}
                 value={procedureForm.date_performed}
-                onChange={(e) => setProcedureForm({ ...procedureForm, date_performed: e.target.value })}
+                onChange={(e) =>
+                  setProcedureForm({ ...procedureForm, date_performed: e.target.value })
+                }
                 fullWidth
                 size="small"
               />
@@ -505,7 +556,7 @@ function QuickActions({ patient, onActionComplete }) {
                 size="small"
               />
             </Stack>
-            
+
             <TextField
               label="Notes"
               value={procedureForm.notes}
@@ -519,9 +570,9 @@ function QuickActions({ patient, onActionComplete }) {
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={handleClose}>Cancel</Button>
-          <Button 
-            variant="contained" 
-            color="success" 
+          <Button
+            variant="contained"
+            color="success"
             onClick={handleProcedureSubmit}
             disabled={!procedureForm.procedure_name}
           >
@@ -540,7 +591,9 @@ function QuickActions({ patient, onActionComplete }) {
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <Typography variant="caption" color="text.secondary">Common Medications (click to auto-fill):</Typography>
+            <Typography variant="caption" color="text.secondary">
+              Common Medications (click to auto-fill):
+            </Typography>
             <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
               {commonMedications.map((med, idx) => (
                 <Chip
@@ -551,18 +604,20 @@ function QuickActions({ patient, onActionComplete }) {
                   sx={{
                     cursor: 'pointer',
                     bgcolor: prescriptionForm.medication === med.name ? '#8b5cf6' : '#f1f5f9',
-                    color: prescriptionForm.medication === med.name ? 'white' : 'text.primary'
+                    color: prescriptionForm.medication === med.name ? 'white' : 'text.primary',
                   }}
                 />
               ))}
             </Stack>
-            
+
             <Divider />
-            
+
             <TextField
               label="Medication"
               value={prescriptionForm.medication}
-              onChange={(e) => setPrescriptionForm({ ...prescriptionForm, medication: e.target.value })}
+              onChange={(e) =>
+                setPrescriptionForm({ ...prescriptionForm, medication: e.target.value })
+              }
               fullWidth
               size="small"
             />
@@ -570,7 +625,9 @@ function QuickActions({ patient, onActionComplete }) {
               <TextField
                 label="Dosage"
                 value={prescriptionForm.dosage}
-                onChange={(e) => setPrescriptionForm({ ...prescriptionForm, dosage: e.target.value })}
+                onChange={(e) =>
+                  setPrescriptionForm({ ...prescriptionForm, dosage: e.target.value })
+                }
                 placeholder="e.g., 500mg"
                 fullWidth
                 size="small"
@@ -578,7 +635,9 @@ function QuickActions({ patient, onActionComplete }) {
               <TextField
                 label="Frequency"
                 value={prescriptionForm.frequency}
-                onChange={(e) => setPrescriptionForm({ ...prescriptionForm, frequency: e.target.value })}
+                onChange={(e) =>
+                  setPrescriptionForm({ ...prescriptionForm, frequency: e.target.value })
+                }
                 placeholder="e.g., 3 times daily"
                 fullWidth
                 size="small"
@@ -590,7 +649,9 @@ function QuickActions({ patient, onActionComplete }) {
                 type="date"
                 InputLabelProps={{ shrink: true }}
                 value={prescriptionForm.start_date}
-                onChange={(e) => setPrescriptionForm({ ...prescriptionForm, start_date: e.target.value })}
+                onChange={(e) =>
+                  setPrescriptionForm({ ...prescriptionForm, start_date: e.target.value })
+                }
                 fullWidth
                 size="small"
               />
@@ -599,7 +660,9 @@ function QuickActions({ patient, onActionComplete }) {
                 type="date"
                 InputLabelProps={{ shrink: true }}
                 value={prescriptionForm.end_date}
-                onChange={(e) => setPrescriptionForm({ ...prescriptionForm, end_date: e.target.value })}
+                onChange={(e) =>
+                  setPrescriptionForm({ ...prescriptionForm, end_date: e.target.value })
+                }
                 fullWidth
                 size="small"
               />
@@ -607,7 +670,9 @@ function QuickActions({ patient, onActionComplete }) {
             <TextField
               label="Instructions"
               value={prescriptionForm.instructions}
-              onChange={(e) => setPrescriptionForm({ ...prescriptionForm, instructions: e.target.value })}
+              onChange={(e) =>
+                setPrescriptionForm({ ...prescriptionForm, instructions: e.target.value })
+              }
               multiline
               rows={2}
               placeholder="Take with food, avoid alcohol..."
@@ -618,7 +683,11 @@ function QuickActions({ patient, onActionComplete }) {
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={handleClose}>Cancel</Button>
-          <Button variant="contained" sx={{ bgcolor: '#8b5cf6', '&:hover': { bgcolor: '#7c3aed' } }} onClick={handlePrescriptionSubmit}>
+          <Button
+            variant="contained"
+            sx={{ bgcolor: '#8b5cf6', '&:hover': { bgcolor: '#7c3aed' } }}
+            onClick={handlePrescriptionSubmit}
+          >
             Create Prescription
           </Button>
         </DialogActions>
@@ -668,7 +737,11 @@ function QuickActions({ patient, onActionComplete }) {
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={handleClose}>Cancel</Button>
-          <Button variant="contained" sx={{ bgcolor: '#f59e0b', '&:hover': { bgcolor: '#d97706' } }} onClick={handleBillingSubmit}>
+          <Button
+            variant="contained"
+            sx={{ bgcolor: '#f59e0b', '&:hover': { bgcolor: '#d97706' } }}
+            onClick={handleBillingSubmit}
+          >
             Add Charge
           </Button>
         </DialogActions>
@@ -693,8 +766,10 @@ function QuickActions({ patient, onActionComplete }) {
               size="small"
               required
             >
-              {labRequestTypes.map(type => (
-                <MenuItem key={type} value={type}>{type}</MenuItem>
+              {labRequestTypes.map((type) => (
+                <MenuItem key={type} value={type}>
+                  {type}
+                </MenuItem>
               ))}
             </TextField>
             <TextField
@@ -756,9 +831,16 @@ function QuickActions({ patient, onActionComplete }) {
       <Box
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
-        sx={{ position: 'fixed', top: 186, right: 42, zIndex: 1300, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}
+        sx={{
+          position: 'fixed',
+          top: 186,
+          right: 42,
+          zIndex: 1300,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+        }}
       >
-
         {/* Main FAB */}
         <Fab
           disableRipple
@@ -775,8 +857,8 @@ function QuickActions({ patient, onActionComplete }) {
             '&:hover': {
               background: 'linear-gradient(135deg, #6D28D9 0%, #7C3AED 100%)',
               boxShadow: '0 6px 24px rgba(124,58,237,0.55)',
-              transform: 'scale(1.06)'
-            }
+              transform: 'scale(1.06)',
+            },
           }}
         >
           <motion.div
@@ -796,7 +878,13 @@ function QuickActions({ patient, onActionComplete }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.97 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 7, width: 220 }}
+              style={{
+                marginTop: 10,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 7,
+                width: 220,
+              }}
             >
               {quickActionItems.map((action, index) => {
                 const Icon = action.icon;
@@ -829,27 +917,38 @@ function QuickActions({ patient, onActionComplete }) {
                         '&:hover': {
                           bgcolor: 'white',
                           borderColor: action.color,
-                          boxShadow: `0 6px 28px ${action.color}40, 0 2px 8px rgba(0,0,0,0.08)`
-                        }
+                          boxShadow: `0 6px 28px ${action.color}40, 0 2px 8px rgba(0,0,0,0.08)`,
+                        },
                       }}
                     >
-                      <Box sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 2,
-                        background: `linear-gradient(135deg, ${action.color}22, ${action.color}0e)`,
-                        border: `1.5px solid ${action.color}30`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}>
+                      <Box
+                        sx={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 2,
+                          background: `linear-gradient(135deg, ${action.color}22, ${action.color}0e)`,
+                          border: `1.5px solid ${action.color}30`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
                         <Icon sx={{ color: action.color, fontSize: 21, display: 'block' }} />
                       </Box>
                       <Box>
-                        <Typography variant="body2" fontWeight={700} noWrap sx={{ color: '#1e293b', lineHeight: 1.3, fontSize: 13 }}>
+                        <Typography
+                          variant="body2"
+                          fontWeight={700}
+                          noWrap
+                          sx={{ color: '#1e293b', lineHeight: 1.3, fontSize: 13 }}
+                        >
                           {action.label}
                         </Typography>
-                        <Typography variant="caption" noWrap sx={{ color: '#94a3b8', lineHeight: 1.2, fontSize: 11 }}>
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          sx={{ color: '#94a3b8', lineHeight: 1.2, fontSize: 11 }}
+                        >
                           {action.description}
                         </Typography>
                       </Box>

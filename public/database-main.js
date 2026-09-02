@@ -628,8 +628,8 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
 
-  // Columns may have changed; force getPatientColumns() to re-read the schema.
-  patientColumnsCache = null;
+  // Columns may have changed; force getTableColumns() to re-read the schema.
+  tableColumnsCache.clear();
 }
 
 function seedPatients() {
@@ -781,32 +781,37 @@ function getPatientById(id) {
     .get(toNumber(id));
 }
 
-// Patient columns are read from the live schema rather than hardcoded. The
-// previous fixed column lists were never updated when migrations added tags,
-// avatar_path and the insurance fields, so those values were silently dropped
-// on every write. Deriving them here means that cannot happen again.
-let patientColumnsCache = null;
+// Column lists are read from the live schema rather than hardcoded. The
+// previous fixed lists were never updated when migrations added columns, so
+// those values were silently dropped on every write. Deriving them means that
+// cannot happen again — for any of these tables.
+const WRITABLE_TABLES = ['patients', 'appointments'];
+const tableColumnsCache = new Map();
 
-function getPatientColumns() {
-  if (!patientColumnsCache) {
-    patientColumnsCache = db
-      .prepare('PRAGMA table_info(patients)')
-      .all()
-      // `balance` is derived from billing (see getPatients); writing the stale
-    // stored column back would only spread confusion.
-    .filter((col) => col.name !== 'id' && col.name !== 'balance')
-      .map((col) => ({
-        name: col.name,
-        numeric: /INT|REAL|NUMERIC|DECIMAL|DOUB|FLOA/i.test(col.type || '')
-      }));
+function getTableColumns(table) {
+  if (!WRITABLE_TABLES.includes(table)) {
+    throw new Error(`Refusing to build SQL for unknown table: ${table}`);
   }
-  return patientColumnsCache;
+  if (!tableColumnsCache.has(table)) {
+    tableColumnsCache.set(
+      table,
+      db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .filter((col) => col.name !== 'id')
+        .map((col) => ({
+          name: col.name,
+          numeric: /INT|REAL|NUMERIC|DECIMAL|DOUB|FLOA/i.test(col.type || '')
+        }))
+    );
+  }
+  return tableColumnsCache.get(table);
 }
 
 // SQLite binds only null, numbers, strings, buffers and bigints. Arrays and
 // objects (tags) are stored as JSON. An empty string in a numeric column
 // becomes null rather than being coerced to 0.
-function normalisePatientValue(col, value) {
+function normaliseValue(col, value) {
   if (value === null || value === undefined) return null;
   if (col.numeric) {
     if (value === '') return null;
@@ -819,20 +824,25 @@ function normalisePatientValue(col, value) {
 }
 
 // Collects only the columns the caller actually supplied. Keys that are not
-// columns are ignored, so a whole patient row carrying joined or derived
-// fields can be passed in safely; `undefined` means "leave alone", while an
-// explicit null or empty string still clears the column.
-function collectPatientFields(source) {
+// columns are ignored, so a whole row carrying joined or derived fields can be
+// passed in safely; `undefined` means "leave alone", while an explicit null or
+// empty string still clears the column.
+function collectFields(table, source, exclude = []) {
   const columns = [];
   const values = [];
-  for (const col of getPatientColumns()) {
+  for (const col of getTableColumns(table)) {
+    if (exclude.includes(col.name)) continue;
     if (!Object.prototype.hasOwnProperty.call(source, col.name)) continue;
     if (source[col.name] === undefined) continue;
     columns.push(col.name);
-    values.push(normalisePatientValue(col, source[col.name]));
+    values.push(normaliseValue(col, source[col.name]));
   }
   return { columns, values };
 }
+
+// `balance` is derived from billing (see getPatients); writing the stale
+// stored column back would only spread confusion.
+const collectPatientFields = (source) => collectFields('patients', source, ['balance']);
 
 function addPatient(patient) {
   if (!patient || typeof patient !== 'object') {
@@ -1141,69 +1151,90 @@ function getAppointmentsByPatient(patientId) {
 }
 
 function addAppointment(appointment) {
+  return db.transaction(() => insertAppointmentChecked(appointment))();
+}
+
+/**
+ * Book a whole recurring series, or none of it.
+ *
+ * The editor used to loop over the dates calling addAppointment one at a time,
+ * so a clash on the fourth of twelve aborted the loop with three already
+ * committed — leaving a broken partial series the user never asked for. Every
+ * occurrence is now checked before anything is written, all conflicts are
+ * reported together rather than one per attempt, and the inserts share a
+ * transaction so a late clash rolls the whole series back.
+ */
+function addAppointmentSeries(appointments) {
+  if (!Array.isArray(appointments) || appointments.length === 0) {
+    return { created: [] };
+  }
   return db.transaction(() => {
-    // Atomically check for conflict then insert to prevent double-booking race conditions
-    const conflict = checkAppointmentConflict(
-      appointment.appointment_date,
-      appointment.appointment_time,
-      appointment.duration,
-      null
-    );
-    if (conflict) {
-      const err = new Error('Appointment time conflicts with an existing appointment');
+    // First pass: report every clash at once, so the user sees the whole
+    // picture instead of discovering them one booking at a time.
+    const conflicts = [];
+    appointments.forEach((apt) => {
+      const conflict = checkAppointmentConflict(
+        apt.appointment_date,
+        apt.appointment_time,
+        apt.duration,
+        null,
+        apt.provider_id
+      );
+      if (conflict) {
+        conflicts.push({ date: apt.appointment_date, time: apt.appointment_time, conflict });
+      }
+    });
+    if (conflicts.length > 0) {
+      const err = new Error(
+        `${conflicts.length} of ${appointments.length} appointments in this series ` +
+          'conflict with existing bookings'
+      );
       err.code = 'CONFLICT';
-      err.conflict = conflict;
+      err.conflicts = conflicts;
       throw err;
     }
-    const stmt = db.prepare(
-      `INSERT INTO appointments (patient_id, appointment_date, appointment_time, duration, type, notes, status, series_id, provider_id, procedure_code, procedure_name, procedure_cost, confirmed, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    const result = stmt.run(
-      toNumber(appointment.patient_id),
-      appointment.appointment_date,
-      appointment.appointment_time,
-      appointment.duration || 30,
-      appointment.type,
-      appointment.notes,
-      appointment.status || 'scheduled',
-      appointment.series_id || null,
-      appointment.provider_id ? toNumber(appointment.provider_id) : null,
-      appointment.procedure_code || null,
-      appointment.procedure_name || null,
-      appointment.procedure_cost || 0,
-      appointment.confirmed ? 1 : 0,
-      new Date().toISOString()
-    );
-    return result.lastInsertRowid;
+    // Second pass re-checks as it goes, which also catches occurrences that
+    // would collide with each other.
+    return { created: appointments.map((apt) => insertAppointmentChecked(apt)) };
   })();
 }
 
 function updateAppointment(id, updates) {
-  db.prepare(
-    `UPDATE appointments
-     SET patient_id = @patient_id,
-         appointment_date = @appointment_date,
-         appointment_time = @appointment_time,
-         duration = @duration,
-         type = @type,
-         notes = @notes,
-         status = @status,
-         provider_id = @provider_id,
-         procedure_code = @procedure_code,
-         procedure_name = @procedure_name,
-         procedure_cost = @procedure_cost,
-         confirmed = @confirmed
-     WHERE id = @id`
-  ).run({
-    ...updates,
-    id: toNumber(id),
-    provider_id: updates.provider_id ? toNumber(updates.provider_id) : null,
-    procedure_code: updates.procedure_code || null,
-    procedure_name: updates.procedure_name || null,
-    procedure_cost: updates.procedure_cost || 0,
-    confirmed: updates.confirmed ? 1 : 0
-  });
+  const appointmentId = toNumber(id);
+  return db.transaction(() => {
+    const existing = db
+      .prepare('SELECT * FROM appointments WHERE id = ?')
+      .get(appointmentId);
+    if (!existing) return { updated: false, notFound: true };
+
+    const merged = { ...existing, ...updates };
+
+    // Only creation was ever guarded, so rescheduling onto an occupied slot
+    // always succeeded. Re-check whenever the booking moves, and only while it
+    // still occupies time — cancelling something must never be blocked.
+    const movesSlot = ['appointment_date', 'appointment_time', 'duration', 'provider_id'].some(
+      (key) => Object.prototype.hasOwnProperty.call(updates, key)
+    );
+    if (movesSlot && BLOCKING_STATUSES.includes(merged.status || 'scheduled')) {
+      const conflict = checkAppointmentConflict(
+        merged.appointment_date,
+        merged.appointment_time,
+        merged.duration,
+        appointmentId,
+        merged.provider_id
+      );
+      if (conflict) throw conflictError(conflict);
+    }
+
+    // Built from the live schema, so a partial update no longer raises
+    // "Missing named parameter" and a future column cannot be dropped.
+    const { columns, values } = collectFields('appointments', updates, ['created_at']);
+    if (columns.length === 0) return { updated: false };
+    db.prepare(
+      `UPDATE appointments SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`
+    ).run(...values, appointmentId);
+    return { updated: true };
+  })();
 }
 
 function toggleAppointmentConfirmed(id, confirmed) {
@@ -1221,44 +1252,32 @@ function getAppointmentsBySeries(seriesId) {
 }
 
 function updateAppointmentSeries(seriesId, updates, fromDate) {
-  // Update all appointments in the series on or after fromDate (or all if fromDate is null)
-  const base = {
-    appointment_time: updates.appointment_time,
-    duration: updates.duration,
-    type: updates.type,
-    notes: updates.notes,
-    provider_id: updates.provider_id ? toNumber(updates.provider_id) : null,
-    procedure_code: updates.procedure_code || null,
-    procedure_name: updates.procedure_name || null,
-    procedure_cost: updates.procedure_cost || 0
-  };
-  if (fromDate) {
-    db.prepare(
-      `UPDATE appointments
-       SET appointment_time = @appointment_time,
-           duration = @duration,
-           type = @type,
-           notes = @notes,
-           provider_id = @provider_id,
-           procedure_code = @procedure_code,
-           procedure_name = @procedure_name,
-           procedure_cost = @procedure_cost
-       WHERE series_id = @series_id AND appointment_date >= @from_date`
-    ).run({ ...base, series_id: seriesId, from_date: fromDate });
-  } else {
-    db.prepare(
-      `UPDATE appointments
-       SET appointment_time = @appointment_time,
-           duration = @duration,
-           type = @type,
-           notes = @notes,
-           provider_id = @provider_id,
-           procedure_code = @procedure_code,
-           procedure_name = @procedure_name,
-           procedure_cost = @procedure_cost
-       WHERE series_id = @series_id`
-    ).run({ ...base, series_id: seriesId });
-  }
+  // Two hardcoded column lists before, with the same fragility as the old
+  // updateAppointment. Built from the live schema now. appointment_date and
+  // series_id are excluded: they identify which rows are being changed, so
+  // writing them would collapse the series onto one date.
+  const { columns, values } = collectFields('appointments', updates, [
+    'appointment_date',
+    'series_id',
+    'created_at',
+    'patient_id',
+    'status',
+    'confirmed'
+  ]);
+  if (columns.length === 0) return { updated: 0 };
+
+  const setClause = columns.map((c) => `${c} = ?`).join(', ');
+  const result = fromDate
+    ? db
+        .prepare(
+          `UPDATE appointments SET ${setClause}
+           WHERE series_id = ? AND appointment_date >= ?`
+        )
+        .run(...values, seriesId, fromDate)
+    : db
+        .prepare(`UPDATE appointments SET ${setClause} WHERE series_id = ?`)
+        .run(...values, seriesId);
+  return { updated: result.changes };
 }
 
 function deleteAppointmentSeries(seriesId, fromDate) {
@@ -1271,27 +1290,52 @@ function deleteAppointmentSeries(seriesId, fromDate) {
   }
 }
 
-function checkAppointmentConflict(date, time, duration, excludeId) {
-  // Use a single SQL query with JOIN for better performance
-  const appointments = db.prepare(
-    `SELECT appointments.*,
-            (patients.first_name || ' ' || patients.last_name) as patient_name
-     FROM appointments
-     LEFT JOIN patients ON appointments.patient_id = patients.id
-     WHERE appointments.appointment_date = ?
-     ORDER BY appointments.appointment_time`
-  ).all(date);
+// Statuses that still occupy their slot. A cancelled or no-show appointment
+// frees the time for someone else.
+const BLOCKING_STATUSES = ['scheduled', 'completed'];
 
-  const timeToMinutes = (timeStr) => {
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    return hours * 60 + minutes;
-  };
+const timeToMinutes = (timeStr) => {
+  const [hours, minutes] = String(timeStr || '0:0').split(':').map(Number);
+  return (hours || 0) * 60 + (minutes || 0);
+};
+
+/**
+ * Find an appointment that overlaps the requested slot.
+ *
+ * Two appointments compete only when they belong to the same provider. The
+ * clinic has a providers table, a provider_id column and a management screen,
+ * but this check ignored all of it and treated the whole practice as a single
+ * chair, so a second dentist could never be booked at the same time. It also
+ * ignored status, so a cancelled appointment went on blocking its slot.
+ *
+ * Unassigned appointments (provider_id NULL) conflict with each other, which
+ * preserves the old single-chair behaviour for clinics that do not use
+ * providers, and do not conflict with a named provider's bookings.
+ */
+function checkAppointmentConflict(date, time, duration, excludeId, providerId) {
+  const placeholders = BLOCKING_STATUSES.map(() => '?').join(', ');
+  const appointments = db
+    .prepare(
+      `SELECT appointments.*,
+              (patients.first_name || ' ' || patients.last_name) as patient_name
+       FROM appointments
+       LEFT JOIN patients ON appointments.patient_id = patients.id
+       WHERE appointments.appointment_date = ?
+         AND COALESCE(appointments.status, 'scheduled') IN (${placeholders})
+       ORDER BY appointments.appointment_time`
+    )
+    .all(date, ...BLOCKING_STATUSES);
+
+  const asProvider = (value) =>
+    value === null || value === undefined || value === '' ? null : toNumber(value);
+  const wantedProvider = asProvider(providerId);
 
   const newStart = timeToMinutes(time);
-  const newEnd = newStart + (duration || 30);
+  const newEnd = newStart + (Number(duration) || 30);
 
   for (const apt of appointments) {
     if (excludeId && apt.id === toNumber(excludeId)) continue;
+    if (asProvider(apt.provider_id) !== wantedProvider) continue;
 
     const aptStart = timeToMinutes(apt.appointment_time);
     const aptEnd = aptStart + (apt.duration || 30);
@@ -1304,6 +1348,41 @@ function checkAppointmentConflict(date, time, duration, excludeId) {
     }
   }
   return null;
+}
+
+function conflictError(conflict) {
+  const err = new Error('Appointment time conflicts with an existing appointment');
+  err.code = 'CONFLICT';
+  err.conflict = conflict;
+  return err;
+}
+
+// Insert one appointment, refusing if its slot is taken. Callers must already
+// be inside a transaction so the check and the insert cannot be interleaved.
+function insertAppointmentChecked(appointment) {
+  const conflict = checkAppointmentConflict(
+    appointment.appointment_date,
+    appointment.appointment_time,
+    appointment.duration,
+    null,
+    appointment.provider_id
+  );
+  if (conflict) throw conflictError(conflict);
+
+  const payload = {
+    ...appointment,
+    status: appointment.status || 'scheduled',
+    duration: appointment.duration || 30,
+    created_at: new Date().toISOString()
+  };
+  const { columns, values } = collectFields('appointments', payload);
+  const result = db
+    .prepare(
+      `INSERT INTO appointments (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
+  return result.lastInsertRowid;
 }
 
 function getPatientNotes(patientId) {
@@ -2431,6 +2510,7 @@ module.exports = {
   getAppointments,
   getAppointmentsByPatient,
   addAppointment,
+  addAppointmentSeries,
   updateAppointment,
   toggleAppointmentConfirmed,
   deleteAppointment,

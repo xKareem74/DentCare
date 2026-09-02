@@ -101,6 +101,7 @@ const DB_METHODS = {
   getAppointmentStats: R,
   checkAppointmentConflict: R,
   addAppointment: W,
+  addAppointmentSeries: W,
   updateAppointment: W,
   deleteAppointment: W,
   toggleAppointmentConfirmed: W,
