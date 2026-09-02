@@ -29,15 +29,19 @@ function getDataPath() {
   return dataPath;
 }
 
-// Security: Validate that a path is within the allowed data directory
+// Security: Validate that a path is inside the app's data directory.
+// Compares on path boundaries rather than string prefixes — a plain
+// startsWith() also accepts a sibling like "...\DentCare-elsewhere".
 function isPathSafe(targetPath) {
-  const dataDir = getDataPath();
-  const userDataDir = getUserDataPath();
+  if (typeof targetPath !== 'string' || targetPath.length === 0) return false;
   const resolvedPath = path.resolve(targetPath);
-
-  // Allow access to data directory and its subdirectories
-  // Also allow access to userData directory for logs, etc.
-  return resolvedPath.startsWith(dataDir) || resolvedPath.startsWith(userDataDir);
+  return [getDataPath(), getUserDataPath()].some((base) => {
+    const relative = path.relative(base, resolvedPath);
+    return (
+      relative === '' ||
+      (!relative.startsWith('..') && !path.isAbsolute(relative))
+    );
+  });
 }
 
 // Sanitize filename to prevent directory traversal
@@ -56,7 +60,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     resolve: (...args) => path.resolve(...args)
   },
 
-  // File system utilities - SCOPED to app data directory only
+  // File system utilities - SCOPED to app data directory only.
+  //
+  // Only the four calls the renderer actually makes are exposed. readFileSync,
+  // readdirSync and copyFileSync were removed: nothing called them, and
+  // copyFileSync validated only its destination, so renderer code could copy
+  // any readable file on the machine into the data directory and then read it
+  // back through readFileSync.
   fs: {
     existsSync: (p) => {
       if (!isPathSafe(p)) {
@@ -64,12 +74,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
         return false;
       }
       return fs.existsSync(p);
-    },
-    readFileSync: (p, options) => {
-      if (!isPathSafe(p)) {
-        throw new Error('Access denied: path outside app data directory');
-      }
-      return fs.readFileSync(p, options);
     },
     mkdirSync: (p, options) => {
       if (!isPathSafe(p)) {
@@ -88,18 +92,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
         throw new Error('Access denied: path outside app data directory');
       }
       return fs.unlinkSync(p);
-    },
-    readdirSync: (p) => {
-      if (!isPathSafe(p)) {
-        throw new Error('Access denied: path outside app data directory');
-      }
-      return fs.readdirSync(p);
-    },
-    copyFileSync: (src, dest) => {
-      if (!isPathSafe(dest)) {
-        throw new Error('Access denied: destination path outside app data directory');
-      }
-      return fs.copyFileSync(src, dest);
     }
   },
 

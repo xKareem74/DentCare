@@ -1,0 +1,268 @@
+/**
+ * Shared authorisation table for database access.
+ *
+ * Both transports into the database read this file:
+ *   - public/main.js   the Electron IPC handlers
+ *   - public/server.js the HTTP route used by browsers on the local network
+ *
+ * It lives in public/ because electron-builder only packages `public/**`, so a
+ * module under src/ would be missing from the installed app. Webpack's JS rule
+ * only excludes node_modules, so the renderer can import it too.
+ *
+ * Fail closed: a method with no entry here cannot be called through either
+ * transport. Adding a database function is therefore not enough to expose it —
+ * it has to be listed, with the permission it requires.
+ *
+ * Entry shape:
+ *   perm     required permission, or null for "any signed-in user"
+ *   write    mutates data; drives change broadcasts to other clients
+ *   preAuth  callable before anyone has signed in (keep this list tiny)
+ *   selfOnly first argument must be the caller's own user id, unless they
+ *            also hold `perm`
+ */
+
+// Canonical role -> permission mapping. src/contexts/AuthContext.js imports
+// this so the renderer and the two transports cannot drift apart.
+const ROLE_PERMISSIONS = {
+  admin: [
+    'all',
+    'delete_patient',
+    'manage_expenses',
+    'manage_billing',
+    'view_reports',
+    'manage_settings',
+    'manage_users',
+    'view_inventory',
+    'manage_inventory'
+  ],
+  provider: ['view_reports', 'manage_billing', 'view_inventory'],
+  receptionist: ['view_inventory']
+};
+
+const R = {}; // read, any signed-in user
+const W = { write: true }; // write, any signed-in user
+const perm = (p) => ({ perm: p });
+const permW = (p) => ({ perm: p, write: true });
+
+const DB_METHODS = {
+  // --- session bootstrap -------------------------------------------------
+  // Deliberately reachable before sign-in. authenticateUser is the sign-in
+  // itself; getClinicInfo supplies the clinic name shown on the login screen;
+  // isDatabaseAvailable returns a bare boolean used during startup.
+  authenticateUser: { preAuth: true },
+  getClinicInfo: { preAuth: true },
+  isDatabaseAvailable: { preAuth: true },
+
+  // --- patients ----------------------------------------------------------
+  getPatients: R,
+  getPatientById: R,
+  getPatientCount: R,
+  getRecentPatients: R,
+  findDuplicatePatients: R,
+  generatePatientCode: R,
+  globalSearch: R,
+  addPatient: W,
+  updatePatient: W,
+  deletePatient: permW('delete_patient'),
+
+  // --- clinical records --------------------------------------------------
+  getDentalChart: R,
+  getAllDentalCharts: R,
+  upsertDentalChart: W,
+  getTreatmentPlans: R,
+  getAllTreatmentPlans: R,
+  addTreatmentPlan: W,
+  updateTreatmentPlan: W,
+  deleteTreatmentPlan: W,
+  getPrescriptions: R,
+  getAllPrescriptions: R,
+  addPrescription: W,
+  updatePrescription: W,
+  deletePrescription: W,
+  getPatientNotes: R,
+  addPatientNote: W,
+  updatePatientNote: W,
+  deletePatientNote: W,
+  getPatientInstructions: R,
+  addPatientInstruction: W,
+  deletePatientInstruction: W,
+  getPatientImages: R,
+  getAllPatientImages: R,
+  addPatientImage: W,
+  deletePatientImage: W,
+
+  // --- appointments ------------------------------------------------------
+  // Unrestricted for signed-in users: booking is the receptionist's core job.
+  getAppointments: R,
+  getAppointmentsByPatient: R,
+  getAppointmentsBySeries: R,
+  getUpcomingAppointments: R,
+  getTodayAppointmentCount: R,
+  getAppointmentStats: R,
+  checkAppointmentConflict: R,
+  addAppointment: W,
+  updateAppointment: W,
+  deleteAppointment: W,
+  toggleAppointmentConfirmed: W,
+  updateAppointmentSeries: W,
+  deleteAppointmentSeries: W,
+
+  // --- reminders ---------------------------------------------------------
+  getPatientReminders: R,
+  getAllPendingReminders: R,
+  getPendingReminderCount: R,
+  addPatientReminder: W,
+  updateReminder: W,
+  updateReminderStatus: W,
+  deleteReminder: W,
+
+  // --- billing -----------------------------------------------------------
+  // Reads are open so every role can see what a patient owes; writes need
+  // manage_billing, matching the existing gate in GlobalBilling.js.
+  getBillingItems: R,
+  getAllBillingItems: R,
+  getBillingBalance: R,
+  getBillingStats: R,
+  getPendingBillingTotal: R,
+  getOverdueBillingPatients: R,
+  addBillingItem: permW('manage_billing'),
+  updateBillingItem: permW('manage_billing'),
+  updateBillingStatus: permW('manage_billing'),
+  deleteBillingItem: permW('manage_billing'),
+  getPaymentPlans: R,
+  getPaymentPlanById: R,
+  getPaymentInstallments: R,
+  addPaymentPlan: permW('manage_billing'),
+  updatePaymentPlan: permW('manage_billing'),
+  deletePaymentPlan: permW('manage_billing'),
+  addPaymentInstallment: permW('manage_billing'),
+  updatePaymentInstallment: permW('manage_billing'),
+
+  // --- labs --------------------------------------------------------------
+  getLabs: R,
+  getLabById: R,
+  addLab: W,
+  updateLab: W,
+  deleteLab: W,
+  getLabRequests: R,
+  getLabRequestById: R,
+  getLabRequestsByStatus: R,
+  getPendingLabRequests: R,
+  getLabRequestCount: R,
+  getPendingLabRequestCount: R,
+  addLabRequest: W,
+  updateLabRequest: W,
+  deleteLabRequest: W,
+
+  // --- inventory ---------------------------------------------------------
+  // Every role holds view_inventory, so reads are effectively open; stock
+  // changes need manage_inventory, matching the gate in Inventory.js.
+  getInventoryItems: R,
+  getInventoryItemById: R,
+  getLowStockItems: R,
+  addInventoryItem: permW('manage_inventory'),
+  updateInventoryItem: permW('manage_inventory'),
+  deleteInventoryItem: permW('manage_inventory'),
+  adjustInventoryStock: permW('manage_inventory'),
+
+  // --- expenses ----------------------------------------------------------
+  // Admin-only today via ROLE_NAV_ACCESS; manage_expenses was declared in
+  // AuthContext and never enforced anywhere. This is where it starts.
+  getExpenses: perm('manage_expenses'),
+  getExpenseById: perm('manage_expenses'),
+  getExpensesByCategory: perm('manage_expenses'),
+  getExpenseSummary: perm('manage_expenses'),
+  getTotalExpenses: perm('manage_expenses'),
+  getExpenseCategories: perm('manage_expenses'),
+  addExpense: permW('manage_expenses'),
+  updateExpense: permW('manage_expenses'),
+  deleteExpense: permW('manage_expenses'),
+  addExpenseCategory: permW('manage_expenses'),
+  updateExpenseCategory: permW('manage_expenses'),
+  deleteExpenseCategory: permW('manage_expenses'),
+
+  // --- reporting ---------------------------------------------------------
+  getTreatmentStats: R,
+
+  // --- configuration -----------------------------------------------------
+  getSetting: R,
+  setSetting: permW('manage_settings'),
+  setClinicInfo: permW('manage_settings'),
+  getDatabasePath: perm('manage_settings'),
+  getProcedureTemplates: R,
+  getProcedureTemplateByCode: R,
+  getProcedureTemplateCount: R,
+  addProcedureTemplate: permW('manage_settings'),
+  updateProcedureTemplate: permW('manage_settings'),
+  deleteProcedureTemplate: permW('manage_settings'),
+  deleteBuiltInProcedureTemplates: permW('manage_settings'),
+  seedProcedureTemplates: permW('manage_settings'),
+  getProviders: R,
+  getProviderById: R,
+  addProvider: permW('manage_settings'),
+  updateProvider: permW('manage_settings'),
+  deleteProvider: permW('manage_settings'),
+
+  // --- users and audit ---------------------------------------------------
+  // These rows carry password hashes and drive access control.
+  getUsers: perm('manage_users'),
+  getUserById: perm('manage_users'),
+  getUserByUsername: perm('manage_users'),
+  addUser: permW('manage_users'),
+  updateUser: permW('manage_users'),
+  deleteUser: permW('manage_users'),
+  changePassword: { perm: 'manage_users', write: true, selfOnly: true },
+  logActivity: W,
+  getActivityLog: perm('manage_users'),
+  countActivityLog: perm('manage_users')
+
+  // Deliberately absent, and therefore unreachable through either transport:
+  //   initDatabase — startup only, takes a filesystem path
+};
+
+/** Does this role hold this permission? `all` is the admin superpower. */
+function roleHas(role, permission) {
+  const held = ROLE_PERMISSIONS[role] || [];
+  if (held.includes('all')) return true;
+  return permission === null || permission === undefined
+    ? true
+    : held.includes(permission);
+}
+
+/** The entry for a method name, or null if it is not callable at all. */
+function methodSpec(method) {
+  if (typeof method !== 'string') return null;
+  if (!Object.prototype.hasOwnProperty.call(DB_METHODS, method)) return null;
+  return DB_METHODS[method];
+}
+
+/**
+ * Decide whether a caller may invoke a method.
+ * @param {object|null} session  { userId, role }, or null when not signed in
+ * @param {string} method
+ * @param {Array} args           used only for selfOnly checks
+ * @returns {{ok: true, spec: object} | {ok: false, status: number, error: string}}
+ */
+function authorise(session, method, args = []) {
+  const spec = methodSpec(method);
+  if (!spec) return { ok: false, status: 404, error: `Unknown method: ${method}` };
+  if (spec.preAuth) return { ok: true, spec };
+  if (!session) return { ok: false, status: 401, error: 'Authentication required' };
+
+  if (spec.selfOnly) {
+    const targetsSelf = Number(args[0]) === Number(session.userId);
+    if (targetsSelf) return { ok: true, spec };
+  }
+  if (!roleHas(session.role, spec.perm ?? null)) {
+    return { ok: false, status: 403, error: 'Not permitted' };
+  }
+  return { ok: true, spec };
+}
+
+module.exports = {
+  ROLE_PERMISSIONS,
+  DB_METHODS,
+  roleHas,
+  methodSpec,
+  authorise
+};

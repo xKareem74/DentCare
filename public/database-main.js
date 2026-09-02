@@ -1858,16 +1858,31 @@ function setClinicInfo(info) {
 // Users Functions
 // ============================================
 
+// Every user column except `password`. These three readers are reachable from
+// the renderer and, in browser mode, from the network, so the bcrypt hash must
+// never be in their result. authenticateUser and changePassword read the hash
+// with their own queries and strip it before returning.
+const USER_SAFE_COLUMNS =
+  'id, username, name, email, role, created_at, must_change_password';
+
 function getUsers() {
-  return db.prepare('SELECT * FROM users ORDER BY name').all();
+  return db.prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users ORDER BY name`).all();
 }
 
 function getUserById(id) {
-  return db.prepare('SELECT * FROM users WHERE id = ?').get(toNumber(id)) || null;
+  return (
+    db
+      .prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users WHERE id = ?`)
+      .get(toNumber(id)) || null
+  );
 }
 
 function getUserByUsername(username) {
-  return db.prepare('SELECT * FROM users WHERE username = ?').get(username) || null;
+  return (
+    db
+      .prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users WHERE username = ?`)
+      .get(username) || null
+  );
 }
 
 async function addUser(user) {
