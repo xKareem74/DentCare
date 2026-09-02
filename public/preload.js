@@ -188,6 +188,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     updateBillingStatus: (id, status, paidAmount) => ipcRenderer.invoke('db-update-billing-status', id, status, paidAmount),
     deleteBillingItem: (id) => ipcRenderer.invoke('db-delete-billing-item', id),
     getBillingBalance: (id) => ipcRenderer.invoke('db-get-billing-balance', id),
+
+    // Payments
+    getPayments: (billingId) => ipcRenderer.invoke('db-get-payments', billingId),
+    getPaymentsByPatient: (patientId) => ipcRenderer.invoke('db-get-payments-by-patient', patientId),
+    getRevenueByDate: (range) => ipcRenderer.invoke('db-get-revenue-by-date', range),
+    getRevenueTotal: (range) => ipcRenderer.invoke('db-get-revenue-total', range),
+    recordPayment: (billingId, payment) => ipcRenderer.invoke('db-record-payment', billingId, payment),
+    deletePayment: (id) => ipcRenderer.invoke('db-delete-payment', id),
     
     // Patient Images
     getPatientImages: (patientId) => ipcRenderer.invoke('db-get-patient-images', patientId),

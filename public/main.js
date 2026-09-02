@@ -488,6 +488,37 @@ handleRead('db-get-billing-items', (event, patientId) => {
   return dbModule.getBillingItems(patientId);
 });
 
+handleRead('db-get-payments', (event, billingId) => {
+  if (!dbModule) return [];
+  return dbModule.getPayments(billingId);
+});
+
+handleRead('db-get-payments-by-patient', (event, patientId) => {
+  if (!dbModule) return [];
+  return dbModule.getPaymentsByPatient(patientId);
+});
+
+handleRead('db-get-revenue-by-date', (event, range) => {
+  if (!dbModule) return [];
+  return dbModule.getRevenueByDate(range);
+});
+
+handleRead('db-get-revenue-total', (event, range) => {
+  if (!dbModule) return 0;
+  return dbModule.getRevenueTotal(range);
+});
+
+handleWrite('db-record-payment', (event, billingId, payment) => {
+  if (!dbModule) return null;
+  // Stamp who took the payment from the session, not from the renderer.
+  return dbModule.recordPayment(billingId, { ...payment, created_by: currentSessionUserId });
+});
+
+handleWrite('db-delete-payment', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.deletePayment(id);
+});
+
 handleWrite('db-add-billing-item', (event, patientId, item) => {
   if (!dbModule) return;
   return dbModule.addBillingItem(patientId, item);

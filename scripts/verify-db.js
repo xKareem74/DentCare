@@ -331,6 +331,40 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     catch (e) { return /FOREIGN KEY/i.test(e.message) ? 'enforcement on' : e.message; }
   })(), 'enforcement on');
 
+  console.log('\n--- payments are recorded individually (FIN-2) ---');
+  const payer = db.addPatient({ first_name: 'Pay', last_name: 'Er' });
+  const bridge = db.addBillingItem(payer, { description: 'Bridge', amount: 900, service_date: '2026-01-10' });
+  const bridgeRow = () => db.getBillingItems(payer).find((i) => i.id === bridge);
+
+  db.recordPayment(bridge, { amount: 300, paid_at: '2026-02-01', method: 'card', reference: 'TXN-1' });
+  db.recordPayment(bridge, { amount: 200, paid_at: '2026-03-05', method: 'cash' });
+  const pays = db.getPayments(bridge);
+  check('each payment is its own record', pays.length, 2);
+  check('the date money arrived is kept', pays.map((p) => p.paid_at).sort(), ['2026-02-01', '2026-03-05']);
+  check('so is how it was taken', pays.map((p) => p.method).sort(), ['card', 'cash']);
+  check('the bill total is the sum of them', bridgeRow().paid_amount, 500);
+  check('and the status follows', bridgeRow().status, 'partial');
+
+  console.log('\n--- revenue can be dated by when money arrived (FIN-2) ---');
+  check('February took 300', db.getRevenueTotal({ start: '2026-02-01', end: '2026-02-28' }), 300);
+  check('March took 200', db.getRevenueTotal({ start: '2026-03-01', end: '2026-03-31' }), 200);
+  check('January took nothing, though the work was done then',
+        db.getRevenueTotal({ start: '2026-01-01', end: '2026-01-31' }), 0);
+
+  console.log('\n--- a payment can be corrected (FIN-2) ---');
+  db.deletePayment(pays[0].id);
+  check('removing one leaves the other', db.getPayments(bridge).length, 1);
+  check('and the bill total is recalculated, not decremented',
+        bridgeRow().paid_amount, db.getPayments(bridge)[0].amount);
+
+  console.log('\n--- repeated addition no longer drifts (FIN-6) ---');
+  const pennies = db.addBillingItem(payer, { description: 'Many small payments', amount: 10 });
+  for (let i = 0; i < 100; i++) db.recordPayment(pennies, { amount: 0.1, paid_at: '2026-04-01' });
+  const settled = db.getBillingItems(payer).find((i) => i.id === pennies);
+  check('one hundred payments of 0.10 come to exactly 10', settled.paid_amount, 10);
+  check('  ...and the bill reads as paid, not 0.01 short', settled.status, 'paid');
+  check('  ...with nothing outstanding', db.getBillingBalance(pennies), 0);
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

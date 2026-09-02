@@ -10,6 +10,7 @@ const {
   outstanding: outstandingFor,
   applyPayment,
   statusFor,
+  round2,
   SQL_OUTSTANDING,
   SQL_COLLECTED,
   SQL_CHARGE_DATE
@@ -190,6 +191,29 @@ function initDatabase(userDataPath) {
         service_date TEXT,
         due_date TEXT,
         created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      -- Every payment received, as its own record.
+      --
+      -- Before this, a payment was just added to billing.paid_amount, so the
+      -- app knew how much had been paid but not when it arrived, how, or in
+      -- how many instalments. "Revenue for March" could only mean "bills
+      -- raised in March that have since been paid", which is a different and
+      -- much less useful number. Repeatedly adding to one column was also the
+      -- only place rounding error could accumulate.
+      CREATE TABLE IF NOT EXISTS payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        billing_id INTEGER NOT NULL,
+        patient_id INTEGER,
+        amount REAL NOT NULL,
+        paid_at TEXT NOT NULL,
+        method TEXT,
+        reference TEXT,
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT,
+        FOREIGN KEY (billing_id) REFERENCES billing(id),
         FOREIGN KEY (patient_id) REFERENCES patients(id)
       );
 
@@ -662,6 +686,32 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
 
+  // Migrate: give every already-paid bill a payment record, so the new
+  // payments table is the whole truth rather than only covering what happens
+  // from now on. The date is the best one available — when the work was done —
+  // and the method is recorded as unknown rather than guessed.
+  const unbacked = db
+    .prepare(
+      `SELECT b.id, b.patient_id, b.paid_amount, b.service_date, b.created_at
+       FROM billing b
+       WHERE COALESCE(b.paid_amount, 0) > 0
+         AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.billing_id = b.id)`
+    )
+    .all();
+  if (unbacked.length > 0) {
+    const insert = db.prepare(
+      `INSERT INTO payments
+         (billing_id, patient_id, amount, paid_at, method, notes, created_at)
+       VALUES (?, ?, ?, ?, 'unknown', 'Carried over from the previous balance', ?)`
+    );
+    const now = new Date().toISOString();
+    unbacked.forEach((row) => {
+      const paidAt = row.service_date || (row.created_at || now).slice(0, 10);
+      insert.run(row.id, row.patient_id, row.paid_amount, paidAt, now);
+    });
+    console.log(`[Database] Created ${unbacked.length} payment record(s) from existing balances`);
+  }
+
   // Columns may have changed; force getTableColumns() to re-read the schema.
   tableColumnsCache.clear();
 }
@@ -1117,32 +1167,134 @@ function updateBillingItem(id, updates) {
   db.prepare(`UPDATE billing SET ${fields.join(', ')} WHERE id = ?`).run(...values);
 }
 
-function updateBillingStatus(id, status, paidAmount) {
-  const billingId = toNumber(id);
-
-  // Status-only change: honour what the caller asked for.
-  if (paidAmount === null || paidAmount === undefined) {
-    db.prepare('UPDATE billing SET status = ? WHERE id = ?').run(status, billingId);
-    return { accepted: 0, status };
-  }
-
-  // Recording a payment. This used to be an unguarded
-  // `paid_amount = paid_amount + ?`, so a double-clicked payment posted twice
-  // and a line could be pushed past its total into credit. The amount is now
-  // clamped to what is still owed and the status is derived from the result
-  // rather than trusted from the caller — done in one transaction so a
-  // concurrent write cannot interleave between the read and the update.
+/**
+ * Record a payment against a bill.
+ *
+ * Each payment is its own row, carrying the date the money actually arrived
+ * and how it was taken. billing.paid_amount is kept as a running cache so the
+ * many existing readers keep working, but it is now recalculated as the sum of
+ * the payment rows rather than added to — which is what stops repeated
+ * additions drifting, and what makes a duplicate submission detectable
+ * instead of invisible.
+ */
+function recordPayment(billingId, payment = {}) {
+  const id = toNumber(billingId);
   return db.transaction(() => {
     const item = db
-      .prepare('SELECT amount, discount, paid_amount FROM billing WHERE id = ?')
-      .get(billingId);
+      .prepare('SELECT id, patient_id, amount, discount, paid_amount FROM billing WHERE id = ?')
+      .get(id);
     if (!item) return { accepted: 0, status: null, notFound: true };
 
-    const result = applyPayment(item, paidAmount);
-    db.prepare('UPDATE billing SET status = ?, paid_amount = ? WHERE id = ?')
-      .run(result.status, result.paid_amount, billingId);
-    return result;
+    // Clamped to what is still owed, so a double-submitted payment is accepted
+    // as zero rather than pushing the bill into credit.
+    const applied = applyPayment(item, payment.amount);
+    if (applied.accepted > 0) {
+      db.prepare(
+        `INSERT INTO payments
+           (billing_id, patient_id, amount, paid_at, method, reference, notes, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        item.patient_id,
+        applied.accepted,
+        payment.paid_at || localDateStr(),
+        payment.method || null,
+        payment.reference || null,
+        payment.notes || null,
+        payment.created_by ? toNumber(payment.created_by) : null,
+        new Date().toISOString()
+      );
+    }
+
+    return { ...syncBillingFromPayments(id), accepted: applied.accepted };
   })();
+}
+
+/** Recalculate a bill's paid total and status from its payment rows. */
+function syncBillingFromPayments(billingId) {
+  const id = toNumber(billingId);
+  const item = db
+    .prepare('SELECT amount, discount FROM billing WHERE id = ?')
+    .get(id);
+  if (!item) return { paid_amount: 0, status: null };
+
+  const { total } = db
+    .prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE billing_id = ?')
+    .get(id);
+  const paid_amount = round2(total);
+  const status = statusFor({ ...item, paid_amount });
+  db.prepare('UPDATE billing SET paid_amount = ?, status = ? WHERE id = ?')
+    .run(paid_amount, status, id);
+  return { paid_amount, status };
+}
+
+function getPayments(billingId) {
+  return db
+    .prepare('SELECT * FROM payments WHERE billing_id = ? ORDER BY paid_at DESC, id DESC')
+    .all(toNumber(billingId));
+}
+
+function getPaymentsByPatient(patientId) {
+  return db
+    .prepare(
+      `SELECT payments.*, billing.description AS billing_description
+       FROM payments
+       LEFT JOIN billing ON payments.billing_id = billing.id
+       WHERE payments.patient_id = ?
+       ORDER BY payments.paid_at DESC, payments.id DESC`
+    )
+    .all(toNumber(patientId));
+}
+
+function deletePayment(id) {
+  const paymentId = toNumber(id);
+  return db.transaction(() => {
+    const row = db.prepare('SELECT billing_id FROM payments WHERE id = ?').get(paymentId);
+    if (!row) return { deleted: false };
+    db.prepare('DELETE FROM payments WHERE id = ?').run(paymentId);
+    return { deleted: true, ...syncBillingFromPayments(row.billing_id) };
+  })();
+}
+
+/**
+ * Money actually received in a date range, by the date it arrived.
+ *
+ * This is the question the app could not answer before: paid_amount recorded
+ * that a bill had been settled but not when, so revenue could only be dated by
+ * when the work was done.
+ */
+function getRevenueByDate(range = {}) {
+  const { start, end } = range;
+  const where = [];
+  const params = [];
+  if (start) { where.push('paid_at >= ?'); params.push(start); }
+  if (end) { where.push('paid_at <= ?'); params.push(end); }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  return db
+    .prepare(
+      `SELECT paid_at AS date, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+       FROM payments ${clause}
+       GROUP BY paid_at ORDER BY paid_at DESC`
+    )
+    .all(...params);
+}
+
+function getRevenueTotal(range = {}) {
+  const rows = getRevenueByDate(range);
+  return round2(rows.reduce((sum, r) => sum + r.total, 0));
+}
+
+/**
+ * Kept so the existing callers keep working. A status-only change is applied
+ * directly; anything with an amount is a payment and goes through
+ * recordPayment.
+ */
+function updateBillingStatus(id, status, paidAmount, payment = {}) {
+  if (paidAmount === null || paidAmount === undefined) {
+    db.prepare('UPDATE billing SET status = ? WHERE id = ?').run(status, toNumber(id));
+    return { accepted: 0, status };
+  }
+  return recordPayment(id, { ...payment, amount: paidAmount });
 }
 
 function deleteBillingItem(id) {
@@ -1639,14 +1791,11 @@ function getBillingStats() {
   const outstanding = db
     .prepare(`SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing`)
     .get();
-  // "This month" means charges dated this month, not money received this
-  // month — the schema records no payment date. Previously this summed the
-  // full amount of fully-paid rows, so partial payments counted as nothing.
+  // Genuinely money received this month, by the date it arrived — which is
+  // what the payments table now records. This used to sum charges dated this
+  // month that happened to be settled, which is a different figure.
   const paid = db
-    .prepare(
-      `SELECT COALESCE(SUM(${SQL_COLLECTED}), 0) AS total
-       FROM billing WHERE ${SQL_CHARGE_DATE} >= ?`
-    )
+    .prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE paid_at >= ?')
     .get(startOfMonth);
 
   return {
@@ -2588,6 +2737,12 @@ module.exports = {
   addBillingItem,
   updateBillingItem,
   updateBillingStatus,
+  getRevenueTotal,
+  getRevenueByDate,
+  deletePayment,
+  getPaymentsByPatient,
+  getPayments,
+  recordPayment,
   deleteBillingItem,
   getBillingBalance,
   getPatientImages,

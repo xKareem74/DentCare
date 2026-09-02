@@ -41,6 +41,7 @@ import {
   deleteBillingItem,
   getBillingItemsAsync,
   updateBillingItemAsync,
+  recordPayment,
   updateBillingStatus,
   getPatientById,
 } from '../../services/database';
@@ -134,6 +135,10 @@ function Billing({ patientId }) {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
+  // The date money arrived and how it was taken are recorded now, rather than
+  // inferred from when the bill was raised.
+  const [paymentDate, setPaymentDate] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
   const [patientInsurance, setPatientInsurance] = useState(null);
 
@@ -183,6 +188,8 @@ function Billing({ patientId }) {
 
   const handlePayment = (item) => {
     setSelectedItem(item);
+    setPaymentDate(new Date().toISOString().slice(0, 10));
+    setPaymentMethod('cash');
     setPaymentAmount(outstandingFor(item).toFixed(2));
     setPaymentOpen(true);
   };
@@ -191,7 +198,11 @@ function Billing({ patientId }) {
     if (!selectedItem || !paymentAmount) return;
     // The database clamps the amount and derives the status; passing one
     // here would only be a guess it overrides.
-    updateBillingStatus(selectedItem.id, null, parseFloat(paymentAmount));
+    recordPayment(selectedItem.id, {
+      amount: parseFloat(paymentAmount),
+      paid_at: paymentDate,
+      method: paymentMethod,
+    });
     loadItems();
     setPaymentOpen(false);
     setSelectedItem(null);
@@ -557,10 +568,7 @@ function Billing({ patientId }) {
               </Typography>
               <Typography variant="h5" fontWeight={700} color="#b45309">
                 {currencySymbol()}
-                {Math.max(
-                  0,
-                  parseFloat(selectedItem?.amount || 0) - parseFloat(selectedItem?.paid_amount || 0)
-                ).toFixed(2)}
+                {outstandingFor(selectedItem || {}).toFixed(2)}
               </Typography>
             </Box>
             <TextField
@@ -573,6 +581,30 @@ function Billing({ patientId }) {
                 startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
               }}
             />
+            <TextField
+              label="Date Received"
+              type="date"
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+              fullWidth
+              InputLabelProps={{ shrink: true }}
+              helperText="When the money arrived, which may not be today"
+            />
+            <TextField
+              label="Method"
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              select
+              SelectProps={{ native: true }}
+              fullWidth
+            >
+              <option value="cash">Cash</option>
+              <option value="card">Card</option>
+              <option value="transfer">Bank transfer</option>
+              <option value="cheque">Cheque</option>
+              <option value="insurance">Insurance</option>
+              <option value="other">Other</option>
+            </TextField>
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>

@@ -126,6 +126,14 @@ const DB_METHODS = {
   getBillingStats: R,
   getPendingBillingTotal: R,
   getOverdueBillingPatients: R,
+  // Payments follow billing: reading what a patient has paid is open to any
+  // signed-in user; taking or removing money needs manage_billing.
+  getPayments: R,
+  getPaymentsByPatient: R,
+  getRevenueByDate: R,
+  getRevenueTotal: R,
+  recordPayment: permW('manage_billing'),
+  deletePayment: permW('manage_billing'),
   addBillingItem: permW('manage_billing'),
   updateBillingItem: permW('manage_billing'),
   updateBillingStatus: permW('manage_billing'),

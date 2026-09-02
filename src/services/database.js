@@ -855,6 +855,43 @@ export const addBillingItemAsync = async (patientId, item) => {
   return newId;
 };
 
+/**
+ * Record a payment: how much, when it arrived, and how it was taken.
+ * Replaces adding to a running total, so revenue can be dated properly and a
+ * duplicate submission is visible rather than silently doubling the figure.
+ */
+export const recordPayment = async (billingId, payment) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.recordPayment(toNumber(billingId), payment);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('recordPayment', e);
+    throw e;
+  }
+};
+
+export const getPaymentsAsync = async (billingId) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getPayments(toNumber(billingId));
+  } catch (e) {
+    reportReadFailure('getPayments', e);
+    return [];
+  }
+};
+
+export const getRevenueByDateAsync = async (range) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getRevenueByDate(range);
+  } catch (e) {
+    reportReadFailure('getRevenueByDate', e);
+    return [];
+  }
+};
+
 export const updateBillingStatus = (id, status, paidAmount = null) => {
   const billingId = toNumber(id);
 
