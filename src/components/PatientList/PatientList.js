@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { downloadCsv } from '../../utils/csv';
 import {
   Alert,
   Autocomplete,
@@ -508,21 +509,17 @@ function PatientList() {
       p.dob || '',
       p.phone || '',
       p.email || '',
-      `"${(p.address || '').replace(/"/g, '""')}"`,
+      p.address || '',
       p.last_visit || '',
       (p.outstanding_balance || 0).toFixed(2),
-      `"${(Array.isArray(p.tags) ? p.tags : typeof p.tags === 'string' ? JSON.parse(p.tags || '[]') : []).join(', ')}"`,
+      (Array.isArray(p.tags)
+        ? p.tags
+        : typeof p.tags === 'string'
+          ? JSON.parse(p.tags || '[]')
+          : []
+      ).join(', '),
     ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `patients_${format(new Date(), 'yyyy-MM-dd')}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsv(`patients_${format(new Date(), 'yyyy-MM-dd')}.csv`, headers, rows);
   };
 
   const handleSelectToggle = (patientId) => {
@@ -572,21 +569,17 @@ function PatientList() {
       p.dob || '',
       p.phone || '',
       p.email || '',
-      `"${(p.address || '').replace(/"/g, '""')}"`,
+      p.address || '',
       p.last_visit || '',
       (p.outstanding_balance || 0).toFixed(2),
-      `"${(Array.isArray(p.tags) ? p.tags : typeof p.tags === 'string' ? JSON.parse(p.tags || '[]') : []).join(', ')}"`,
+      (Array.isArray(p.tags)
+        ? p.tags
+        : typeof p.tags === 'string'
+          ? JSON.parse(p.tags || '[]')
+          : []
+      ).join(', '),
     ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `patients_selected_${format(new Date(), 'yyyy-MM-dd')}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsv(`patients_selected_${format(new Date(), 'yyyy-MM-dd')}.csv`, headers, rows);
   };
 
   const handleBulkAddTag = () => {

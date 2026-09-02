@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Avatar,
@@ -237,24 +238,15 @@ function Appointments() {
       return [
         apt.appointment_date || '',
         apt.appointment_time || '',
-        `"${((patient.first_name || '') + ' ' + (patient.last_name || '')).trim()}"`,
+        ((patient.first_name || '') + ' ' + (patient.last_name || '')).trim(),
         patient.patient_code || '',
         patient.phone || '',
-        `"${(apt.procedure_name || apt.notes || '').replace(/"/g, '""')}"`,
+        apt.procedure_name || apt.notes || '',
         apt.status || '',
-        `"${(apt.notes || '').replace(/"/g, '""')}"`,
+        apt.notes || '',
       ];
     });
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `appointments_${format(new Date(), 'yyyy-MM-dd')}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsv(`appointments_${format(new Date(), 'yyyy-MM-dd')}.csv`, headers, rows);
   };
 
   // Week view state

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { downloadCsv } from '../../utils/csv';
 import {
   Alert,
   Box,
@@ -505,23 +506,14 @@ function Settings() {
 
   const handleAuditExportCSV = () => {
     if (!auditLogs.length) return;
-    const header = 'Timestamp,User,Action,Description';
-    const rows = auditLogs.map((l) =>
-      [
-        `"${l.timestamp || ''}"`,
-        `"${l.username || ''}"`,
-        `"${l.action || ''}"`,
-        `"${(l.description || '').replace(/"/g, '""')}"`,
-      ].join(',')
-    );
-    const csv = [header, ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `audit-log-${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const headers = ['Timestamp', 'User', 'Action', 'Description'];
+    const rows = auditLogs.map((l) => [
+      l.timestamp || '',
+      l.username || '',
+      l.action || '',
+      l.description || '',
+    ]);
+    downloadCsv(`audit-log-${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
   };
 
   const handleDeleteProcedure = (procedure) => {

@@ -314,6 +314,16 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
         copy.prepare('SELECT COUNT(*) AS n FROM patients').get().n, counts.patients);
   copy.close();
 
+  console.log('\n--- billing status is derived at insert too (BUG-8) ---');
+  const bp = db.addPatient({ first_name: 'Status', last_name: 'Check' });
+  const withJunk = db.addBillingItem(bp, { description: 'x', amount: 50, status: 'pending' });
+  const rowsB = db.getBillingItems(bp);
+  check("a caller's invalid status is ignored",
+        rowsB.find((i) => i.id === withJunk).status, 'unpaid');
+  const freeItem = db.addBillingItem(bp, { description: 'comped', amount: 40, discount: 40 });
+  check('a fully discounted line is born paid',
+        db.getBillingItems(bp).find((i) => i.id === freeItem).status, 'paid');
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

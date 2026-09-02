@@ -363,7 +363,6 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               ? `${form.procedure_code} - ${form.procedure_name}`
               : `Appointment - ${form.type || 'General Visit'}`,
             amount: parseFloat(billingAmount) || 0,
-            status: 'pending',
           });
         } catch (e) {
           console.warn('Failed to create billing item:', e);

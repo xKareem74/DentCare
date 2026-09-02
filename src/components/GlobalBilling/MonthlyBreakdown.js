@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { downloadCsv } from '../../utils/csv';
 import { outstanding as outstandingFor } from '../../../public/billing-math';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
@@ -62,30 +63,19 @@ function exportMonthCSV(monthLabel, rows) {
     'Remaining',
     'Status',
   ];
-  const lines = rows.map((r) =>
-    [
-      r.patient_name || '',
-      r.description || '',
-      r.category || '',
-      r.service_date || '',
-      r.due_date || '',
-      parseFloat(r.amount || 0).toFixed(2),
-      parseFloat(r.paid_amount || 0).toFixed(2),
-      Math.max(0, parseFloat(r.amount || 0) - parseFloat(r.paid_amount || 0)).toFixed(2),
-      r.status || '',
-    ]
-      .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-      .join(',')
-  );
+  const lines = rows.map((r) => [
+    r.patient_name || '',
+    r.description || '',
+    r.category || '',
+    r.service_date || '',
+    r.due_date || '',
+    parseFloat(r.amount || 0).toFixed(2),
+    parseFloat(r.paid_amount || 0).toFixed(2),
+    outstandingFor(r).toFixed(2),
+    r.status || '',
+  ]);
 
-  const csv = [headers.join(','), ...lines].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `billing-${monthLabel.replace(' ', '-')}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCsv(`billing-${monthLabel.replace(' ', '-')}.csv`, headers, lines);
 }
 
 // ─── grouped bar chart ───────────────────────────────────────────────────────
@@ -522,30 +512,19 @@ function MonthlyBreakdown({ items }) {
       'Status',
     ];
     const lines = months.flatMap((m) =>
-      m.items.map((r) =>
-        [
-          m.label,
-          r.patient_name || '',
-          r.description || '',
-          r.category || '',
-          r.service_date || '',
-          parseFloat(r.amount || 0).toFixed(2),
-          parseFloat(r.paid_amount || 0).toFixed(2),
-          Math.max(0, parseFloat(r.amount || 0) - parseFloat(r.paid_amount || 0)).toFixed(2),
-          r.status || '',
-        ]
-          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-          .join(',')
-      )
+      m.items.map((r) => [
+        m.label,
+        r.patient_name || '',
+        r.description || '',
+        r.category || '',
+        r.service_date || '',
+        parseFloat(r.amount || 0).toFixed(2),
+        parseFloat(r.paid_amount || 0).toFixed(2),
+        outstandingFor(r).toFixed(2),
+        r.status || '',
+      ])
     );
-    const csv = [headers.join(','), ...lines].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `billing-monthly-breakdown.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv('billing-monthly-breakdown.csv', headers, lines);
   };
 
   if (items.length === 0) {

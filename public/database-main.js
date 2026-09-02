@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const {
   outstanding: outstandingFor,
   applyPayment,
+  statusFor,
   SQL_OUTSTANDING,
   SQL_COLLECTED,
   SQL_CHARGE_DATE
@@ -1041,6 +1042,9 @@ function getBillingItems(patientId) {
 }
 
 function addBillingItem(patientId, item) {
+  // Status is derived, not taken from the caller: AppointmentEditor passed
+  // 'pending', which is not in the app's unpaid/partial/paid vocabulary, so
+  // the row fell through every status colour and matched no filter chip.
   const serviceDate = item.service_date || localDateStr();
   const result = db.prepare(
     `INSERT INTO billing
@@ -1054,7 +1058,7 @@ function addBillingItem(patientId, item) {
     item.discount || 0,
     item.insurance_portion || 0,
     item.patient_portion || 0,
-    item.status || 'unpaid',
+    statusFor({ ...item, paid_amount: 0 }),
     item.category || null,
     item.notes || null,
     serviceDate,

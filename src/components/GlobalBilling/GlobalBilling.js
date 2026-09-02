@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   totalBilled as sumBilled,
@@ -103,34 +104,23 @@ function exportCSV(rows) {
     'Remaining',
     'Status',
   ];
-  const lines = rows.map((r) =>
-    [
-      r.patient_name || '',
-      r.patient_code || '',
-      r.description || '',
-      r.category || '',
-      r.service_date || '',
-      r.due_date || '',
-      parseFloat(r.amount || 0).toFixed(2),
-      parseFloat(r.discount || 0).toFixed(2),
-      parseFloat(r.insurance_portion || 0).toFixed(2),
-      parseFloat(r.patient_portion || 0).toFixed(2),
-      parseFloat(r.paid_amount || 0).toFixed(2),
-      Math.max(0, parseFloat(r.amount || 0) - parseFloat(r.paid_amount || 0)).toFixed(2),
-      r.status || '',
-    ]
-      .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-      .join(',')
-  );
+  const lines = rows.map((r) => [
+    r.patient_name || '',
+    r.patient_code || '',
+    r.description || '',
+    r.category || '',
+    r.service_date || '',
+    r.due_date || '',
+    parseFloat(r.amount || 0).toFixed(2),
+    parseFloat(r.discount || 0).toFixed(2),
+    parseFloat(r.insurance_portion || 0).toFixed(2),
+    parseFloat(r.patient_portion || 0).toFixed(2),
+    parseFloat(r.paid_amount || 0).toFixed(2),
+    outstandingFor(r).toFixed(2),
+    r.status || '',
+  ]);
 
-  const csv = [headers.join(','), ...lines].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `billing-export-${today}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCsv(`billing-export-${today}.csv`, headers, lines);
 }
 
 function SummaryCards({ items }) {

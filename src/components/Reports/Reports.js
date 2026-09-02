@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { downloadCsv } from '../../utils/csv';
 import { printHtml } from '../../utils/printHtml';
 import {
   totalBilled as sumBilled,
@@ -392,16 +393,7 @@ function Reports() {
       item.status || '',
     ]);
 
-    const csvContent = [
-      headers.join(','),
-      ...rows.map((row) => row.map((cell) => `"${cell}"`).join(',')),
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `billing_report_${new Date().toISOString().split('T')[0]}.csv`;
-    link.click();
+    downloadCsv(`billing_report_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
   };
 
   const exportToPDF = () => {
