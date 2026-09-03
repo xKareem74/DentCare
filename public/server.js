@@ -63,14 +63,17 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     }
   }
 
-  function createSession(user) {
+  function createSession(user, { remembered = false } = {}) {
     const token = crypto.randomBytes(32).toString('hex');
     const ttl = idleTimeoutMs();
     sessions.set(token, {
       userId: user.id,
       role: user.role,
       username: user.username,
-      expiresAt: ttl ? Date.now() + ttl : Infinity
+      remembered,
+      // A device told to stay signed in does not expire on idle; that is the
+      // whole point of the option.
+      expiresAt: remembered || !ttl ? Infinity : Date.now() + ttl
     });
     return token;
   }
@@ -81,21 +84,42 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     const header = req.get('authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) return null;
-    const session = sessions.get(token);
-    if (!session) return null;
+
+    let session = sessions.get(token);
+
+    // In-memory sessions die with the process, and this server lives inside
+    // the desktop app — so a reboot of the front desk PC would sign out every
+    // tablet. A remembered device is looked up in the database instead.
+    if (!session) {
+      const device = dbModule.findRememberedDevice(token);
+      if (!device) return null;
+      session = {
+        userId: device.userId,
+        role: device.role,
+        username: device.username,
+        remembered: true,
+        expiresAt: Infinity
+      };
+      sessions.set(token, session);
+      log('info', `[Server] Restored remembered device for ${device.username}`);
+      return session;
+    }
+
     if (Date.now() > session.expiresAt) {
       sessions.delete(token);
       return null;
     }
-    const ttl = idleTimeoutMs();
-    session.expiresAt = ttl ? Date.now() + ttl : Infinity;
+    if (!session.remembered) {
+      const ttl = idleTimeoutMs();
+      session.expiresAt = ttl ? Date.now() + ttl : Infinity;
+    }
     return session;
   }
 
   setInterval(() => {
     const now = Date.now();
     for (const [token, session] of sessions) {
-      if (now > session.expiresAt) sessions.delete(token);
+      if (!session.remembered && now > session.expiresAt) sessions.delete(token);
     }
     for (const [addr, record] of attempts) {
       if (record.lockedUntil && now > record.lockedUntil) attempts.delete(addr);
@@ -176,14 +200,25 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     }
 
     attempts.delete(addr);
-    const token = createSession(user);
-    log('info', `[Server] ${username} signed in from ${addr}`);
+    const remember = Boolean(req.body && req.body.remember);
+    const token = createSession(user, { remembered: remember });
+    if (remember) {
+      dbModule.rememberDevice(token, user.id, req.get('user-agent') || null);
+      log('info', `[Server] ${username} signed in from ${addr} and will stay signed in`);
+    } else {
+      log('info', `[Server] ${username} signed in from ${addr}`);
+    }
     return res.json({ token, user });
   });
 
   app.post('/api/auth/logout', (req, res) => {
     const header = req.get('authorization') || '';
-    if (header.startsWith('Bearer ')) sessions.delete(header.slice(7));
+    if (header.startsWith('Bearer ')) {
+      const token = header.slice(7);
+      sessions.delete(token);
+      // Signing out means signing out: the device is no longer remembered.
+      dbModule.forgetDevice(token);
+    }
     return res.json({ ok: true });
   });
 

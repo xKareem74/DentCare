@@ -229,6 +229,10 @@ const DB_METHODS = {
   updateUser: { perm: 'manage_users', write: true, selfOnly: true },
   deleteUser: permW('manage_users'),
   changePassword: { perm: 'manage_users', write: true, selfOnly: true },
+  // Which devices are staying signed in, and revoking one. Admin-only: it is
+  // an access-control list.
+  getRememberedDevices: perm('manage_users'),
+  forgetDeviceByHash: permW('manage_users'),
   logActivity: W,
   getActivityLog: perm('manage_users'),
   countActivityLog: perm('manage_users')

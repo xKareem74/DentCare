@@ -53,6 +53,7 @@ const login = (username, password) =>
   // unknown here, so make our own.
   await db.addUser({ username: 'srv_admin', password: 'adminpass1', name: 'Srv Admin', role: 'admin' });
   await db.addUser({ username: 'srv_rec', password: 'recpass1', name: 'Srv Rec', role: 'receptionist' });
+  await db.addUser({ username: 'srv_rec2', password: 'recpass2', name: 'Srv Rec2', role: 'receptionist' });
 
   console.log('\n--- unauthenticated access is refused ---');
   check('read patients', (await call('getPatients')).status, 401);
@@ -112,6 +113,32 @@ const login = (username, password) =>
   });
   check('the old token stops working', (await call('getPatients', recToken)).status, 401);
 
+  console.log('\n--- staying signed in survives a server restart ---');
+  const remembered = await (
+    await fetch(`${BASE}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'srv_rec2', password: 'recpass2', remember: true })
+    })
+  ).json();
+  check('a remembered device signs in', typeof remembered.token, 'string');
+  check('  ...and works', (await call('getPatients', remembered.token)).status, 200);
+
+  // Restart: in-memory sessions are lost, the remembered device is not.
+  server.close();
+  await new Promise((r) => setTimeout(r, 400));
+  const restarted = startServer(db, PORT, null, () => {});
+  await new Promise((r) => setTimeout(r, 400));
+  check('  ...still works after the server restarts',
+        (await call('getPatients', remembered.token)).status, 200);
+  await fetch(`${BASE}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${remembered.token}` }
+  });
+  check('  ...until it signs out', (await call('getPatients', remembered.token)).status, 401);
+  // Left running: the throttle checks below still need a server.
+  await new Promise((r) => setTimeout(r, 300));
+
   console.log('\n--- repeated failures are throttled (SEC-6) ---');
   let lastStatus = 0;
   for (let i = 0; i < 12; i++) {
@@ -120,7 +147,7 @@ const login = (username, password) =>
   check('locked out after repeated failures', lastStatus, 429);
   check('a correct password is still refused while locked', (await login('srv_admin', 'adminpass1')).status, 429);
 
-  server.close();
+  restarted.server.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

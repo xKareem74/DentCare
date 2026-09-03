@@ -94,12 +94,15 @@ export function AuthProvider({ children }) {
     if (isAuthenticated) loadUsers();
   }, [isAuthenticated, loadUsers]);
 
-  const login = useCallback(async (username, password) => {
+  const login = useCallback(async (username, password, remember = false) => {
     if (!hasIPC()) {
       return { success: false, error: 'Database not available' };
     }
     try {
-      const user = await window.electronAPI.database.authenticateUser(username, password);
+      // `remember` keeps this one device signed in. It never stores a
+      // password — the desktop app records only which user, and the browser
+      // keeps a revocable device pass.
+      const user = await window.electronAPI.database.authenticateUser(username, password, remember);
       if (!user) {
         return { success: false, error: 'Invalid username or password' };
       }

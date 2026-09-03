@@ -67,8 +67,28 @@ describe('Login — form submission', () => {
     fireEvent.submit(screen.getByRole('button', { name: /sign in/i }).closest('form'));
 
     await waitFor(() => {
-      expect(mockLogin).toHaveBeenCalledWith('admin', 'admin123');
+      // The third argument is "stay signed in", off unless ticked.
+      expect(mockLogin).toHaveBeenCalledWith('admin', 'admin123', false);
     });
+  });
+
+  it('passes "stay signed in" when the box is ticked', async () => {
+    mockLogin.mockResolvedValue({ success: true });
+    renderLogin();
+
+    await userEvent.type(screen.getByLabelText(/username/i), 'admin');
+    await userEvent.type(screen.getByLabelText(/password/i), 'admin123');
+    await userEvent.click(screen.getByRole('checkbox'));
+    fireEvent.submit(screen.getByRole('button', { name: /sign in/i }).closest('form'));
+
+    await waitFor(() => {
+      expect(mockLogin).toHaveBeenCalledWith('admin', 'admin123', true);
+    });
+  });
+
+  it('does not stay signed in by default', () => {
+    renderLogin();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 
   it('navigates to / on successful login', async () => {

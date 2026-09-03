@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  Checkbox,
+  FormControlLabel,
   Alert,
   Box,
   Button,
@@ -28,6 +30,8 @@ export default function Login() {
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  // Keeps this one device signed in. Stores a revocable pass, never a password.
+  const [staySignedIn, setStaySignedIn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,7 +45,7 @@ export default function Login() {
     }
     setError('');
     setLoading(true);
-    const result = await login(username.trim(), password);
+    const result = await login(username.trim(), password, staySignedIn);
     setLoading(false);
     if (result.success) {
       navigate('/', { replace: true });
@@ -159,6 +163,26 @@ export default function Login() {
               )}
             </Box>
 
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={staySignedIn}
+                  onChange={(e) => setStaySignedIn(e.target.checked)}
+                  disabled={loading}
+                  size="small"
+                />
+              }
+              label={
+                <Box>
+                  <Typography variant="body2">Stay signed in on this device</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Skip this screen next time. Only use it on clinic devices.
+                  </Typography>
+                </Box>
+              }
+              sx={{ alignItems: 'flex-start', ml: 0 }}
+            />
+
             <Button
               type="submit"
               variant="contained"
@@ -177,7 +201,6 @@ export default function Login() {
               {loading ? <CircularProgress size={22} color="inherit" /> : 'Sign In'}
             </Button>
           </Stack>
-
         </Box>
       </Paper>
     </Box>

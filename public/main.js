@@ -233,6 +233,23 @@ function initializeDatabase() {
     if (success) {
       log('info', 'Database initialized successfully in main process');
       loadSmtpConfig();
+
+      // If this machine was told to stay signed in, restore that session now
+      // so nobody has to type anything on launch.
+      try {
+        const stayId = dbModule.getSetting('stay_signed_in_user_id');
+        if (stayId) {
+          const user = dbModule.getUserById(Number(stayId));
+          if (user) {
+            currentSessionUserId = user.id;
+            log('info', `[Auth] Staying signed in as ${user.username} on this device`);
+          } else {
+            dbModule.setSetting('stay_signed_in_user_id', '');
+          }
+        }
+      } catch (e) {
+        log('warn', `[Auth] Could not restore the signed-in device: ${e.message}`);
+      }
     } else {
       log('warn', 'Database initialization failed, renderer will use in-memory storage');
     }
@@ -337,6 +354,8 @@ ipcMain.handle('clear-session', () => {
     log('info', `[Auth] Session ended for user ${currentSessionUserId}`);
   }
   currentSessionUserId = null;
+  // Signing out means signing out: this device stops staying signed in.
+  if (dbModule) dbModule.setSetting('stay_signed_in_user_id', '');
 });
 
 ipcMain.handle('get-app-path', (event, name) => {
@@ -1311,13 +1330,21 @@ handleRead('db-get-user-by-username', (event, username) => {
   return dbModule.getUserByUsername(username);
 });
 
-handleRead('db-authenticate-user', async (event, username, password) => {
+handleRead('db-authenticate-user', async (event, username, password, remember) => {
   if (!dbModule) return null;
   try {
     const user = await dbModule.authenticateUser(username, password);
     // Establishing the session here, rather than trusting a later call from
     // the renderer, is what makes every permission check below meaningful.
     currentSessionUserId = user ? user.id : null;
+    if (user && remember) {
+      // This machine stays signed in until somebody signs out. Only the user
+      // id is stored — never the password.
+      dbModule.setSetting('stay_signed_in_user_id', String(user.id));
+      log('info', `[Auth] This device will stay signed in as user ${user.id}`);
+    } else if (user) {
+      dbModule.setSetting('stay_signed_in_user_id', '');
+    }
     if (user) log('info', `[Auth] Session established for user ${user.id} (${user.role})`);
     else log('warn', `[Auth] Failed sign-in attempt for "${username}"`);
     return user;
@@ -1363,6 +1390,16 @@ handleWrite('db-delete-user', (event, id) => {
   if (!validateId(id)) throw new Error('Invalid user ID');
   if (!dbModule) return;
   return dbModule.deleteUser(id);
+});
+
+handleRead('db-get-remembered-devices', () => {
+  if (!dbModule) return [];
+  return dbModule.getRememberedDevices();
+});
+
+handleWrite('db-forget-device-by-hash', (event, tokenHash) => {
+  if (!dbModule) return { forgotten: false };
+  return dbModule.forgetDeviceByHash(tokenHash);
 });
 
 // Activity Log

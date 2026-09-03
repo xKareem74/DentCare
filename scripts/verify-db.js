@@ -391,6 +391,26 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('  ...the patient is gone', db.getPatientById(keepMe), null);
   check('  ...their billing is gone', db.getBillingItems(keepMe).length, 0);
 
+  console.log('\n--- staying signed in stores a pass, never a password ---');
+  const devUser = db.getUsers().find((u) => u.username === 'verify_user');
+  const pass = 'a'.repeat(64);
+  db.rememberDevice(pass, devUser.id, 'Reception tablet');
+  const devices = db.getRememberedDevices();
+  check('the device is listed', devices.length >= 1, true);
+  check('the pass itself is never stored', devices.some((r) => r.token_hash === pass), false);
+  check('  ...only a hash of it', /^[0-9a-f]{64}$/.test(devices[0].token_hash), true);
+  check('no password column exists on the row', 'password' in devices[0], false);
+  check('the pass resolves back to its user', db.findRememberedDevice(pass).username, 'verify_user');
+  check('a wrong pass resolves to nothing', db.findRememberedDevice('not-a-real-pass'), null);
+  check('the role travels with it', db.findRememberedDevice(pass).role, 'receptionist');
+
+  check('revoking by hash works', db.forgetDeviceByHash(devices[0].token_hash).forgotten, true);
+  check('  ...and the pass stops working', db.findRememberedDevice(pass), null);
+
+  db.rememberDevice(pass, devUser.id, 'Reception tablet');
+  check('signing out revokes it too', db.forgetDevice(pass).forgotten, true);
+  check('  ...leaving nothing behind', db.getRememberedDevices().length, 0);
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

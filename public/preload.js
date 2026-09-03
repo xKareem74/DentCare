@@ -312,13 +312,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getUsers: () => ipcRenderer.invoke('db-get-users'),
     getUserById: (id) => ipcRenderer.invoke('db-get-user-by-id', id),
     getUserByUsername: (username) => ipcRenderer.invoke('db-get-user-by-username', username),
-    authenticateUser: (username, password) => ipcRenderer.invoke('db-authenticate-user', username, password),
+    authenticateUser: (username, password, remember) =>
+      ipcRenderer.invoke('db-authenticate-user', username, password, remember),
     changePassword: (userId, currentPassword, newPassword) => ipcRenderer.invoke('db-change-password', userId, currentPassword, newPassword),
     addUser: (user) => ipcRenderer.invoke('db-add-user', user),
     updateUser: (id, user) => ipcRenderer.invoke('db-update-user', id, user),
     deleteUser: (id) => ipcRenderer.invoke('db-delete-user', id),
 
     // Activity Log
+    getRememberedDevices: () => ipcRenderer.invoke('db-get-remembered-devices'),
+    forgetDeviceByHash: (tokenHash) => ipcRenderer.invoke('db-forget-device-by-hash', tokenHash),
     logActivity: (activity) => ipcRenderer.invoke('db-log-activity', activity),
     getActivityLog: (limit, userId, action, offset) => ipcRenderer.invoke('db-get-activity-log', limit, userId, action, offset),
     countActivityLog: (userId, action) => ipcRenderer.invoke('db-count-activity-log', userId, action),

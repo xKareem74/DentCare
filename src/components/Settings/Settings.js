@@ -41,6 +41,7 @@ import {
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import BackupIcon from '@mui/icons-material/Backup';
+import DevicesIcon from '@mui/icons-material/Devices';
 import RestoreIcon from '@mui/icons-material/Restore';
 import SaveIcon from '@mui/icons-material/Save';
 import SettingsIcon from '@mui/icons-material/Settings';
@@ -169,7 +170,7 @@ function Settings() {
 
   // Security tab state
   const TIMEOUT_OPTIONS = [
-    { value: 0, label: 'Disabled' },
+    { value: 0, label: 'Never — stay signed in' },
     { value: 5, label: '5 minutes' },
     { value: 10, label: '10 minutes' },
     { value: 15, label: '15 minutes' },
@@ -177,6 +178,34 @@ function Settings() {
     { value: 60, label: '1 hour' },
   ];
   const [sessionTimeout, setSessionTimeout] = useState(30);
+  const [rememberedDevices, setRememberedDevices] = useState([]);
+
+  const loadRememberedDevices = async () => {
+    try {
+      const list = await window.electronAPI?.database?.getRememberedDevices?.();
+      setRememberedDevices(list || []);
+    } catch {
+      setRememberedDevices([]);
+    }
+  };
+
+  useEffect(() => {
+    if (hasPermission('manage_users')) loadRememberedDevices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleForgetDevice = async (device) => {
+    try {
+      await window.electronAPI?.database?.forgetDeviceByHash?.(device.token_hash);
+      loadRememberedDevices();
+      setMessage({
+        type: 'success',
+        text: `${device.name || device.username}'s device will be asked for a password next time.`,
+      });
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Could not sign that device out: ' + error.message });
+    }
+  };
   const [savingTimeout, setSavingTimeout] = useState(false);
   const [secPwdCurrent, setSecPwdCurrent] = useState('');
   const [secPwdNew, setSecPwdNew] = useState('');
@@ -2022,7 +2051,10 @@ function Settings() {
                       </Typography>
                     </Stack>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-                      Automatically lock the app after a period of inactivity.
+                      Automatically sign out after a period of inactivity. Set it to Never if the
+                      same staff use the same machines all day — but then protect the machine itself
+                      with a Windows password or a tablet passcode, because anyone who picks it up
+                      will have every patient record.
                     </Typography>
                     <Stack direction="row" spacing={2} alignItems="center">
                       <FormControl size="small" sx={{ minWidth: 180 }}>
@@ -2047,6 +2079,57 @@ function Settings() {
                       )}
                     </Stack>
                   </Paper>
+
+                  {/* Devices staying signed in */}
+                  {hasPermission('manage_users') && (
+                    <Paper sx={{ p: 3, borderRadius: 2 }}>
+                      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2 }}>
+                        <DevicesIcon sx={{ color: 'primary.main' }} />
+                        <Typography variant="h6" fontWeight={600}>
+                          Devices Staying Signed In
+                        </Typography>
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+                        Devices that skip the login screen. No password is stored — each holds a
+                        pass that only works here. Sign one out if it is lost or no longer used, and
+                        it will ask for a password again.
+                      </Typography>
+                      {rememberedDevices.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary">
+                          No devices are staying signed in.
+                        </Typography>
+                      ) : (
+                        <Stack spacing={1}>
+                          {rememberedDevices.map((d) => (
+                            <Stack
+                              key={d.token_hash}
+                              direction="row"
+                              alignItems="center"
+                              justifyContent="space-between"
+                              sx={{ p: 1.5, borderRadius: 1, bgcolor: 'action.hover' }}
+                            >
+                              <Box sx={{ minWidth: 0, mr: 2 }}>
+                                <Typography variant="body2" fontWeight={600}>
+                                  {d.name || d.username}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" noWrap>
+                                  {d.label || 'Unknown device'} · last used{' '}
+                                  {d.last_used_at ? new Date(d.last_used_at).toLocaleString() : '—'}
+                                </Typography>
+                              </Box>
+                              <Button
+                                size="small"
+                                color="error"
+                                onClick={() => handleForgetDevice(d)}
+                              >
+                                Sign Out
+                              </Button>
+                            </Stack>
+                          ))}
+                        </Stack>
+                      )}
+                    </Paper>
+                  )}
 
                   {/* Change Password */}
                   <Paper sx={{ p: 3, borderRadius: 2 }}>

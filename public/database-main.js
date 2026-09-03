@@ -217,6 +217,21 @@ function initDatabase(userDataPath) {
         FOREIGN KEY (patient_id) REFERENCES patients(id)
       );
 
+      -- Devices that have been told to stay signed in.
+      --
+      -- Only a hash of each device pass is kept, never the pass itself, so a
+      -- copy of this database cannot be used to impersonate anyone. And never
+      -- a password: a device pass works only in DentCare and can be revoked
+      -- from Settings, which is the whole point of not storing credentials.
+      CREATE TABLE IF NOT EXISTS remembered_devices (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        label TEXT,
+        created_at TEXT,
+        last_used_at TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+      );
+
       CREATE TABLE IF NOT EXISTS patient_images (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         patient_id INTEGER NOT NULL,
@@ -2508,6 +2523,68 @@ async function changePassword(userId, currentPassword, newPassword) {
 }
 
 // ============================================
+// Remembered Devices
+// ============================================
+
+const crypto = require('crypto');
+
+const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+/** Let a device stay signed in. Stores a hash, never the pass itself. */
+function rememberDevice(token, userId, label) {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT OR REPLACE INTO remembered_devices
+       (token_hash, user_id, label, created_at, last_used_at)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(hashToken(token), toNumber(userId), label || null, now, now);
+  return { remembered: true };
+}
+
+/** Resolve a device pass back to its user, or null. */
+function findRememberedDevice(token) {
+  const row = db
+    .prepare(
+      `SELECT d.token_hash, d.user_id, d.label, u.username, u.role
+       FROM remembered_devices d
+       JOIN users u ON u.id = d.user_id
+       WHERE d.token_hash = ?`
+    )
+    .get(hashToken(token));
+  if (!row) return null;
+  db.prepare('UPDATE remembered_devices SET last_used_at = ? WHERE token_hash = ?')
+    .run(new Date().toISOString(), row.token_hash);
+  return { userId: row.user_id, username: row.username, role: row.role, label: row.label };
+}
+
+function forgetDevice(token) {
+  const result = db
+    .prepare('DELETE FROM remembered_devices WHERE token_hash = ?')
+    .run(hashToken(token));
+  return { forgotten: result.changes > 0 };
+}
+
+/** Revoke by row, for the list in Settings where the pass itself is unknown. */
+function forgetDeviceByHash(tokenHash) {
+  const result = db
+    .prepare('DELETE FROM remembered_devices WHERE token_hash = ?')
+    .run(String(tokenHash));
+  return { forgotten: result.changes > 0 };
+}
+
+function getRememberedDevices() {
+  return db
+    .prepare(
+      `SELECT d.token_hash, d.user_id, d.label, d.created_at, d.last_used_at,
+              u.username, u.name
+       FROM remembered_devices d
+       JOIN users u ON u.id = d.user_id
+       ORDER BY d.last_used_at DESC`
+    )
+    .all();
+}
+
+// ============================================
 // Activity Log Functions
 // ============================================
 
@@ -2784,6 +2861,11 @@ module.exports = {
   backupDatabaseTo,
   getDatabaseTableCounts,
   getSchemaVersion,
+  getRememberedDevices,
+  forgetDeviceByHash,
+  forgetDevice,
+  findRememberedDevice,
+  rememberDevice,
   generatePatientCode,
   findDuplicatePatients,
   getPatients,

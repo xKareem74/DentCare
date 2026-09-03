@@ -17,17 +17,21 @@ if (typeof window !== 'undefined' && !window.electronAPI) {
     getPath: 'getDatabasePath',
   };
 
+  // A device told to stay signed in keeps its pass in localStorage, which
+  // survives closing the browser; otherwise sessionStorage, which does not.
   const getToken = () => {
     try {
-      return sessionStorage.getItem(TOKEN_KEY);
+      return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     } catch {
       return null;
     }
   };
-  const setToken = (token) => {
+  const setToken = (token, remember) => {
     try {
-      if (token) sessionStorage.setItem(TOKEN_KEY, token);
-      else sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      if (!token) return;
+      (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
     } catch {
       /* private mode; the session lasts as long as the page */
     }
@@ -45,11 +49,11 @@ if (typeof window !== 'undefined' && !window.electronAPI) {
     window.dispatchEvent(new CustomEvent('session-expired'));
   };
 
-  const login = async (username, password) => {
+  const login = async (username, password, remember) => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, remember: Boolean(remember) }),
     });
     if (res.status === 401) return null; // wrong credentials
     if (!res.ok) {
@@ -57,7 +61,7 @@ if (typeof window !== 'undefined' && !window.electronAPI) {
       throw new Error(body.error || `Sign-in failed (${res.status})`);
     }
     const data = await res.json();
-    setToken(data.token);
+    setToken(data.token, remember);
     window.dispatchEvent(new CustomEvent('session-started'));
     return data.user;
   };
@@ -73,7 +77,7 @@ if (typeof window !== 'undefined' && !window.electronAPI) {
           }
           // Sign-in has its own throttled route and issues the token.
           if (method === 'authenticateUser') {
-            return (username, password) => login(username, password);
+            return (username, password, remember) => login(username, password, remember);
           }
           const serverMethod = DB_METHOD_MAP[method] || method;
           return async (...args) => {
