@@ -288,6 +288,45 @@ function denied(decision, channel) {
   return err;
 }
 
+/**
+ * Record a completed write in the activity log.
+ *
+ * The audit log had every part except a writer: the table, the query, the IPC
+ * handler, the permission entry and a logActivity() on AuthContext all
+ * existed, and no component ever called it — so Settings showed admins an
+ * audit log that could only ever be empty.
+ *
+ * Writing it here rather than at each call site means one place decides, and a
+ * new database write is audited by existing simply, instead of by someone
+ * remembering to add a line.
+ */
+function recordAudit(method, args) {
+  // Never audit the audit write itself.
+  if (!dbModule || method === 'logActivity') return;
+  const session = currentSession();
+  if (!session) return;
+
+  try {
+    // Arguments carry signatures, note bodies and base64 images. Keep only
+    // small scalars, which is enough to say which row was touched.
+    const detail = args
+      .filter((a) => typeof a === 'number' || (typeof a === 'string' && a.length <= 40))
+      .slice(0, 3)
+      .join(', ');
+    const user = dbModule.getUserById ? dbModule.getUserById(session.userId) : null;
+    dbModule.logActivity({
+      user_id: session.userId,
+      username: user?.username || String(session.userId),
+      action: method,
+      description: detail || null,
+      timestamp: new Date().toISOString()
+    });
+  } catch (e) {
+    // An audit failure must never take a successful write down with it.
+    log('warn', `[Audit] could not record ${method}: ${e.message}`);
+  }
+}
+
 // Wraps a db-* handler with the shared authorisation check. Every db-* channel
 // goes through this, so a handler cannot be registered without a permission:
 // a channel missing from db-permissions.js resolves to no method and is
@@ -319,8 +358,15 @@ function requireSession(channel) {
 const writeHandlers = new Map();
 function handleWrite(channel, handler) {
   const guarded = guardDb(channel, handler);
-  writeHandlers.set(channel, guarded);
-  ipcMain.handle(channel, guarded);
+  // Audited after the handler returns, so a refused or failed write leaves no
+  // entry claiming it happened.
+  const audited = async (event, ...args) => {
+    const result = await guarded(event, ...args);
+    recordAudit(methodForChannel(channel), args);
+    return result;
+  };
+  writeHandlers.set(channel, audited);
+  ipcMain.handle(channel, audited);
 }
 
 // Read counterpart to handleWrite; every db-* read is registered through it.

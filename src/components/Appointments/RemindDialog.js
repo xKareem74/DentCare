@@ -81,7 +81,7 @@ function RemindDialog({ open, onClose, appointment, patient, onSent }) {
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle sx={{ pb: 1 }}>
+      <DialogTitle component="div" sx={{ pb: 1 }}>
         <Stack direction="row" spacing={1} alignItems="center">
           <WhatsAppIcon sx={{ color: '#25D366' }} />
           <Box>

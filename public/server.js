@@ -255,6 +255,31 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
 
   // ----- database RPC -----------------------------------------------------
 
+  /**
+   * Record a completed write in the activity log. Mirrors recordAudit in
+   * main.js — the audit log had no writer at all until both transports gained
+   * one, so Settings showed admins a log that could only ever be empty.
+   */
+  function recordAudit(method, args, session) {
+    if (!session || method === 'logActivity') return;
+    try {
+      const detail = args
+        .filter((a) => typeof a === 'number' || (typeof a === 'string' && a.length <= 40))
+        .slice(0, 3)
+        .join(', ');
+      const user = dbModule.getUserById ? dbModule.getUserById(session.userId) : null;
+      dbModule.logActivity({
+        user_id: session.userId,
+        username: user ? user.username : String(session.userId),
+        action: method,
+        description: detail || null,
+        timestamp: new Date().toISOString()
+      });
+    } catch (err) {
+      log('warn', `[Audit] could not record ${method}: ${err.message}`);
+    }
+  }
+
   app.post('/api/db/:method', (req, res) => {
     const method = req.params.method;
     const args = Array.isArray(req.body && req.body.args) ? req.body.args : [];
@@ -285,6 +310,11 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
         .then((value) => {
           res.json({ result: value === undefined ? null : value });
           if (methodSpec(method).write) {
+            // Audited on the same terms as the Electron transport, so a write
+            // made from a browser on the LAN is as traceable as one made at
+            // the desk. db-permissions.js exists to stop the two drifting;
+            // the audit trail should not drift either.
+            recordAudit(method, args, sessionFor(req));
             broadcast();
             if (typeof onWrite === 'function') onWrite();
           }

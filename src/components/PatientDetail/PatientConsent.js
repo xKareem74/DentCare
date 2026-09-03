@@ -32,6 +32,7 @@ import EmptyState from '../Common/EmptyState';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import { CONSENT_TEMPLATES, templateByKey } from '../../data/consentTemplates';
 import { printHtml } from '../../utils/printHtml';
+import { buildConsentHtml } from './consentPrint';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -51,13 +52,6 @@ import {
  * A signed form is never editable afterwards — the database refuses it too,
  * not just this screen.
  */
-
-const escapeHtml = (value) =>
-  String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 
 const prettyDate = (value) => {
   if (!value) return '';
@@ -173,51 +167,12 @@ function PatientConsent({ patientId, patientName, patient }) {
   };
 
   const handlePrint = async (record) => {
-    const clinic = clinicInfo?.clinicName || clinicInfo?.name || 'DentCare';
-    const isArabic = /[؀-ۿ]/.test(record.body || '');
-    const html = `<!doctype html>
-<html dir="${isArabic ? 'rtl' : 'ltr'}">
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtml(record.title)}</title>
-<style>
-  body { font-family: ${isArabic ? "'Tahoma','Arial Unicode MS',sans-serif" : "'Segoe UI',Arial,sans-serif"};
-         color:#0f172a; margin:40px; line-height:1.65; }
-  h1 { font-size:20px; margin:0 0 4px; }
-  .clinic { color:#475569; font-size:13px; margin-bottom:24px; }
-  .meta { font-size:13px; color:#475569; margin-bottom:20px; }
-  .meta div { margin:2px 0; }
-  .body { white-space:pre-wrap; font-size:14px; border-top:1px solid #e2e8f0; padding-top:16px; }
-  .sign { margin-top:40px; display:flex; gap:60px; }
-  .sign img { height:70px; display:block; }
-  .line { border-bottom:1px solid #0f172a; width:240px; margin-bottom:6px; height:74px; }
-  .label { font-size:12px; color:#475569; }
-</style>
-</head>
-<body>
-  <h1>${escapeHtml(record.title)}</h1>
-  <div class="clinic">${escapeHtml(clinic)}${clinicInfo?.phone ? ` — ${escapeHtml(clinicInfo.phone)}` : ''}</div>
-  <div class="meta">
-    <div><strong>Patient:</strong> ${escapeHtml(patientName)}${patient?.patient_code ? ` (${escapeHtml(patient.patient_code)})` : ''}</div>
-    ${record.procedure_name ? `<div><strong>Procedure:</strong> ${escapeHtml(record.procedure_name)}</div>` : ''}
-    ${record.tooth_numbers ? `<div><strong>Teeth:</strong> ${escapeHtml(record.tooth_numbers)}</div>` : ''}
-    <div><strong>Signed:</strong> ${escapeHtml(prettyDate(record.signed_at))}</div>
-  </div>
-  <div class="body">${escapeHtml(record.body)}</div>
-  <div class="sign">
-    <div>
-      <div class="line">${record.signature ? `<img src="${record.signature}" alt="" />` : ''}</div>
-      <div class="label">Signed by ${escapeHtml(record.signed_name || '')}</div>
-    </div>
-    ${
-      record.witness_name
-        ? `<div><div class="line"></div><div class="label">Witness: ${escapeHtml(record.witness_name)}</div></div>`
-        : ''
-    }
-  </div>
-</body>
-</html>`;
-
+    const html = buildConsentHtml(
+      record,
+      { ...patient, first_name: patient?.first_name, last_name: patient?.last_name },
+      clinicInfo,
+      prettyDate
+    );
     try {
       await printHtml(html, { title: record.title });
     } catch (e) {
@@ -323,7 +278,7 @@ function PatientConsent({ patientId, patientName, patient }) {
       )}
 
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="md">
-        <DialogTitle sx={{ pb: 1 }}>
+        <DialogTitle component="div" sx={{ pb: 1 }}>
           <Stack direction="row" spacing={1} alignItems="center">
             <GestureIcon color="primary" />
             <Box>

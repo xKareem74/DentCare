@@ -128,7 +128,7 @@ function ClaimStatusControl({ item, onChanged, disabled = false }) {
       </Tooltip>
 
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle sx={{ pb: 1 }}>
+        <DialogTitle component="div" sx={{ pb: 1 }}>
           <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
             Insurance claim
           </Typography>
