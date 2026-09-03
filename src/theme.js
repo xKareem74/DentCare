@@ -349,15 +349,15 @@ const theme = createTheme({
           },
         },
         containedPrimary: {
-          background: gradients.primary,
+          backgroundColor: colors.primary.main,
           '&:hover': {
-            background: gradients.primaryHover,
+            backgroundColor: colors.primary.dark,
           },
         },
         containedSecondary: {
-          background: gradients.secondary,
+          backgroundColor: colors.secondary.main,
           '&:hover': {
-            background: gradients.secondaryHover,
+            backgroundColor: colors.secondary.dark,
             boxShadow: shadows.secondary,
           },
         },
@@ -612,7 +612,9 @@ const theme = createTheme({
         indicator: {
           height: 3,
           borderRadius: '3px 3px 0 0',
-          background: gradients.primary,
+          // A two-stop gradient across a 3px line is invisible; it was only
+          // ever costing a repaint.
+          backgroundColor: colors.primary.main,
         },
       },
     },

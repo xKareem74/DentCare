@@ -12,6 +12,9 @@ import {
   useTheme,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
+import { useThemeMode } from '../../contexts/ThemeContext';
+import LightModeIcon from '@mui/icons-material/LightMode';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import HomeIcon from '@mui/icons-material/Home';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
@@ -22,6 +25,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 function Header({ isMobile = false, onMenuClick, onSearchClick }) {
   const theme = useTheme();
+  const { toggleTheme } = useThemeMode();
   const isDark = theme.palette.mode === 'dark';
   const navigate = useNavigate();
   const location = useLocation();
@@ -295,6 +299,34 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
               }}
             >
               <SearchIcon sx={{ color: colors.neutral[500], fontSize: 20 }} />
+            </IconButton>
+          </Tooltip>
+
+          {/* Light/dark. It lived only in Settings, which is a strange place
+              for something people flip by time of day. */}
+          <Tooltip title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+            <IconButton
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              sx={{
+                backgroundColor: isDark ? 'rgba(51, 65, 85, 0.5)' : colors.neutral[50],
+                border: '1px solid',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : colors.neutral[200],
+                width: 40,
+                height: 40,
+                transition: 'all 0.2s ease',
+                '&:hover': {
+                  backgroundColor: isDark ? 'rgba(51, 65, 85, 0.8)' : colors.neutral[100],
+                  borderColor: colors.primary.main,
+                  '& .MuiSvgIcon-root': { color: colors.primary.main },
+                },
+              }}
+            >
+              {isDark ? (
+                <LightModeIcon sx={{ color: colors.neutral[500], fontSize: 20 }} />
+              ) : (
+                <DarkModeIcon sx={{ color: colors.neutral[500], fontSize: 20 }} />
+              )}
             </IconButton>
           </Tooltip>
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { clickable } from '../../utils/clickable';
 import { Box, Card, CardContent, Typography, Stack } from '@mui/material';
 import { motion } from 'framer-motion';
-import { gradients, colors } from '../../theme';
+import { colors } from '../../theme';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 
@@ -55,40 +55,33 @@ function Sparkline({ data = [], color = colors.primary.main, height = 30 }) {
   );
 }
 
-// Gradient configurations
+// Per-tone colours for the card and its figure.
 const gradientConfig = {
   primary: {
-    gradient: gradients.cardPrimary,
     color: colors.primary.main,
     lightBg: colors.primary[50],
   },
   secondary: {
-    gradient: gradients.cardSecondary,
     color: colors.secondary.main,
     lightBg: colors.secondary[50],
   },
   success: {
-    gradient: gradients.cardSuccess,
     color: colors.success.main,
     lightBg: colors.success[50],
   },
   warning: {
-    gradient: gradients.cardWarning,
     color: colors.warning.main,
     lightBg: colors.warning[50],
   },
   error: {
-    gradient: gradients.cardError,
     color: colors.error.main,
     lightBg: colors.error[50],
   },
   info: {
-    gradient: gradients.cardInfo,
     color: colors.info.main,
     lightBg: colors.info[50],
   },
   accent: {
-    gradient: gradients.cardAccent,
     color: colors.accent.main,
     lightBg: colors.accent[50],
   },
@@ -147,7 +140,9 @@ function StatCard({
           {...(onClick ? clickable(onClick, title) : {})}
           sx={{
             height: '100%',
-            background: config.gradient,
+            // Flat rather than a gradient: these are the four largest blocks
+            // of colour on the screen someone opens every morning.
+            backgroundColor: config.color,
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -289,9 +284,11 @@ function StatCard({
                 sx={{
                   fontWeight: 700,
                   lineHeight: 1.2,
-                  background: config.gradient,
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
+                  // The number was painted as gradient-clipped text, which
+                  // fades it towards the lighter stop and disappears entirely
+                  // where background-clip is unsupported. It is the single
+                  // most-read figure on the card; it gets a solid colour.
+                  color: config.color,
                 }}
               >
                 {isNumeric ? displayValue.toLocaleString() : value}
