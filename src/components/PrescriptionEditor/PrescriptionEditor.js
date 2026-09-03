@@ -31,6 +31,7 @@ import {
   addPrescriptionTemplate,
   deletePrescriptionTemplate,
 } from '../../services/database';
+import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 
 // Common dental medications database
 const commonMedications = [
@@ -260,7 +261,7 @@ const emptyMedication = {
   instructions: '',
 };
 
-function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
+function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }) {
   const [medications, setMedications] = useState([]);
   const [currentMed, setCurrentMed] = useState({ ...emptyMedication });
   const [selectedMed, setSelectedMed] = useState(null);
@@ -477,6 +478,8 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
 
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
+          {/* Allergies first: this is the screen where missing one does harm. */}
+          <MedicalAlertBanner patient={patient} dense />
           {/* Added Medications List */}
           {medications.length > 0 && (
             <Box>

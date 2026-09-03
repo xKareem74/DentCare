@@ -33,6 +33,7 @@ const seedData = [
     email: 'amira.hassan@example.com',
     address: '12 Elm St',
     medical_history: 'Allergic to penicillin',
+    allergies: 'Penicillin',
     last_visit: '2026-01-05',
     balance: 120
   },
@@ -45,6 +46,7 @@ const seedData = [
     email: 'david.nguyen@example.com',
     address: '99 Lake Ave',
     medical_history: 'Diabetic',
+    medical_alerts: 'Type 2 diabetes',
     last_visit: '2026-01-12',
     balance: 0
   },
@@ -57,6 +59,7 @@ const seedData = [
     email: 'leila.omar@example.com',
     address: '7 Oak Ln',
     medical_history: 'Hypertension',
+    medical_alerts: 'Hypertension',
     last_visit: '2026-01-09',
     balance: 75
   }
@@ -611,6 +614,16 @@ function migrateSchema() {
   }
   if (!columnExists('patients', 'coverage_percent')) {
     db.prepare('ALTER TABLE patients ADD COLUMN coverage_percent REAL DEFAULT 0').run();
+  }
+
+  // Allergies and medical alerts live in their own columns so they can be shown
+  // as a banner. Buried in the medical_history paragraph they are easy to miss
+  // at the moment they matter — prescribing, or injecting anaesthetic.
+  if (!columnExists('patients', 'allergies')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN allergies TEXT').run();
+  }
+  if (!columnExists('patients', 'medical_alerts')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN medical_alerts TEXT').run();
   }
 
   // Add series_id column to appointments for recurring appointments

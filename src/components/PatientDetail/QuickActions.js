@@ -22,7 +22,6 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import EventIcon from '@mui/icons-material/Event';
 import AddIcon from '@mui/icons-material/Add';
-import CloseIcon from '@mui/icons-material/Close';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import MedicationIcon from '@mui/icons-material/Medication';
 import ReceiptIcon from '@mui/icons-material/Receipt';
@@ -37,11 +36,11 @@ import {
   checkAppointmentConflict,
   getDentalChartAsync,
   addLabRequest,
-  getLabsAsync,
   getProcedureTemplatesAsync,
 } from '../../services/database';
 import { getCategoryColor } from '../../data/procedures';
 import TeethPickerDialog from '../Common/TeethPickerDialog';
+import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 import TimeSlotGrid from '../Common/TimeSlotGrid';
 
 const quickActionItems = [
@@ -591,6 +590,7 @@ function QuickActions({ patient, onActionComplete }) {
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
+            <MedicalAlertBanner patient={patient} dense />
             <Typography variant="caption" color="text.secondary">
               Common Medications (click to auto-fill):
             </Typography>

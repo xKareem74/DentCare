@@ -44,8 +44,8 @@ import {
   getPendingReminderCountAsync,
   reportReadFailure,
 } from '../../services/database';
-import { gradients } from '../../theme';
 import QuickActions from './QuickActions';
+import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 import PatientInfo from './PatientInfo';
 import DentalChart from './DentalChart';
 import TreatmentPlan from './TreatmentPlan';
@@ -570,6 +570,12 @@ function PatientDetail() {
           </Stack>
         </Box>
 
+        {/* Allergies and medical alerts, above the tabs so they are read before
+            anything else on the record. */}
+        <Box sx={{ px: { xs: 2, md: 3 }, pb: 2 }}>
+          <MedicalAlertBanner patient={patient} />
+        </Box>
+
         {/* SpeedDial FAB - fixed position */}
         <QuickActions patient={patient} onActionComplete={handleQuickAction} />
 
@@ -705,7 +711,7 @@ function PatientDetail() {
         )}
         {tab === 'lab' && <PatientLabRequests patientId={patient.id} patientName={patientName} />}
         {tab === 'prescriptions' && (
-          <Prescriptions patientId={patient.id} patientName={patientName} />
+          <Prescriptions patientId={patient.id} patientName={patientName} patient={patient} />
         )}
         {tab === 'billing' && <Billing patientId={patient.id} patientName={patientName} />}
         {tab === 'images' && <PatientImages patientId={patient.id} />}

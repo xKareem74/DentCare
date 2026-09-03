@@ -28,10 +28,16 @@ import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import BadgeIcon from '@mui/icons-material/Badge';
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import PercentIcon from '@mui/icons-material/Percent';
-import { format, parseISO, isValid, differenceInYears } from 'date-fns';
+import { parseISO, isValid, differenceInYears } from 'date-fns';
 import { motion } from 'framer-motion';
 import { updatePatient } from '../../services/database';
 import { gradients } from '../../theme';
+import MedicalAlertBanner, {
+  COMMON_ALLERGIES,
+  COMMON_MEDICAL_ALERTS,
+  hasMedicalAlerts,
+  parseAlertList,
+} from '../Common/MedicalAlertBanner';
 
 // Patient tags - managed in Settings
 const getPatientTags = () => {
@@ -245,6 +251,12 @@ function PatientInfo({ patient, onUpdated }) {
                     </Box>
                   </Grid>
                 )}
+              {hasMedicalAlerts(patient) && (
+                <Grid size={12}>
+                  <Divider sx={{ mb: 2 }} />
+                  <MedicalAlertBanner patient={patient} dense />
+                </Grid>
+              )}
               <Grid size={12}>
                 <Divider sx={{ mb: 2 }} />
                 <InfoItem
@@ -392,6 +404,38 @@ function PatientInfo({ patient, onUpdated }) {
                   placeholder="Add tags..."
                   size="small"
                   helperText="Select from list or type custom tags"
+                />
+              )}
+            />
+            <Autocomplete
+              multiple
+              freeSolo
+              options={COMMON_ALLERGIES}
+              value={parseAlertList(form.allergies)}
+              onChange={(event, value) => setForm({ ...form, allergies: value.join(', ') })}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Allergies"
+                  placeholder="Penicillin, latex..."
+                  size="small"
+                  helperText="Shown as a red alert on the patient record and when prescribing"
+                />
+              )}
+            />
+            <Autocomplete
+              multiple
+              freeSolo
+              options={COMMON_MEDICAL_ALERTS}
+              value={parseAlertList(form.medical_alerts)}
+              onChange={(event, value) => setForm({ ...form, medical_alerts: value.join(', ') })}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Medical Alerts"
+                  placeholder="Anticoagulants, pregnancy..."
+                  size="small"
+                  helperText="Conditions to check before treatment"
                 />
               )}
             />

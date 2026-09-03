@@ -30,11 +30,9 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
-import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
-import { format, parseISO, isValid, isPast, isFuture, differenceInDays, addDays } from 'date-fns';
+import { format, parseISO, isValid, isFuture, differenceInDays, addDays } from 'date-fns';
 import {
   addPrescription,
   deletePrescription,
@@ -55,7 +53,7 @@ const drugInteractions = {
   Clindamycin: ['Erythromycin'],
 };
 
-function Prescriptions({ patientId, patientName }) {
+function Prescriptions({ patientId, patientName, patient }) {
   const { clinicInfo } = useClinicInfoContext();
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
@@ -1000,6 +998,7 @@ Please take medications as prescribed.`;
         onClose={handleClose}
         onSave={handleSave}
         editPrescription={editPrescription}
+        patient={patient}
       />
 
       {/* Delete Confirmation */}

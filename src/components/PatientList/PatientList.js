@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { clickable } from '../../utils/clickable';
 import { downloadCsv } from '../../utils/csv';
 import {
@@ -15,7 +15,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   FormControl,
   Grid,
   InputAdornment,
@@ -45,6 +44,11 @@ import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
 import CloseIcon from '@mui/icons-material/Close';
 import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import { useNavigate } from 'react-router-dom';
+import {
+  COMMON_ALLERGIES,
+  COMMON_MEDICAL_ALERTS,
+  parseAlertList,
+} from '../Common/MedicalAlertBanner';
 import { gradients, colors, animations } from '../../theme';
 import { motion } from 'framer-motion';
 import { subDays, parseISO, isAfter, format } from 'date-fns';
@@ -98,6 +102,8 @@ const initialForm = {
   email: '',
   address: '',
   medical_history: '',
+  allergies: '',
+  medical_alerts: '',
   last_visit: '',
   balance: 0,
   tags: [],
@@ -292,6 +298,9 @@ function PatientList() {
             .patient-code { color: #64748b; font-family: monospace; margin-bottom: 20px; }
             .section { margin: 25px 0; }
             .section-title { font-weight: 600; color: #667eea; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 15px; }
+            .alert-section { border: 2px solid #b91c1c; border-radius: 6px; padding: 12px 16px; background: #fef2f2; }
+            .alert-section .section-title { color: #b91c1c; border-bottom-color: #fecaca; }
+            .alert-section p { margin: 4px 0; }
             .info-row { display: flex; margin: 8px 0; }
             .info-label { font-weight: 600; color: #64748b; width: 150px; }
             .info-value { color: #1e293b; }
@@ -321,6 +330,16 @@ function PatientList() {
             <div class="info-row"><span class="info-label">Balance:</span><span class="info-value">${formatCurrency(patient.outstanding_balance)}</span></div>
           </div>
           
+          ${
+            patient.allergies || patient.medical_alerts
+              ? `<div class="section alert-section">
+            <div class="section-title">Medical Alert</div>
+            ${patient.allergies ? `<p><strong>Allergies:</strong> ${patient.allergies}</p>` : ''}
+            ${patient.medical_alerts ? `<p><strong>Alerts:</strong> ${patient.medical_alerts}</p>` : ''}
+          </div>`
+              : ''
+          }
+
           <div class="section">
             <div class="section-title">Medical History</div>
             <p>${patient.medical_history || 'No medical history recorded.'}</p>
@@ -1291,6 +1310,35 @@ function PatientList() {
               onChange={(event) => setForm({ ...form, address: event.target.value })}
               fullWidth
             />
+            <Autocomplete
+              multiple
+              freeSolo
+              options={COMMON_ALLERGIES}
+              value={parseAlertList(form.allergies)}
+              onChange={(event, value) => setForm({ ...form, allergies: value.join(', ') })}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Allergies"
+                  placeholder="Penicillin, latex..."
+                  helperText="Shown as a red alert on the patient record and when prescribing"
+                />
+              )}
+            />
+            <Autocomplete
+              multiple
+              freeSolo
+              options={COMMON_MEDICAL_ALERTS}
+              value={parseAlertList(form.medical_alerts)}
+              onChange={(event, value) => setForm({ ...form, medical_alerts: value.join(', ') })}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Medical Alerts"
+                  placeholder="Anticoagulants, pregnancy..."
+                />
+              )}
+            />
             <TextField
               label="Medical History"
               value={form.medical_history}
@@ -1525,6 +1573,7 @@ function PatientList() {
         open={prescriptionDialog.open}
         onClose={() => setPrescriptionDialog({ open: false, patient: null })}
         onSave={savePrescription}
+        patient={prescriptionDialog.patient}
       />
 
       {/* Add Appointment Dialog */}
