@@ -4,12 +4,20 @@ const fs = require('fs');
 const nodemailer = require('nodemailer');
 const { authorise, methodForChannel, roleHas } = require('./db-permissions.js');
 
-// Auto-reload renderer when webpack rebuilds (dev only)
+// Auto-reload the renderer when webpack rebuilds (dev only).
+//
+// This watched '../dist', which is electron-builder's output folder — nothing
+// to do with the running app. Webpack writes the renderer bundle into this
+// directory (public/), so the watcher never saw a UI rebuild and the window
+// never reloaded: dev showed stale code until someone pressed Ctrl+R. What it
+// did see was an installer build writing to dist/, which is why the app would
+// occasionally reload for no visible reason.
+//
+// Watching __dirname fixes both. The `electron` + hardResetMethod options are
+// gone with it: they restart the whole app on every change, which is far too
+// blunt for a CSS tweak. A renderer reload is what is wanted here.
 if (process.env.NODE_ENV === 'development') {
-  require('electron-reload')(path.join(__dirname, '..', 'dist'), {
-    electron: path.join(__dirname, '..', 'node_modules', '.bin', 'electron'),
-    hardResetMethod: 'exit',
-  });
+  require('electron-reload')(__dirname);
 }
 
 // Set app user model ID so Windows notifications show "DentCare" instead of "Electron"
