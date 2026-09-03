@@ -23,6 +23,7 @@ import EventIcon from '@mui/icons-material/Event';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import RepeatIcon from '@mui/icons-material/Repeat';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import EditIcon from '@mui/icons-material/Edit';
@@ -49,6 +50,7 @@ import {
 import { getColorByProcedureCode, registerProcedureColors } from '../../data/procedures';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import AppointmentEditor from './AppointmentEditor';
+import RemindDialog from './RemindDialog';
 import DateRangeIcon from '@mui/icons-material/DateRange';
 import CalendarView from './CalendarView';
 import WeekView from './WeekView';
@@ -108,6 +110,7 @@ function Appointments() {
 
   const [patients, setPatients] = useState([]);
   const [patientsMap, setPatientsMap] = useState({});
+  const [remindTarget, setRemindTarget] = useState(null);
 
   const loadData = async () => {
     try {
@@ -278,6 +281,31 @@ function Appointments() {
 
   const renderQuickActions = (apt, patient) => (
     <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+      {/* Reminder — only while the booking is still going ahead, and only if
+          there is a number to send it to. */}
+      {(apt.status === 'scheduled' || apt.status === 'in-progress') && patient?.phone && (
+        <Button
+          size="small"
+          startIcon={<WhatsAppIcon sx={{ fontSize: 16 }} />}
+          onClick={(e) => {
+            e.stopPropagation();
+            setRemindTarget({ appointment: apt, patient });
+          }}
+          sx={{
+            borderRadius: 5,
+            px: 1.5,
+            py: 0.5,
+            fontSize: 12,
+            fontWeight: 600,
+            textTransform: 'none',
+            bgcolor: '#f0fdf4',
+            color: '#16a34a',
+            '&:hover': { bgcolor: '#dcfce7' },
+          }}
+        >
+          Remind
+        </Button>
+      )}
       {/* Confirmation toggle — only for scheduled/in-progress appointments */}
       {(apt.status === 'scheduled' || apt.status === 'in-progress') && (
         <Button
@@ -1242,6 +1270,13 @@ function Appointments() {
         onSave={handleSave}
         appointment={editingAppointment}
         initialDate={selectedDate}
+      />
+
+      <RemindDialog
+        open={Boolean(remindTarget)}
+        onClose={() => setRemindTarget(null)}
+        appointment={remindTarget?.appointment}
+        patient={remindTarget?.patient}
       />
     </motion.div>
   );

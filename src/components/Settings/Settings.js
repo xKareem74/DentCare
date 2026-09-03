@@ -1013,6 +1013,17 @@ function Settings() {
                                   size="small"
                                 />
                               </Stack>
+                              <TextField
+                                label="Country code"
+                                value={clinicInfo.countryCode ?? ''}
+                                onChange={(e) =>
+                                  setClinicInfo({ ...clinicInfo, countryCode: e.target.value })
+                                }
+                                placeholder="20"
+                                helperText="Used to turn a local patient number into a WhatsApp one. Digits only, no plus."
+                                fullWidth
+                                size="small"
+                              />
                               <Button
                                 variant="contained"
                                 startIcon={<SaveIcon />}

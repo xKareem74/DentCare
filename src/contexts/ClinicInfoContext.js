@@ -8,6 +8,9 @@ const defaultClinicInfo = {
   address: '123 Main Street',
   phone: '555-0100',
   email: 'info@dentcare.com',
+  // Digits only, no plus. Turns a locally-stored patient number into the
+  // international form a wa.me link needs.
+  countryCode: '',
   currency: DEFAULT_CURRENCY_SYMBOL,
 };
 
