@@ -56,7 +56,7 @@ function ClaimStatusControl({ item, onChanged, disabled = false }) {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(item.claim_status || 'none');
   const [reference, setReference] = useState(item.claim_reference || '');
-  const [paidAmount, setPaidAmount] = useState(item.claim_paid_amount ?? '');
+  const [paidAmount, setPaidAmount] = useState(item.claim_paid_amount || '');
   const [notes, setNotes] = useState(item.claim_notes || '');
 
   // Only a bill with an insurer's share on it is a claim. A self-funded
@@ -69,7 +69,7 @@ function ClaimStatusControl({ item, onChanged, disabled = false }) {
   const openDialog = () => {
     setStatus(current);
     setReference(item.claim_reference || '');
-    setPaidAmount(item.claim_paid_amount ?? '');
+    setPaidAmount(item.claim_paid_amount || '');
     setNotes(item.claim_notes || '');
     setOpen(true);
   };
