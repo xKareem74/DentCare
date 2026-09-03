@@ -672,6 +672,29 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patients ADD COLUMN medical_alerts TEXT').run();
   }
 
+  // Insurance claim tracking. The app already recorded how a bill splits
+  // between insurer and patient, but nothing said whether the insurer had
+  // actually been asked, or had paid — so the money owed by insurers was
+  // invisible.
+  if (!columnExists('billing', 'claim_status')) {
+    db.prepare("ALTER TABLE billing ADD COLUMN claim_status TEXT DEFAULT 'none'").run();
+  }
+  if (!columnExists('billing', 'claim_reference')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN claim_reference TEXT').run();
+  }
+  if (!columnExists('billing', 'claim_submitted_at')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN claim_submitted_at TEXT').run();
+  }
+  if (!columnExists('billing', 'claim_settled_at')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN claim_settled_at TEXT').run();
+  }
+  if (!columnExists('billing', 'claim_paid_amount')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN claim_paid_amount REAL DEFAULT 0').run();
+  }
+  if (!columnExists('billing', 'claim_notes')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN claim_notes TEXT').run();
+  }
+
   // How often this patient should be called back. NULL means "use the clinic
   // default", so changing the default later moves everyone who never had a
   // specific interval set.
@@ -972,7 +995,7 @@ function getPatientById(id) {
 // previous fixed lists were never updated when migrations added columns, so
 // those values were silently dropped on every write. Deriving them means that
 // cannot happen again — for any of these tables.
-const WRITABLE_TABLES = ['patients', 'appointments', 'waitlist', 'consent_forms'];
+const WRITABLE_TABLES = ['patients', 'appointments', 'billing', 'waitlist', 'consent_forms'];
 const tableColumnsCache = new Map();
 
 function getTableColumns(table) {
@@ -1306,20 +1329,15 @@ function addBillingItem(patientId, item) {
   return result.lastInsertRowid;
 }
 
+// The column list used to be written out by hand here, which is how the
+// insurance and discount fields were silently dropped when they were added.
+// Read from the live schema instead, like patients and appointments.
 function updateBillingItem(id, updates) {
-  const allowed = ['description', 'amount', 'discount', 'insurance_portion', 'patient_portion',
-                   'status', 'category', 'notes', 'service_date', 'due_date', 'paid_amount'];
-  const fields = [];
-  const values = [];
-  for (const key of allowed) {
-    if (key in updates) {
-      fields.push(`${key} = ?`);
-      values.push(updates[key]);
-    }
-  }
-  if (fields.length === 0) return;
-  values.push(toNumber(id));
-  db.prepare(`UPDATE billing SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+  const { columns, values } = collectFields('billing', updates, ['id', 'patient_id', 'created_at']);
+  if (columns.length === 0) return;
+  db.prepare(
+    `UPDATE billing SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`
+  ).run(...values, toNumber(id));
 }
 
 /**
@@ -1957,6 +1975,85 @@ function createRecallReminders(asOf, createdBy) {
     }
     return { created, skipped, due: due.length };
   })();
+}
+
+// ============================================
+// Insurance claims
+// ============================================
+
+/**
+ * Every bill with an insurer's share on it, and where that claim has got to.
+ *
+ * A bill only counts as a claim once some of it is the insurer's to pay, so
+ * insurance_portion is the filter rather than the patient merely having a
+ * policy on file — a self-funded treatment for an insured patient is not a
+ * claim.
+ */
+function getInsuranceClaims(status = null) {
+  const clauses = ['billing.insurance_portion > 0'];
+  const params = [];
+  if (status === 'outstanding') {
+    // Everything still owed by an insurer: not yet sent, sent and unanswered,
+    // or approved but unpaid. Rejected and paid are finished business.
+    clauses.push("COALESCE(billing.claim_status, 'none') NOT IN ('paid', 'rejected')");
+  } else if (status) {
+    clauses.push("COALESCE(billing.claim_status, 'none') = ?");
+    params.push(status);
+  }
+
+  return db
+    .prepare(
+      `SELECT billing.*,
+              patients.first_name, patients.last_name, patients.patient_code,
+              patients.insurer_name, patients.policy_number,
+              (billing.insurance_portion - COALESCE(billing.claim_paid_amount, 0))
+                AS claim_outstanding
+       FROM billing
+       LEFT JOIN patients ON patients.id = billing.patient_id
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY COALESCE(billing.claim_submitted_at, billing.service_date, billing.created_at) DESC`
+    )
+    .all(...params);
+}
+
+function getInsuranceClaimSummary() {
+  const row = db
+    .prepare(
+      `SELECT
+         COUNT(*) AS count,
+         COALESCE(SUM(billing.insurance_portion - COALESCE(billing.claim_paid_amount, 0)), 0)
+           AS outstanding
+       FROM billing
+       WHERE billing.insurance_portion > 0
+         AND COALESCE(billing.claim_status, 'none') NOT IN ('paid', 'rejected')`
+    )
+    .get();
+  return { count: row.count || 0, outstanding: row.outstanding || 0 };
+}
+
+/**
+ * Move a claim along. Timestamps are stamped by the transition rather than
+ * asked of the user, so "submitted" always means the day it was actually sent
+ * from here.
+ */
+function updateClaimStatus(billingId, status, extra = {}) {
+  const id = toNumber(billingId);
+  const now = new Date().toISOString();
+  const updates = { claim_status: status, ...extra };
+
+  if (status === 'submitted') {
+    updates.claim_submitted_at = extra.claim_submitted_at || now;
+    updates.claim_settled_at = null;
+  } else if (status === 'paid' || status === 'rejected') {
+    updates.claim_settled_at = extra.claim_settled_at || now;
+  } else if (status === 'none') {
+    updates.claim_submitted_at = null;
+    updates.claim_settled_at = null;
+    updates.claim_paid_amount = 0;
+  }
+
+  updateBillingItem(id, updates);
+  return db.prepare('SELECT * FROM billing WHERE id = ?').get(id);
 }
 
 // ============================================
@@ -3269,6 +3366,9 @@ module.exports = {
   getWaitingRoom,
   getPatientsDueForRecall,
   createRecallReminders,
+  getInsuranceClaims,
+  getInsuranceClaimSummary,
+  updateClaimStatus,
   getConsentForms,
   getConsentFormById,
   addConsentForm,

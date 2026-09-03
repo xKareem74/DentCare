@@ -614,6 +614,24 @@ handleWrite('db-set-appointment-arrival', (event, id, stage) => {
   return dbModule.setAppointmentArrival(id, stage);
 });
 
+handleRead('db-get-insurance-claims', (event, status) => {
+  if (!dbModule) return [];
+  return dbModule.getInsuranceClaims(status);
+});
+
+handleRead('db-get-insurance-claim-summary', () => {
+  if (!dbModule) return { count: 0, outstanding: 0 };
+  return dbModule.getInsuranceClaimSummary();
+});
+
+handleWrite('db-update-claim-status', (event, billingId, status, extra) => {
+  if (!dbModule) return null;
+  if (!validateId(billingId)) throw new Error('Invalid billing ID');
+  const allowed = ['none', 'draft', 'submitted', 'approved', 'paid', 'rejected'];
+  if (!allowed.includes(status)) throw new Error('Invalid claim status');
+  return dbModule.updateClaimStatus(billingId, status, extra || {});
+});
+
 handleRead('db-get-consent-forms', (event, patientId) => {
   if (!dbModule) return [];
   if (!validateId(patientId)) throw new Error('Invalid patient ID');

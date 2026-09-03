@@ -118,6 +118,11 @@ const DB_METHODS = {
   // front-desk work like any other reminder.
   getPatientsDueForRecall: R,
   createRecallReminders: W,
+  // Insurance claims are billing work.
+  getInsuranceClaims: perm('manage_billing'),
+  getInsuranceClaimSummary: perm('manage_billing'),
+  updateClaimStatus: permW('manage_billing'),
+
   // Consent: any signed-in user may record one. Deleting is a different
   // matter — a signed form is a legal record, so it needs the same authority
   // as removing a patient.

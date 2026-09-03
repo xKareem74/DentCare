@@ -46,6 +46,7 @@ import {
 } from '@mui/material';
 import PaymentIcon from '@mui/icons-material/Payment';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import PendingIcon from '@mui/icons-material/Pending';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -60,7 +61,11 @@ import { useNavigate } from 'react-router-dom';
 import MonthlyBreakdown from './MonthlyBreakdown';
 import { motion } from 'framer-motion';
 import { gradients, animations } from '../../theme';
-import { getAllBillingItemsAsync, updateBillingStatus } from '../../services/database';
+import {
+  getAllBillingItemsAsync,
+  getInsuranceClaimSummaryAsync,
+  updateBillingStatus,
+} from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
 import { useAuth } from '../../contexts/AuthContext';
 import ConfirmDialog from '../Common/ConfirmDialog';
@@ -124,48 +129,57 @@ function exportCSV(rows) {
   downloadCsv(`billing-export-${today}.csv`, headers, lines);
 }
 
-function SummaryCards({ items }) {
+function SummaryCards({ items, claimSummary = { count: 0, outstanding: 0 } }) {
   // One shared definition — see public/billing-math.js.
   const totalBilled = sumBilled(items);
   const totalCollected = sumCollected(items);
   const outstanding = sumOutstanding(items);
   const overdueCount = items.filter(itemIsOverdue).length;
 
+  // Flat rather than gradient, matching the Dashboard: these are the largest
+  // blocks of colour on the screen and they are read, not admired.
   const cards = [
     {
       title: 'Total Billed',
       value: fmtAmt(totalBilled),
       icon: <ReceiptLongIcon />,
-      gradient: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
+      tone: 'primary.main',
     },
     {
       title: 'Collected',
       value: fmtAmt(totalCollected),
       icon: <TrendingUpIcon />,
-      gradient: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
+      tone: 'success.main',
     },
     {
       title: 'Outstanding',
       value: fmtAmt(outstanding),
       icon: <PendingIcon />,
-      gradient: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)',
+      tone: 'warning.main',
     },
     {
       title: 'Overdue Items',
       value: overdueCount,
       icon: <WarningAmberIcon />,
-      gradient:
-        overdueCount > 0
-          ? 'linear-gradient(135deg, #f43f5e 0%, #fb7185 100%)'
-          : 'linear-gradient(135deg, #94a3b8 0%, #cbd5e1 100%)',
+      tone: overdueCount > 0 ? 'error.main' : 'text.disabled',
+    },
+    {
+      // Money an insurer owes is money outstanding, but it is chased in a
+      // completely different way from money a patient owes, so it gets its
+      // own figure rather than being folded into Outstanding.
+      title: 'Awaiting Insurers',
+      value: fmtAmt(claimSummary.outstanding),
+      subtitle: `${claimSummary.count} claim${claimSummary.count === 1 ? '' : 's'}`,
+      icon: <HealthAndSafetyIcon />,
+      tone: claimSummary.count > 0 ? 'info.main' : 'text.disabled',
     },
   ];
 
   return (
     <Grid container spacing={2.5} sx={{ mb: 3 }}>
       {cards.map((c) => (
-        <Grid key={c.title} size={{ xs: 12, sm: 6, md: 3 }}>
-          <Card sx={{ borderRadius: 3, background: c.gradient, color: 'white', border: 'none' }}>
+        <Grid key={c.title} size={{ xs: 12, sm: 6, md: 2.4 }}>
+          <Card sx={{ borderRadius: 3, bgcolor: c.tone, color: 'white', border: 'none' }}>
             <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
               <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                 <Box>
@@ -178,6 +192,11 @@ function SummaryCards({ items }) {
                   <Typography variant="h5" fontWeight={700}>
                     {c.value}
                   </Typography>
+                  {c.subtitle && (
+                    <Typography variant="caption" sx={{ opacity: 0.85 }}>
+                      {c.subtitle}
+                    </Typography>
+                  )}
                 </Box>
                 <Box
                   sx={{
@@ -229,9 +248,15 @@ function GlobalBilling() {
   const [selectedItem, setSelectedItem] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
 
+  const [claimSummary, setClaimSummary] = useState({ count: 0, outstanding: 0 });
+
   const loadData = useCallback(async () => {
-    const data = await getAllBillingItemsAsync();
+    const [data, claims] = await Promise.all([
+      getAllBillingItemsAsync(),
+      getInsuranceClaimSummaryAsync(),
+    ]);
     setItems(data || []);
+    setClaimSummary(claims || { count: 0, outstanding: 0 });
     setSelectedIds(new Set());
   }, []);
 
@@ -461,7 +486,7 @@ function GlobalBilling() {
           <>
             {/* Summary cards */}
             <motion.div variants={itemVariants}>
-              <SummaryCards items={items} />
+              <SummaryCards items={items} claimSummary={claimSummary} />
             </motion.div>
 
             {/* Filters */}

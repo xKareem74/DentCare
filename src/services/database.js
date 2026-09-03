@@ -882,6 +882,46 @@ export const getWaitingRoomAsync = async (date = null) => {
   return [];
 };
 
+export const getInsuranceClaimsAsync = async (status = null) => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      const rows = await window.electronAPI.database.getInsuranceClaims?.(status);
+      if (rows) return rows;
+    } catch (e) {
+      reportReadFailure('getInsuranceClaims', e);
+    }
+  }
+  return [];
+};
+
+export const getInsuranceClaimSummaryAsync = async () => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      const row = await window.electronAPI.database.getInsuranceClaimSummary?.();
+      if (row) return row;
+    } catch (e) {
+      reportReadFailure('getInsuranceClaimSummary', e);
+    }
+  }
+  return { count: 0, outstanding: 0 };
+};
+
+export const updateClaimStatusAsync = async (billingId, status, extra = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const row = await window.electronAPI.database.updateClaimStatus(
+      toNumber(billingId),
+      status,
+      extra
+    );
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return row;
+  } catch (e) {
+    reportWriteFailure('updateClaimStatus', e);
+    throw e;
+  }
+};
+
 export const getConsentFormsAsync = async (patientId) => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {

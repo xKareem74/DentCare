@@ -52,6 +52,16 @@ const PAYMENT_PLAN_TONES = {
   defaulted: 'error',
 };
 
+// An insurance claim's journey. 'none' has no tone on purpose — a bill with
+// no claim raised falls through to neutral rather than shouting.
+const CLAIM_TONES = {
+  draft: 'warning',
+  submitted: 'info',
+  approved: 'secondary',
+  paid: 'success',
+  rejected: 'error',
+};
+
 const neutral = (theme) => ({
   bg: alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.14 : 0.08),
   color: theme.palette.text.secondary,
@@ -66,8 +76,8 @@ const lookup = (map, theme) => (status) => {
 /**
  * Status styles for the current theme.
  *
- * @returns {{appointment: fn, billing: fn, paymentPlan: fn}} each taking a
- *   status string and returning `{ bg, color, border }`.
+ * @returns {{appointment: fn, billing: fn, paymentPlan: fn, claim: fn}} each
+ *   taking a status string and returning `{ bg, color, border }`.
  */
 export function useStatusStyles() {
   const theme = useTheme();
@@ -78,6 +88,7 @@ export function useStatusStyles() {
       // pass it separately.
       billing: (status, overdue) => lookup(BILLING_TONES, theme)(overdue ? 'overdue' : status),
       paymentPlan: lookup(PAYMENT_PLAN_TONES, theme),
+      claim: lookup(CLAIM_TONES, theme),
     }),
     [theme]
   );

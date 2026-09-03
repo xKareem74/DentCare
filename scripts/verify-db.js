@@ -550,6 +550,66 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('deleting works', db.deleteConsentForm(draftId).deleted, true);
   check('  ...and it is gone', db.getConsentForms(consentPatient).length, 0);
 
+  console.log('\n--- insurance claims track what the insurer still owes ---');
+  const insured = db.addPatient({
+    first_name: 'Insured',
+    last_name: 'Patient',
+    insurer_name: 'Acme Health',
+    coverage_percent: 80
+  });
+  const selfFunded = db.addBillingItem(insured, {
+    description: 'Whitening',
+    amount: 200,
+    insurance_portion: 0,
+    patient_portion: 200
+  });
+  const claimBill = db.addBillingItem(insured, {
+    description: 'Crown',
+    amount: 500,
+    insurance_portion: 400,
+    patient_portion: 100
+  });
+
+  const claimIds = () => db.getInsuranceClaims().map((c) => c.id);
+  check('a bill with an insurer share is a claim', claimIds().includes(claimBill), true);
+  check('a self-funded bill is not, even for an insured patient', claimIds().includes(selfFunded), false);
+  check('the insurer travels with the claim', db.getInsuranceClaims()[0].insurer_name, 'Acme Health');
+
+  check('a new claim is outstanding', db.getInsuranceClaimSummary().count >= 1, true);
+
+  db.updateClaimStatus(claimBill, 'submitted');
+  const submitted = db.getInsuranceClaims('submitted').find((c) => c.id === claimBill);
+  check('submitting stamps the date', !!submitted.claim_submitted_at, true);
+  check('  ...and leaves it unsettled', submitted.claim_settled_at, null);
+  check('  ...still counted as outstanding', db.getInsuranceClaims('outstanding').some((c) => c.id === claimBill), true);
+
+  db.updateClaimStatus(claimBill, 'paid', { claim_paid_amount: 400 });
+  const paid = db.getInsuranceClaims('paid').find((c) => c.id === claimBill);
+  check('paying stamps a settled date', !!paid.claim_settled_at, true);
+  check('  ...keeps the submitted date', !!paid.claim_submitted_at, true);
+  check('  ...and drops out of outstanding', db.getInsuranceClaims('outstanding').some((c) => c.id === claimBill), false);
+  check('  ...leaving nothing owed on it', paid.claim_outstanding, 0);
+
+  const partial = db.addBillingItem(insured, {
+    description: 'Bridge',
+    amount: 1000,
+    insurance_portion: 600,
+    patient_portion: 400
+  });
+  db.updateClaimStatus(partial, 'approved', { claim_paid_amount: 250 });
+  const part = db.getInsuranceClaims('outstanding').find((c) => c.id === partial);
+  check('a part-paid claim still shows the balance', part.claim_outstanding, 350);
+
+  db.updateClaimStatus(partial, 'none');
+  const reset = db.getInsuranceClaims().find((c) => c.id === partial);
+  check('clearing a claim wipes its dates', !reset.claim_submitted_at && !reset.claim_settled_at, true);
+  check('  ...and the amount paid', reset.claim_paid_amount, 0);
+
+  // The hardcoded column list this replaced is how insurance_portion and
+  // discount were silently dropped when they were added.
+  db.updateBillingItem(claimBill, { claim_reference: 'ACME-2026-001' });
+  check('updateBillingItem writes columns added by migration', db.getInsuranceClaims().find((c) => c.id === claimBill).claim_reference, 'ACME-2026-001');
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);

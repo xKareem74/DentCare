@@ -50,6 +50,7 @@ import { useDataSync } from '../../hooks/useDataSync';
 import { gradients } from '../../theme';
 import BillingEditor from '../BillingEditor/BillingEditor';
 import PaymentPlanEditor, { PaymentPlanCard } from '../BillingEditor/PaymentPlanEditor';
+import ClaimStatusControl from '../BillingEditor/ClaimStatusControl';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import { printInvoice } from '../Invoice/InvoiceTemplate';
@@ -405,6 +406,7 @@ function Billing({ patientId }) {
                                 {parseFloat(item.patient_portion || 0).toFixed(2)}
                               </Typography>
                             </Tooltip>
+                            <ClaimStatusControl item={item} onChanged={loadItems} />
                           </>
                         )}
                         {item.discount > 0 && (
