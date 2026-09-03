@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
 import {
   Box,
@@ -51,14 +51,14 @@ function PatientImages({ patientId }) {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
 
-  const loadImages = async () => {
+  const loadImages = useCallback(async () => {
     const data = await getPatientImagesAsync(patientId);
     setImages(data);
-  };
+  }, [patientId]);
 
   useEffect(() => {
     loadImages();
-  }, [patientId]);
+  }, [loadImages]);
 
   const handleFileSelect = async (event) => {
     const file = event.target.files?.[0];
@@ -82,13 +82,16 @@ function PatientImages({ patientId }) {
     setLightboxOpen(false);
   };
 
-  const navigateLightbox = (direction) => {
-    if (direction === 'prev') {
-      setCurrentImageIndex((prev) => (prev > 0 ? prev - 1 : filteredImages.length - 1));
-    } else {
-      setCurrentImageIndex((prev) => (prev < filteredImages.length - 1 ? prev + 1 : 0));
-    }
-  };
+  const navigateLightbox = useCallback(
+    (direction) => {
+      if (direction === 'prev') {
+        setCurrentImageIndex((prev) => (prev > 0 ? prev - 1 : filteredImages.length - 1));
+      } else {
+        setCurrentImageIndex((prev) => (prev < filteredImages.length - 1 ? prev + 1 : 0));
+      }
+    },
+    [filteredImages.length]
+  );
 
   const handleDeleteClick = (id) => {
     setDeleteDialog({ open: true, id });
@@ -112,7 +115,7 @@ function PatientImages({ patientId }) {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [lightboxOpen, filteredImages.length]);
+  }, [lightboxOpen, navigateLightbox]);
 
   return (
     <Box>

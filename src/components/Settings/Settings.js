@@ -117,7 +117,6 @@ function Settings() {
   const [backupStats, setBackupStats] = useState(null);
   const [pendingBackup, setPendingBackup] = useState(null);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
-  const [restoreResults, setRestoreResults] = useState(null);
   const [message, setMessage] = useState(null);
   const [isRestoring, setIsRestoring] = useState(false);
   const [backupReminderDays, setBackupReminderDays] = useState(7);
@@ -626,7 +625,6 @@ function Settings() {
     setIsRestoring(true);
     try {
       const results = await restoreBackup(pendingBackup, 'merge');
-      setRestoreResults(results);
       setMessage({
         type: 'success',
         text: `Restore completed! Added ${results.patients.added} patients, ${results.appointments.added} appointments, ${results.billing.added} billing items.`,
@@ -1902,7 +1900,7 @@ function Settings() {
                             Test Notification
                           </Typography>
                           <Typography variant="body2" color="text.secondary">
-                            Send a test notification to verify it's working
+                            Send a test notification to verify it&apos;s working
                           </Typography>
                         </Box>
                         <Button

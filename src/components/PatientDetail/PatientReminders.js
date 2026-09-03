@@ -85,7 +85,7 @@ const EMPTY_FORM = {
   notes: '',
 };
 
-export default function PatientReminders({ patientId, patient, onCountChange }) {
+export default function PatientReminders({ patientId, onCountChange }) {
   const { user } = useAuth();
   const [reminders, setReminders] = useState([]);
   const [dialogOpen, setDialogOpen] = useState(false);

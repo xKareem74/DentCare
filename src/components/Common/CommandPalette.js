@@ -783,11 +783,11 @@ function CommandPalette({ open, onClose }) {
               No results found
             </Typography>
             <Typography sx={{ color: colors.neutral[400], fontSize: 12.5 }}>
-              No matches for "
+              No matches for &quot;
               <Box component="span" sx={{ fontWeight: 600, color: colors.neutral[600] }}>
                 {query}
               </Box>
-              "
+              &quot;
             </Typography>
             <Typography sx={{ color: colors.neutral[400], fontSize: 11.5, mt: 1 }}>
               Try a different search term or check the spelling

@@ -66,18 +66,6 @@ const statusConfig = {
   delivered: { label: 'Delivered', color: '#059669', bg: '#a7f3d0' },
 };
 
-const requestTypes = [
-  'Crown',
-  'Bridge',
-  'Denture',
-  'Partial Denture',
-  'Implant Crown',
-  'Veneer',
-  'Night Guard',
-  'Retainer',
-  'Other',
-];
-
 function LabRequests() {
   const navigate = useNavigate();
   const { clinicInfo } = useClinicInfoContext();

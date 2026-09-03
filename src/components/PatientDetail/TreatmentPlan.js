@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { currencySymbol } from '../../utils/currency';
 import {
   Alert,
@@ -434,14 +434,13 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null, type: null });
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [showHistory, setShowHistory] = useState(true);
-  const [activeStep, setActiveStep] = useState(0);
+  const [, setActiveStep] = useState(0);
   const [teethPicker, setTeethPicker] = useState({ open: false, target: null });
   const [procedures, setProcedures] = useState([]);
 
   // The component already holds every procedure template in state, so looking
   // one up does not need a database round trip.
   const templateForCode = (code) => procedures.find((p) => p.code === code) || null;
-  const [autoSort, setAutoSort] = useState(false);
 
   // DnD sensors
   const sensors = useSensors(
@@ -474,7 +473,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     notes: '',
   });
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const allPlans = await getTreatmentPlansAsync(patientId);
     // Separate active plan steps from completed procedures (history)
     const steps = allPlans.filter((p) => p.type === 'step' || !p.type);
@@ -502,11 +501,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     // Load procedure templates from database
     const procs = await getProcedureTemplatesAsync();
     setProcedures(procs);
-  };
+  }, [patientId]);
 
   useEffect(() => {
     loadData();
-  }, [patientId]);
+  }, [loadData]);
 
   // Handle drag end for reordering steps
   const handleDragEnd = (event) => {
@@ -948,15 +947,6 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     }
   };
 
-  const handleProcedureSelect = (proc, formSetter) => {
-    formSetter((prev) => ({
-      ...prev,
-      procedure_code: proc.code,
-      procedure_name: proc.name,
-      cost: proc.cost || '',
-    }));
-  };
-
   const formatDate = (dateStr) => {
     if (!dateStr) return '—';
     try {
@@ -1277,7 +1267,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 color="text.secondary"
                 sx={{ textAlign: 'center', py: 3 }}
               >
-                No procedures recorded yet. Use "Record Procedure" to log completed work.
+                No procedures recorded yet. Use &quot;Record Procedure&quot; to log completed work.
               </Typography>
             )}
           </Collapse>

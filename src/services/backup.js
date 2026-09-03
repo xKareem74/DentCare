@@ -144,7 +144,7 @@ export const readBackupFile = (file) => {
 
 // Restore backup data - imports all data from backup (async version)
 // mode: 'merge' (add to existing) or 'replace' (clear and replace)
-export const restoreBackup = async (backup, mode = 'merge') => {
+export const restoreBackup = async (backup, _mode = 'merge') => {
   const results = {
     patients: { added: 0, skipped: 0 },
     appointments: { added: 0, skipped: 0 },

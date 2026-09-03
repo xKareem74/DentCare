@@ -186,7 +186,7 @@ export const downloadInvoicePDF = (patient, billingItems, clinicInfo) => {
  * @param {string} filename - Filename for the PDF
  * @returns {Promise<Blob>} PDF blob
  */
-export const generatePDF = async (htmlContent, filename = 'document.pdf') => {
+export const generatePDF = async (htmlContent, _filename = 'document.pdf') => {
   // Create a temporary container
   const container = document.createElement('div');
   container.innerHTML = htmlContent;

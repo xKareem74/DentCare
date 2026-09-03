@@ -13,8 +13,6 @@ const SECTION_STYLES = {
  * language: 'en' | 'ar' | 'both'
  */
 function buildSectionsHTML(template, language) {
-  const showEn = language === 'en' || language === 'both';
-  const showAr = language === 'ar' || language === 'both';
   const isBoth = language === 'both';
 
   return template.sections
@@ -284,7 +282,6 @@ export function buildWhatsAppMessage(patient, template, language, clinicInfo) {
   lines.push('');
 
   for (const section of template.sections) {
-    const s = SECTION_STYLES[section.type] || SECTION_STYLES.info;
     const emojiMap = { do: '✅', dont: '❌', warning: '⚠️', info: 'ℹ️' };
     const emoji = emojiMap[section.type] || 'ℹ️';
 

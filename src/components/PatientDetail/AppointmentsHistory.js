@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { currencySymbol } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
@@ -49,10 +49,8 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
   const getStatusColor = useStatusStyles().appointment;
 
   const [appointments, setAppointments] = useState([]);
-  const [loading, setLoading] = useState(true);
 
-  const loadAppointments = async () => {
-    setLoading(true);
+  const loadAppointments = useCallback(async () => {
     const allAppointments = await getAppointmentsAsync();
     const patientAppointments = allAppointments
       .filter((apt) => apt.patient_id === patientId)
@@ -75,12 +73,11 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
         return dateB - dateA;
       });
     setAppointments(patientAppointments);
-    setLoading(false);
-  };
+  }, [patientId]);
 
   useEffect(() => {
     loadAppointments();
-  }, [patientId]);
+  }, [loadAppointments]);
 
   const handleQuickStatusChange = async (apt, newStatus) => {
     try {

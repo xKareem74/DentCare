@@ -210,9 +210,6 @@ function ActivityFeed({
   showViewAll,
   onViewAll,
 }) {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
-
   const displayActivities = activities.slice(0, maxItems);
 
   return (

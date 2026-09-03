@@ -28,7 +28,6 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import PhoneIcon from '@mui/icons-material/Phone';
 import EmailIcon from '@mui/icons-material/Email';
-import { format, parseISO } from 'date-fns';
 import {
   getProvidersAsync,
   addProviderAsync,
@@ -328,15 +327,6 @@ function ProviderManagement() {
 
     setDeleteDialogOpen(false);
     setProviderToDelete(null);
-  };
-
-  const formatDate = (dateStr) => {
-    if (!dateStr) return '-';
-    try {
-      return format(parseISO(dateStr), 'MMM d, yyyy');
-    } catch {
-      return dateStr;
-    }
   };
 
   const getInitials = (name) => {

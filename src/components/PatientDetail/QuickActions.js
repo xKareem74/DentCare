@@ -327,7 +327,8 @@ function QuickActions({ patient, onActionComplete }) {
           <Stack spacing={2} sx={{ mt: 1 }}>
             {conflict && (
               <Alert severity="warning">
-                Conflict: There's already an appointment at this time with {conflict.patient_name}
+                Conflict: There&apos;s already an appointment at this time with{' '}
+                {conflict.patient_name}
               </Alert>
             )}
             <Stack direction="row" spacing={2}>

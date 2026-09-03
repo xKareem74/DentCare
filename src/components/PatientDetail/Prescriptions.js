@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
 import {
   Alert,
@@ -64,7 +64,7 @@ function Prescriptions({ patientId, patientName, patient }) {
   const [selectedItems, setSelectedItems] = useState([]);
   const [selectMode, setSelectMode] = useState(false);
 
-  const loadItems = async () => {
+  const loadItems = useCallback(async () => {
     const data = await getPrescriptionsAsync(patientId);
     // Sort by active status and start date
     data.sort((a, b) => {
@@ -74,11 +74,11 @@ function Prescriptions({ patientId, patientName, patient }) {
       return new Date(b.start_date || 0) - new Date(a.start_date || 0);
     });
     setItems(data);
-  };
+  }, [patientId]);
 
   useEffect(() => {
     loadItems();
-  }, [patientId]);
+  }, [loadItems]);
 
   const handleSave = (prescription, prescriptionId) => {
     if (prescriptionId) {
@@ -215,15 +215,6 @@ function Prescriptions({ patientId, patientName, patient }) {
     setSelectedItems((prev) =>
       prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
     );
-  };
-
-  // Select/deselect all
-  const toggleSelectAll = () => {
-    if (selectedItems.length === items.length) {
-      setSelectedItems([]);
-    } else {
-      setSelectedItems(items.map((item) => item.id));
-    }
   };
 
   // Print multiple prescriptions

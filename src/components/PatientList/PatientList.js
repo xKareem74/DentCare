@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
 import { downloadCsv } from '../../utils/csv';
 import {
@@ -187,7 +187,7 @@ function PatientList() {
   const [dobInputMode, setDobInputMode] = useState('dob');
   const [ageInput, setAgeInput] = useState('');
 
-  const loadPatients = async () => {
+  const loadPatients = useCallback(async () => {
     setLoading(true);
     // The archive is a separate query: archived patients are excluded from
     // every ordinary list, so viewing them means asking for them.
@@ -197,11 +197,11 @@ function PatientList() {
     setPatients(patientsData);
     setProcedures(proceduresData);
     setLoading(false);
-  };
+  }, [filter]);
 
   useEffect(() => {
     loadPatients();
-  }, [filter]);
+  }, [loadPatients]);
 
   useDataSync(loadPatients);
 

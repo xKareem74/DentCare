@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { printHtml } from '../../utils/printHtml';
@@ -152,7 +152,7 @@ function Reports() {
     }
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const patients = await getPatientsAsync();
     const allBillingItems = await getAllBillingItemsAsync();
     const allAppointments = await getAppointmentsAsync();
@@ -263,11 +263,11 @@ function Reports() {
       productionByProcedure,
       collectionReport,
     });
-  };
+  }, [datePreset, customDateRange]);
 
   useEffect(() => {
     loadData();
-  }, [datePreset, customDateRange]);
+  }, [loadData]);
 
   useDataSync(loadData);
 
@@ -537,33 +537,34 @@ function Reports() {
       ? ((data.appointmentStats.completed / data.appointmentStats.total) * 100).toFixed(1)
       : 0;
 
+  // Flat tones, matching the Dashboard and Global Billing.
   const statCards = [
     {
       title: 'Total Patients',
       value: data.patientCount,
       icon: <PeopleAltIcon />,
-      gradient: 'linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)',
+      tone: 'info.main',
     },
     {
       title: 'Appointments',
       value: data.appointmentStats.total,
-      subtitle: `${data.appointmentStats.completed} completed`,
+      subtitle: `${data.appointmentStats.completed} completed (${completionRate}%)`,
       icon: <EventIcon />,
-      gradient: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)',
+      tone: 'primary.main',
     },
     {
       title: 'Revenue',
       value: `${currencySymbol()}${(data.billingStats.totalRevenue || 0).toLocaleString()}`,
       subtitle: 'paid in period',
       icon: <TrendingUpIcon />,
-      gradient: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
+      tone: 'success.main',
     },
     {
       title: 'Outstanding',
       value: `${currencySymbol()}${(data.billingStats.totalOutstanding || 0).toLocaleString()}`,
       subtitle: 'unpaid balance',
       icon: <AttachMoneyIcon />,
-      gradient: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)',
+      tone: 'warning.main',
     },
   ];
 
@@ -844,7 +845,7 @@ function Reports() {
                   <Card
                     sx={{
                       borderRadius: 3,
-                      background: card.gradient,
+                      bgcolor: card.tone,
                       color: 'white',
                       border: 'none',
                       '&:hover': { transform: 'translateY(-2px)' },

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -49,18 +49,18 @@ function PatientLabRequests({ patientId, patientName }) {
   const [editingRequest, setEditingRequest] = useState(null);
   const [deleteDialog, setDeleteDialog] = useState({ open: false, request: null });
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const [requestsData, labsData] = await Promise.all([
       getLabRequestsAsync(patientId),
       getLabsAsync(),
     ]);
     setRequests(requestsData);
     setLabs(labsData);
-  };
+  }, [patientId]);
 
   useEffect(() => {
     loadData();
-  }, [patientId]);
+  }, [loadData]);
 
   const handleAddNew = () => {
     setEditingRequest(null);

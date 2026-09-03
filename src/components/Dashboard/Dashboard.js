@@ -566,14 +566,6 @@ function Dashboard() {
             prescription: '💊',
             other: '📋',
           };
-          const REMINDER_COLORS = {
-            call: '#3b82f6',
-            appointment: '#8b5cf6',
-            checkup: '#10b981',
-            xray: '#f59e0b',
-            prescription: '#ec4899',
-            other: '#64748b',
-          };
           const overdueList = pendingReminders.filter((r) => r.due_date < today);
           const todayList = pendingReminders.filter((r) => r.due_date === today);
           const displayList = [...overdueList, ...todayList].slice(0, 5);
@@ -640,7 +632,6 @@ function Dashboard() {
                     {displayList.map((r, i) => {
                       const isOverdue = r.due_date < today;
                       const isToday2 = r.due_date === today;
-                      const color = REMINDER_COLORS[r.type] || '#64748b';
                       return (
                         <Box
                           key={r.id}
@@ -791,7 +782,7 @@ function Dashboard() {
                     </Box>
                     <Box>
                       <Typography variant="subtitle1" fontWeight={600}>
-                        Today's Schedule
+                        Today&apos;s Schedule
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {stats.upcomingAppointments.length} appointment

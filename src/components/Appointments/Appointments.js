@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
 import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
@@ -128,7 +128,7 @@ function Appointments() {
   // null = closed. { offeredSlot } when a cancellation just freed time.
   const [waitlistView, setWaitlistView] = useState(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       // Load patients and procedure templates
       const [patientsData, procTemplates, providerList] = await Promise.all([
@@ -172,11 +172,11 @@ function Appointments() {
     } catch (e) {
       console.error('Failed to load appointments data:', e);
     }
-  };
+  }, [selectedDate, view, agendaFilter]);
 
   useEffect(() => {
     loadData();
-  }, [selectedDate, view, agendaFilter]);
+  }, [loadData]);
 
   // Listen for keyboard shortcut to open new appointment dialog
   useEffect(() => {
@@ -1081,7 +1081,6 @@ function Appointments() {
               onDateSelect={(date) => setSelectedDate(date)}
               onWeekChange={handleWeekChange}
               onEditAppointment={handleEdit}
-              onNavigateToPatient={(id) => navigate(`/patients/${id}`)}
             />
           </CardContent>
         </Card>

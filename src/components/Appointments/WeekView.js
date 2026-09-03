@@ -56,7 +56,6 @@ function WeekView({
   onDateSelect,
   onWeekChange,
   onEditAppointment,
-  onNavigateToPatient,
 }) {
   // One shared definition — see src/theme/statusTokens.js.
   const getStatusColor = useStatusStyles().appointment;
@@ -277,7 +276,7 @@ function WeekView({
                 position: 'relative',
               }}
             >
-              {weekDays.map((day, dayIndex) => {
+              {weekDays.map((day) => {
                 const dateStr = format(day, 'yyyy-MM-dd');
                 const dayApts = appointmentsByDay[dateStr] || [];
                 const today = isToday(day);

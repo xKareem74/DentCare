@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { currencySymbol } from '../../utils/currency';
 import {
   Box,
@@ -92,7 +92,7 @@ function Expenses() {
     }
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     const dateRange = getDateRange();
     const [expensesData, categoriesData, summaryData, total] = await Promise.all([
@@ -106,11 +106,11 @@ function Expenses() {
     setSummary(summaryData);
     setTotalExpenses(total);
     setLoading(false);
-  };
+  }, [datePreset]);
 
   useEffect(() => {
     loadData();
-  }, [datePreset]);
+  }, [loadData]);
 
   useDataSync(loadData);
 

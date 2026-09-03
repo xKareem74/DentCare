@@ -170,7 +170,7 @@ function Billing({ patientId }) {
       }
       loadItems();
     })();
-  }, [patientId]);
+  }, [patientId, loadItems]);
 
   useEffect(() => {
     loadItems();

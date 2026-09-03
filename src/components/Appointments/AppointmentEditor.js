@@ -541,7 +541,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
             )}
             {conflictWarning && (
               <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
-                Time conflict with {conflictWarning.patient_name}'s appointment at{' '}
+                Time conflict with {conflictWarning.patient_name}&apos;s appointment at{' '}
                 {getTimeLabel(conflictWarning.appointment_time)}
               </Alert>
             )}

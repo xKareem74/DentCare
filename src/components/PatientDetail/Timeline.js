@@ -121,7 +121,7 @@ const itemVariants = {
 };
 
 // Timeline Event Card Component
-function TimelineEventCard({ event, isFirst, isLast }) {
+function TimelineEventCard({ event, isLast }) {
   const config = eventTypeConfig[event.type] || eventTypeConfig.note;
   const IconComponent = config.icon;
   const statusConfig = event.status ? getStatusConfig(event.status) : null;
