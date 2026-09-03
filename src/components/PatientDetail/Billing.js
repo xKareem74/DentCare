@@ -25,6 +25,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import PaymentIcon from '@mui/icons-material/Payment';
@@ -39,6 +40,8 @@ import {
   addBillingItemAsync,
   deleteBillingItem,
   getBillingItemsAsync,
+  getPaymentPlansAsync,
+  deletePaymentPlanAsync,
   updateBillingItemAsync,
   recordPayment,
   getPatientByIdAsync,
@@ -46,6 +49,7 @@ import {
 import { useDataSync } from '../../hooks/useDataSync';
 import { gradients } from '../../theme';
 import BillingEditor from '../BillingEditor/BillingEditor';
+import PaymentPlanEditor, { PaymentPlanCard } from '../BillingEditor/PaymentPlanEditor';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import { printInvoice } from '../Invoice/InvoiceTemplate';
@@ -129,6 +133,8 @@ function Billing({ patientId }) {
   const { clinicInfo } = useClinicInfoContext();
   const [items, setItems] = useState([]);
   const [addOpen, setAddOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [plans, setPlans] = useState([]);
   const [editItem, setEditItem] = useState(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -143,6 +149,10 @@ function Billing({ patientId }) {
   const loadItems = React.useCallback(async () => {
     const data = await getBillingItemsAsync(patientId);
     setItems(data || []);
+  }, [patientId]);
+
+  const loadPlans = React.useCallback(async () => {
+    setPlans((await getPaymentPlansAsync(patientId)) || []);
   }, [patientId]);
 
   useEffect(() => {
@@ -163,7 +173,8 @@ function Billing({ patientId }) {
 
   useEffect(() => {
     loadItems();
-  }, [loadItems]);
+    loadPlans();
+  }, [loadItems, loadPlans]);
   useDataSync(loadItems);
 
   const handleAdd = async (form) => {
@@ -278,6 +289,14 @@ function Billing({ patientId }) {
                 </>
               )}
               <Button
+                startIcon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
+                variant="outlined"
+                size="small"
+                onClick={() => setPlanOpen(true)}
+              >
+                Payment Plan
+              </Button>
+              <Button
                 startIcon={<AddIcon />}
                 variant="contained"
                 size="small"
@@ -289,6 +308,23 @@ function Billing({ patientId }) {
           </Stack>
         </CardContent>
       </Card>
+
+      {/* Instalment plans, above the charges they pay off */}
+      {plans.length > 0 && (
+        <Stack spacing={2} sx={{ mb: 2 }}>
+          {plans.map((plan) => (
+            <PaymentPlanCard
+              key={plan.id}
+              plan={plan}
+              onUpdate={loadPlans}
+              onDelete={async () => {
+                await deletePaymentPlanAsync(plan.id).catch(() => {});
+                loadPlans();
+              }}
+            />
+          ))}
+        </Stack>
+      )}
 
       {/* Items list */}
       <Stack spacing={2}>
@@ -498,6 +534,19 @@ function Billing({ patientId }) {
         onClose={() => setAddOpen(false)}
         onSave={handleAdd}
         patientInsurance={patientInsurance}
+      />
+
+      {/* Instalments. The editor, its queries, IPC handlers and service
+          wrappers were all built and working; nothing opened it. */}
+      <PaymentPlanEditor
+        open={planOpen}
+        onClose={() => setPlanOpen(false)}
+        patientId={patientId}
+        onSaved={() => {
+          setPlanOpen(false);
+          loadItems();
+          loadPlans();
+        }}
       />
 
       {/* Edit dialog */}

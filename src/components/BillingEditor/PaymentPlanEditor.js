@@ -18,6 +18,7 @@ import {
   InputLabel,
   MenuItem,
   Select,
+  Skeleton,
   Stack,
   Table,
   TableBody,
@@ -506,6 +507,22 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
         return 'default';
     }
   };
+
+  // The instalment rows arrive a moment after the card does; without this the
+  // card renders "0 of 4 paid" and a full-width empty bar before correcting
+  // itself, which reads as a broken plan.
+  if (loading) {
+    return (
+      <Card
+        elevation={0}
+        sx={{ p: 2, border: `1px solid ${colors.neutral[200]}`, borderRadius: 3 }}
+      >
+        <Skeleton variant="text" width="45%" height={28} />
+        <Skeleton variant="rectangular" height={8} sx={{ my: 2, borderRadius: 1 }} />
+        <Skeleton variant="text" width="70%" />
+      </Card>
+    );
+  }
 
   return (
     <Card
