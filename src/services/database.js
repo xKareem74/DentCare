@@ -1809,10 +1809,12 @@ export const getWeeklyRevenueAsync = async ({ start, end }) => {
     try {
       return (await window.electronAPI.database.getWeeklyRevenue?.({ start, end })) || 0;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getWeeklyRevenue', e);
     }
   }
-  return [];
+  // A money figure. The fallback used to be [], which the Dashboard rendered
+  // through a currency formatter.
+  return 0;
 };
 
 export const getOverdueBillingPatientsAsync = async (daysPastDue = 30) => {

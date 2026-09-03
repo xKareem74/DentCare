@@ -1436,6 +1436,43 @@ function deletePayment(id) {
  * that a bill had been settled but not when, so revenue could only be dated by
  * when the work was done.
  */
+/**
+ * The two Dashboard tiles that never worked.
+ *
+ * The renderer has always called these, but nothing implemented them, and the
+ * wrappers reach for them with `?.()` — so the calls returned undefined and
+ * fell back to 0. "Completed Today" and "Weekly Revenue" therefore read zero
+ * on every clinic, on every day, no matter what had happened.
+ */
+function getCompletedAppointmentsToday() {
+  return db
+    .prepare(
+      `SELECT COUNT(*) AS count FROM appointments
+       WHERE appointment_date = ? AND status = 'completed'`
+    )
+    .get(localDateStr()).count;
+}
+
+// Money actually received in the window, from the payments table — the same
+// source getRevenueByDate uses, so the Dashboard and Reports cannot disagree.
+function getWeeklyRevenue(range = {}) {
+  const { start, end } = range;
+  const where = [];
+  const params = [];
+  if (start) {
+    where.push('paid_at >= ?');
+    params.push(start);
+  }
+  if (end) {
+    where.push('paid_at <= ?');
+    params.push(end);
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  return db
+    .prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM payments ${clause}`)
+    .get(...params).total;
+}
+
 function getRevenueByDate(range = {}) {
   const { start, end } = range;
   const where = [];
@@ -3366,6 +3403,8 @@ module.exports = {
   getWaitingRoom,
   getPatientsDueForRecall,
   createRecallReminders,
+  getCompletedAppointmentsToday,
+  getWeeklyRevenue,
   getInsuranceClaims,
   getInsuranceClaimSummary,
   updateClaimStatus,

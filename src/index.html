@@ -13,7 +13,9 @@
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-      background: #0F172A;
+      /* No background here. #loading-screen is a fixed, full-screen overlay
+         with its own gradient, so nothing shows through during loading, and
+         anything set here would compete with the theme afterwards. */
       overflow: hidden;
     }
 
@@ -337,7 +339,10 @@
           setTimeout(function() {
             loadingScreen.remove();
             document.body.style.overflow = '';
-            document.body.style.background = '#F8FAFC';
+            // Clear, don't set. Assigning a colour here writes an inline
+            // style, which outranks every stylesheet — including the theme's —
+            // so the page body stayed light even in dark mode.
+            document.body.style.background = '';
           }, 600);
         }
       }

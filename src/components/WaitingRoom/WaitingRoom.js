@@ -27,6 +27,7 @@ import {
   getWaitingRoomAsync,
   setAppointmentArrivalAsync,
   updateAppointmentAsync,
+  updatePatient,
   reportWriteFailure,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -149,6 +150,10 @@ function WaitingRoom() {
     );
     try {
       await updateAppointmentAsync(apt.id, { ...apt, status: 'completed' });
+      // Every other route to 'completed' stamps this, and recall is driven off
+      // it — without this, a patient seen through the waiting room never
+      // becomes due for a check-up again.
+      updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
     } catch (e) {
       reportWriteFailure('completeAppointment', e);
       load();

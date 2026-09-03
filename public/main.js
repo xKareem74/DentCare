@@ -614,6 +614,16 @@ handleWrite('db-set-appointment-arrival', (event, id, stage) => {
   return dbModule.setAppointmentArrival(id, stage);
 });
 
+handleRead('db-get-completed-appointments-today', () => {
+  if (!dbModule) return 0;
+  return dbModule.getCompletedAppointmentsToday();
+});
+
+handleRead('db-get-weekly-revenue', (event, range) => {
+  if (!dbModule) return 0;
+  return dbModule.getWeeklyRevenue(range || {});
+});
+
 handleRead('db-get-insurance-claims', (event, status) => {
   if (!dbModule) return [];
   return dbModule.getInsuranceClaims(status);

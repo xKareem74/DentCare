@@ -211,6 +211,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAppointmentsByPatient: (patientId) => ipcRenderer.invoke('db-get-appointments-by-patient', patientId),
     setAppointmentArrival: (id, stage) => ipcRenderer.invoke('db-set-appointment-arrival', id, stage),
     getWaitingRoom: (date) => ipcRenderer.invoke('db-get-waiting-room', date),
+    getCompletedAppointmentsToday: () => ipcRenderer.invoke('db-get-completed-appointments-today'),
+    getWeeklyRevenue: (range) => ipcRenderer.invoke('db-get-weekly-revenue', range),
     getInsuranceClaims: (status) => ipcRenderer.invoke('db-get-insurance-claims', status),
     getInsuranceClaimSummary: () => ipcRenderer.invoke('db-get-insurance-claim-summary'),
     updateClaimStatus: (billingId, status, extra) => ipcRenderer.invoke('db-update-claim-status', billingId, status, extra),

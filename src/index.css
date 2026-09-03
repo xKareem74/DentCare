@@ -137,8 +137,11 @@
 
 body {
   font-family: 'Inter', 'Roboto', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-  background-color: var(--neutral-50);
-  color: var(--neutral-800);
+  /* Background and text colour are deliberately NOT set here. These were
+     pinned to the light --neutral-50/--neutral-800 variables, which outranked
+     MUI's CssBaseline and left the page body light while every card above it
+     turned dark. CssBaseline paints them from palette.background.default and
+     palette.text.primary, so they follow the theme in both modes. */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;

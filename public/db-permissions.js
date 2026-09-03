@@ -118,6 +118,10 @@ const DB_METHODS = {
   // front-desk work like any other reminder.
   getPatientsDueForRecall: R,
   createRecallReminders: W,
+  // Dashboard tiles, readable by anyone who can see the dashboard.
+  getCompletedAppointmentsToday: R,
+  getWeeklyRevenue: R,
+
   // Insurance claims are billing work.
   getInsuranceClaims: perm('manage_billing'),
   getInsuranceClaimSummary: perm('manage_billing'),

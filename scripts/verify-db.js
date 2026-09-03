@@ -610,6 +610,34 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   db.updateBillingItem(claimBill, { claim_reference: 'ACME-2026-001' });
   check('updateBillingItem writes columns added by migration', db.getInsuranceClaims().find((c) => c.id === claimBill).claim_reference, 'ACME-2026-001');
 
+  console.log('\n--- the two dashboard tiles that always read zero ---');
+  // Local, not toISOString(): the query counts by local date, and just after
+  // midnight the UTC string is still yesterday. This is the same trap
+  // localDateStr() exists for.
+  const _t = new Date();
+  const todayStr = `${_t.getFullYear()}-${String(_t.getMonth() + 1).padStart(2, '0')}-${String(_t.getDate()).padStart(2, '0')}`;
+  const tilePatient = db.addPatient({ first_name: 'Tile', last_name: 'Check' });
+
+  check('completed today starts at zero', db.getCompletedAppointmentsToday(), 0);
+  const tileApt = db.addAppointment({
+    patient_id: tilePatient,
+    appointment_date: todayStr,
+    appointment_time: '15:00',
+    duration: 30,
+    type: 'Checkup'
+  });
+  check('a booking alone does not count as completed', db.getCompletedAppointmentsToday(), 0);
+  db.updateAppointment(tileApt, { status: 'completed' });
+  check('completing it does', db.getCompletedAppointmentsToday(), 1);
+
+  // Earlier sections have already banked payments dated today, so measure the
+  // change this one causes rather than an absolute total.
+  const tileBill = db.addBillingItem(tilePatient, { description: 'Checkup', amount: 120, status: 'unpaid' });
+  const revenueBefore = db.getWeeklyRevenue({ start: todayStr, end: todayStr });
+  db.recordPayment(tileBill, { amount: 120, paid_at: todayStr, method: 'cash' });
+  check('a payment adds to the week', db.getWeeklyRevenue({ start: todayStr, end: todayStr }) - revenueBefore, 120);
+  check('  ...and not to a window that excludes it', db.getWeeklyRevenue({ start: '2000-01-01', end: '2000-01-07' }), 0);
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);

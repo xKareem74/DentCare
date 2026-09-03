@@ -60,7 +60,7 @@ import { format, parseISO, isValid } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import MonthlyBreakdown from './MonthlyBreakdown';
 import { motion } from 'framer-motion';
-import { gradients, animations } from '../../theme';
+import { gradients, animations, colors } from '../../theme';
 import {
   getAllBillingItemsAsync,
   getInsuranceClaimSummaryAsync,
@@ -161,7 +161,7 @@ function SummaryCards({ items, claimSummary = { count: 0, outstanding: 0 } }) {
       title: 'Overdue Items',
       value: overdueCount,
       icon: <WarningAmberIcon />,
-      tone: overdueCount > 0 ? 'error.main' : 'text.disabled',
+      tone: overdueCount > 0 ? 'error.main' : colors.neutral[500],
     },
     {
       // Money an insurer owes is money outstanding, but it is chased in a
@@ -171,7 +171,7 @@ function SummaryCards({ items, claimSummary = { count: 0, outstanding: 0 } }) {
       value: fmtAmt(claimSummary.outstanding),
       subtitle: `${claimSummary.count} claim${claimSummary.count === 1 ? '' : 's'}`,
       icon: <HealthAndSafetyIcon />,
-      tone: claimSummary.count > 0 ? 'info.main' : 'text.disabled',
+      tone: claimSummary.count > 0 ? 'info.main' : colors.neutral[500],
     },
   ];
 
