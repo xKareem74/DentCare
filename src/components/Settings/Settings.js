@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_SYMBOL } from '../../utils/currency';
-import { downloadCsv } from '../../utils/csv';
 import {
   FormControlLabel,
   Alert,
@@ -9,7 +8,6 @@ import {
   Card,
   CardContent,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -69,8 +67,6 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import LockResetIcon from '@mui/icons-material/LockReset';
 import TimerIcon from '@mui/icons-material/Timer';
-import HistoryIcon from '@mui/icons-material/History';
-import DownloadIcon from '@mui/icons-material/Download';
 import { motion } from 'framer-motion';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { gradients, colors, animations } from '../../theme';
@@ -93,6 +89,7 @@ import {
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { procedureCategories, getCategoryColor } from '../../data/procedures';
 import UserManagement from './UserManagement';
+import AuditLogCard from './AuditLogCard';
 import ProviderManagement from './ProviderManagement';
 import PriceListManagement from './PriceListManagement';
 import ListAltIcon from '@mui/icons-material/ListAlt';
@@ -114,7 +111,7 @@ const REMINDER_OPTIONS = [
 function Settings() {
   const fileInputRef = useRef(null);
   const { mode, toggleTheme } = useThemeMode();
-  const { hasPermission, changePassword, user, users } = useAuth();
+  const { hasPermission, changePassword, user } = useAuth();
   const { clinicInfo, setClinicInfo, saveClinicInfo } = useClinicInfoContext();
   const [activeTab, setActiveTab] = useState(0);
   const [backupStats, setBackupStats] = useState(null);
@@ -217,15 +214,6 @@ function Settings() {
   const [secPwdSuccess, setSecPwdSuccess] = useState('');
   const [secPwdLoading, setSecPwdLoading] = useState(false);
 
-  // Audit log state
-  const AUDIT_PAGE_SIZE = 50;
-  const [auditLogs, setAuditLogs] = useState([]);
-  const [auditLoading, setAuditLoading] = useState(false);
-  const [auditTotal, setAuditTotal] = useState(0);
-  const [auditOffset, setAuditOffset] = useState(0);
-  const [auditFilterAction, setAuditFilterAction] = useState('');
-  const [auditFilterUserId, setAuditFilterUserId] = useState('');
-
   const handleAddTag = () => {
     const tag = newTag.trim();
     if (tag && !customTags.includes(tag)) {
@@ -304,13 +292,6 @@ function Settings() {
     };
     loadSettings();
   }, []);
-
-  // Load audit log when Security tab is first opened
-  useEffect(() => {
-    if (activeTab === 5 && auditLogs.length === 0) {
-      loadAuditLog(true);
-    }
-  }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSaveTimeout = async (minutes) => {
     setSavingTimeout(true);
@@ -526,39 +507,6 @@ function Settings() {
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to save procedure: ' + error.message });
     }
-  };
-
-  const loadAuditLog = async (reset = true) => {
-    const ipc = window.electronAPI?.database;
-    if (!ipc) return;
-    setAuditLoading(true);
-    const offset = reset ? 0 : auditOffset;
-    try {
-      const userId = auditFilterUserId ? Number(auditFilterUserId) : null;
-      const action = auditFilterAction.trim() || null;
-      const [logs, total] = await Promise.all([
-        ipc.getActivityLog(AUDIT_PAGE_SIZE, userId, action, offset),
-        ipc.countActivityLog(userId, action),
-      ]);
-      setAuditLogs(reset ? logs : (prev) => [...prev, ...logs]);
-      setAuditTotal(total);
-      setAuditOffset(offset + (logs?.length || 0));
-    } catch {
-      /* ignore */
-    }
-    setAuditLoading(false);
-  };
-
-  const handleAuditExportCSV = () => {
-    if (!auditLogs.length) return;
-    const headers = ['Timestamp', 'User', 'Action', 'Description'];
-    const rows = auditLogs.map((l) => [
-      l.timestamp || '',
-      l.username || '',
-      l.action || '',
-      l.description || '',
-    ]);
-    downloadCsv(`audit-log-${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
   };
 
   const handleDeleteProcedure = (procedure) => {
@@ -2303,153 +2251,8 @@ function Settings() {
                     </Box>
                   </Paper>
 
-                  {/* Audit Log */}
-                  {hasPermission('all') && (
-                    <Paper sx={{ p: 3, borderRadius: 2 }}>
-                      <Stack
-                        direction="row"
-                        justifyContent="space-between"
-                        alignItems="center"
-                        sx={{ mb: 2 }}
-                      >
-                        <Stack direction="row" spacing={1.5} alignItems="center">
-                          <HistoryIcon sx={{ color: 'primary.main' }} />
-                          <Typography variant="h6" fontWeight={600}>
-                            Audit Log
-                          </Typography>
-                        </Stack>
-                        <Button
-                          size="small"
-                          startIcon={<DownloadIcon />}
-                          onClick={handleAuditExportCSV}
-                          disabled={!auditLogs.length}
-                        >
-                          Export CSV
-                        </Button>
-                      </Stack>
-
-                      {/* Filters */}
-                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
-                        <TextField
-                          size="small"
-                          label="Filter by action"
-                          value={auditFilterAction}
-                          onChange={(e) => setAuditFilterAction(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') loadAuditLog(true);
-                          }}
-                          sx={{ minWidth: 180 }}
-                        />
-                        <FormControl size="small" sx={{ minWidth: 160 }}>
-                          <InputLabel>User</InputLabel>
-                          <Select
-                            value={auditFilterUserId}
-                            label="User"
-                            onChange={(e) => setAuditFilterUserId(e.target.value)}
-                          >
-                            <MenuItem value="">All users</MenuItem>
-                            {users.map((u) => (
-                              <MenuItem key={u.id} value={String(u.id)}>
-                                {u.username}
-                              </MenuItem>
-                            ))}
-                          </Select>
-                        </FormControl>
-                        <Button
-                          size="small"
-                          variant="contained"
-                          onClick={() => loadAuditLog(true)}
-                          disabled={auditLoading}
-                        >
-                          Search
-                        </Button>
-                      </Stack>
-
-                      {/* Table */}
-                      {auditLoading && auditLogs.length === 0 ? (
-                        <Stack alignItems="center" sx={{ py: 4 }}>
-                          <CircularProgress size={28} />
-                        </Stack>
-                      ) : auditLogs.length === 0 ? (
-                        <Typography
-                          variant="body2"
-                          color="text.secondary"
-                          sx={{ py: 2, textAlign: 'center' }}
-                        >
-                          No activity log entries found.
-                        </Typography>
-                      ) : (
-                        <>
-                          <TableContainer>
-                            <Table size="small">
-                              <TableHead>
-                                <TableRow>
-                                  <TableCell sx={{ fontWeight: 600 }}>Timestamp</TableCell>
-                                  <TableCell sx={{ fontWeight: 600 }}>User</TableCell>
-                                  <TableCell sx={{ fontWeight: 600 }}>Action</TableCell>
-                                  <TableCell sx={{ fontWeight: 600 }}>Description</TableCell>
-                                </TableRow>
-                              </TableHead>
-                              <TableBody>
-                                {auditLogs.map((log) => (
-                                  <TableRow key={log.id} hover>
-                                    <TableCell
-                                      sx={{
-                                        whiteSpace: 'nowrap',
-                                        color: 'text.secondary',
-                                        fontSize: 12,
-                                      }}
-                                    >
-                                      {log.timestamp
-                                        ? new Date(log.timestamp).toLocaleString()
-                                        : '—'}
-                                    </TableCell>
-                                    <TableCell>
-                                      <Chip
-                                        label={log.username || 'system'}
-                                        size="small"
-                                        variant="outlined"
-                                      />
-                                    </TableCell>
-                                    <TableCell>
-                                      <Chip
-                                        label={log.action}
-                                        size="small"
-                                        color="primary"
-                                        variant="outlined"
-                                      />
-                                    </TableCell>
-                                    <TableCell sx={{ color: 'text.secondary', fontSize: 13 }}>
-                                      {log.description || '—'}
-                                    </TableCell>
-                                  </TableRow>
-                                ))}
-                              </TableBody>
-                            </Table>
-                          </TableContainer>
-                          <Stack
-                            direction="row"
-                            justifyContent="space-between"
-                            alignItems="center"
-                            sx={{ mt: 1.5 }}
-                          >
-                            <Typography variant="caption" color="text.secondary">
-                              Showing {auditLogs.length} of {auditTotal} entries
-                            </Typography>
-                            {auditLogs.length < auditTotal && (
-                              <Button
-                                size="small"
-                                onClick={() => loadAuditLog(false)}
-                                disabled={auditLoading}
-                              >
-                                {auditLoading ? 'Loading…' : 'Load More'}
-                              </Button>
-                            )}
-                          </Stack>
-                        </>
-                      )}
-                    </Paper>
-                  )}
+                  {/* Audit log — extracted to its own component */}
+                  {hasPermission('all') && <AuditLogCard />}
                 </Stack>
               </motion.div>
             )}
