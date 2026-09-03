@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_SYMBOL } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import {
+  FormControlLabel,
   Alert,
   Box,
   Button,
@@ -534,6 +535,42 @@ function Settings() {
   // Full backup: the database plus the image folders. The JSON export below
   // covers only eight of the twenty-one tables, so it cannot be the thing
   // people rely on to not lose records.
+  // Automatic backup schedule
+  const [backupSchedule, setBackupSchedule] = useState({
+    folder: '',
+    enabled: false,
+    everyDays: 1,
+    keep: 7,
+    lastAt: null,
+  });
+
+  useEffect(() => {
+    window.electronAPI
+      ?.getBackupSchedule?.()
+      .then(setBackupSchedule)
+      .catch(() => {});
+  }, []);
+
+  const saveBackupSchedule = async (next) => {
+    setBackupSchedule(next);
+    try {
+      await window.electronAPI?.setBackupSchedule?.(next);
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Could not save the backup schedule: ' + error.message });
+    }
+  };
+
+  const handleChooseBackupFolder = async () => {
+    const result = await window.electronAPI?.chooseBackupFolder?.();
+    if (!result || result.canceled) return;
+    // Choosing a folder is the only setup step, so turn it on at the same time.
+    saveBackupSchedule({ ...backupSchedule, folder: result.path, enabled: true });
+    setMessage({
+      type: 'success',
+      text: `Automatic backups are on. The first one will be taken shortly, into ${result.path}.`,
+    });
+  };
+
   const handleFullBackup = async () => {
     if (!window.electronAPI?.backupDatabase) {
       setMessage({
@@ -1021,6 +1058,93 @@ function Settings() {
                               <Button variant="outlined" onClick={handleBackup} fullWidth>
                                 Export Data (JSON)
                               </Button>
+
+                              <Divider sx={{ my: 1 }} />
+
+                              <Box>
+                                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                                  Automatic backups
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                                  {backupSchedule.folder
+                                    ? `Saving to ${backupSchedule.folder}`
+                                    : 'Choose a folder and DentCare will back itself up without being asked. A USB stick or a synced folder works well.'}
+                                </Typography>
+
+                                <Stack spacing={2}>
+                                  <Button
+                                    variant="outlined"
+                                    onClick={handleChooseBackupFolder}
+                                    fullWidth
+                                  >
+                                    {backupSchedule.folder
+                                      ? 'Change Folder'
+                                      : 'Choose Backup Folder'}
+                                  </Button>
+
+                                  {backupSchedule.folder && (
+                                    <>
+                                      <FormControlLabel
+                                        control={
+                                          <Switch
+                                            checked={backupSchedule.enabled}
+                                            onChange={(e) =>
+                                              saveBackupSchedule({
+                                                ...backupSchedule,
+                                                enabled: e.target.checked,
+                                              })
+                                            }
+                                          />
+                                        }
+                                        label="Back up automatically"
+                                      />
+                                      <TextField
+                                        label="How often"
+                                        value={backupSchedule.everyDays}
+                                        onChange={(e) =>
+                                          saveBackupSchedule({
+                                            ...backupSchedule,
+                                            everyDays: Number(e.target.value),
+                                          })
+                                        }
+                                        select
+                                        SelectProps={{ native: true }}
+                                        size="small"
+                                        fullWidth
+                                      >
+                                        <option value={1}>Every day</option>
+                                        <option value={3}>Every 3 days</option>
+                                        <option value={7}>Every week</option>
+                                      </TextField>
+                                      <TextField
+                                        label="Backups to keep"
+                                        value={backupSchedule.keep}
+                                        onChange={(e) =>
+                                          saveBackupSchedule({
+                                            ...backupSchedule,
+                                            keep: Number(e.target.value),
+                                          })
+                                        }
+                                        select
+                                        SelectProps={{ native: true }}
+                                        size="small"
+                                        fullWidth
+                                        helperText="Older ones are deleted so the disk cannot fill up"
+                                      >
+                                        <option value={3}>Keep the last 3</option>
+                                        <option value={7}>Keep the last 7</option>
+                                        <option value={14}>Keep the last 14</option>
+                                        <option value={30}>Keep the last 30</option>
+                                      </TextField>
+                                      <Typography variant="caption" color="text.secondary">
+                                        {backupSchedule.lastAt
+                                          ? `Last automatic backup: ${new Date(backupSchedule.lastAt).toLocaleString()}`
+                                          : 'No automatic backup taken yet.'}
+                                      </Typography>
+                                    </>
+                                  )}
+                                </Stack>
+                              </Box>
 
                               <Divider sx={{ '&::before, &::after': { borderColor: '#e2e8f0' } }}>
                                 <Typography variant="caption" color="text.secondary">

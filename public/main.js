@@ -619,19 +619,13 @@ handleWrite('db-delete-appointment-series', (event, seriesId, fromDate) => {
 // Writes a timestamped folder holding a consistent copy of the database plus
 // the image and avatar directories. The JSON export covers eight tables out of
 // twenty-one, so it cannot be the thing people rely on to not lose records.
-ipcMain.handle('backup-database', async (event) => {
-  requireSession('backup-database');
+// Write a complete backup into `destination`, as a timestamped folder.
+// Shared by the Settings button and the scheduler below, so a manual and an
+// automatic backup are the same thing.
+async function writeBackup(destination) {
   if (!dbModule) return { success: false, error: 'Database not available' };
-
-  const win = BrowserWindow.fromWebContents(event.sender);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const result = await dialog.showOpenDialog(win, {
-    title: 'Choose where to save the backup',
-    properties: ['openDirectory', 'createDirectory']
-  });
-  if (result.canceled || !result.filePaths.length) return { success: false, canceled: true };
-
-  const target = path.join(result.filePaths[0], `dentcare-backup-${stamp}`);
+  const target = path.join(destination, `dentcare-backup-${stamp}`);
   try {
     fs.mkdirSync(target, { recursive: true });
     await dbModule.backupDatabaseTo(path.join(target, 'database.db'));
@@ -662,6 +656,157 @@ ipcMain.handle('backup-database', async (event) => {
     log('error', `[Backup] ${err.message}`);
     return { success: false, error: err.message };
   }
+}
+
+// Keep only the newest `keep` backups. Daily backups that include patient
+// photos will fill a disk otherwise, and a backup routine that fills the disk
+// is worse than none.
+function pruneBackups(destination, keep) {
+  if (!keep || keep < 1) return 0;
+  try {
+    const folders = fs
+      .readdirSync(destination, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && /^dentcare-backup-/.test(e.name))
+      .map((e) => e.name)
+      .sort(); // the timestamp sorts chronologically
+    const doomed = folders.slice(0, Math.max(0, folders.length - keep));
+    doomed.forEach((name) => {
+      fs.rmSync(path.join(destination, name), { recursive: true, force: true });
+      log('info', `[Backup] Removed old backup ${name}`);
+    });
+    return doomed.length;
+  } catch (err) {
+    log('warn', `[Backup] Could not prune: ${err.message}`);
+    return 0;
+  }
+}
+
+// ============================================
+// Automatic backups
+// ============================================
+//
+// The manual button works, but it needs somebody to remember, and a small
+// clinic with no IT will not. This checks on a timer whether a backup is due
+// and takes one quietly.
+//
+// It checks hourly rather than firing at a fixed time of day, because a clinic
+// PC is often switched off at whatever hour you would have chosen. Anything
+// overdue is taken shortly after the app next starts instead.
+
+const BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000; // hourly
+// Overridable so the feature can actually be tested end to end rather than
+// trusted; nothing sets it in normal use.
+const BACKUP_STARTUP_DELAY_MS = Number(process.env.DENTCARE_BACKUP_DELAY_MS) || 2 * 60 * 1000;
+let backupInterval = null;
+
+function readBackupSettings() {
+  if (!dbModule) return null;
+  try {
+    const folder = dbModule.getSetting('auto_backup_folder');
+    if (!folder) return null;
+    return {
+      folder,
+      enabled: dbModule.getSetting('auto_backup_enabled') === 'true',
+      everyDays: Number(dbModule.getSetting('auto_backup_every_days') || 1),
+      keep: Number(dbModule.getSetting('auto_backup_keep') || 7),
+      lastAt: dbModule.getSetting('auto_backup_last_at')
+    };
+  } catch {
+    return null;
+  }
+}
+
+function backupIsDue(settings) {
+  if (!settings || !settings.enabled) return false;
+  if (!settings.lastAt) return true;
+  const elapsedDays = (Date.now() - new Date(settings.lastAt).getTime()) / 86_400_000;
+  return !Number.isFinite(elapsedDays) || elapsedDays >= settings.everyDays;
+}
+
+async function runScheduledBackupIfDue() {
+  const settings = readBackupSettings();
+  if (!backupIsDue(settings)) return;
+
+  if (!fs.existsSync(settings.folder)) {
+    // A USB stick that is not plugged in, or a folder since deleted. Say so
+    // and try again next hour rather than failing silently forever.
+    log('warn', `[Backup] Automatic backup skipped: ${settings.folder} is not reachable`);
+    return;
+  }
+
+  const result = await writeBackup(settings.folder);
+  if (result.success) {
+    dbModule.setSetting('auto_backup_last_at', new Date().toISOString());
+    dbModule.setSetting('auto_backup_last_path', result.path);
+    pruneBackups(settings.folder, settings.keep);
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win && !win.isDestroyed()) win.webContents.send('backup-completed', result);
+  } else {
+    log('error', `[Backup] Automatic backup failed: ${result.error}`);
+  }
+}
+
+function startBackupScheduler() {
+  if (backupInterval) clearInterval(backupInterval);
+  setTimeout(() => {
+    runScheduledBackupIfDue().catch((e) => log('error', `[Backup] ${e.message}`));
+  }, BACKUP_STARTUP_DELAY_MS);
+  backupInterval = setInterval(() => {
+    runScheduledBackupIfDue().catch((e) => log('error', `[Backup] ${e.message}`));
+  }, BACKUP_CHECK_INTERVAL_MS);
+  log('info', 'Automatic backup scheduler started');
+}
+
+ipcMain.handle('get-backup-schedule', () => {
+  requireSession('get-backup-schedule');
+  const settings = readBackupSettings();
+  return settings || { folder: '', enabled: false, everyDays: 1, keep: 7, lastAt: null };
+});
+
+// Registered directly rather than through handleWrite: that wrapper resolves a
+// db-* channel to a database method in the shared table, and this is neither.
+ipcMain.handle('set-backup-schedule', (event, settings) => {
+  requireSession('set-backup-schedule');
+  assertBackupPermission();
+  if (!dbModule) return { success: false };
+  dbModule.setSetting('auto_backup_folder', settings.folder || '');
+  dbModule.setSetting('auto_backup_enabled', settings.enabled ? 'true' : 'false');
+  dbModule.setSetting('auto_backup_every_days', String(settings.everyDays || 1));
+  dbModule.setSetting('auto_backup_keep', String(settings.keep || 7));
+  log('info', `[Backup] Schedule updated: ${settings.enabled ? 'on' : 'off'}`);
+  return { success: true };
+});
+
+function assertBackupPermission() {
+  const session = currentSession();
+  if (!roleHas(session?.role, 'manage_settings')) {
+    throw denied({ error: 'Changing the backup schedule requires manage_settings', status: 403 }, 'set-backup-schedule');
+  }
+}
+
+ipcMain.handle('backup-database', async (event) => {
+  requireSession('backup-database');
+  if (!dbModule) return { success: false, error: 'Database not available' };
+
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const chosen = await dialog.showOpenDialog(win, {
+    title: 'Choose where to save the backup',
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (chosen.canceled || !chosen.filePaths.length) return { success: false, canceled: true };
+  return writeBackup(chosen.filePaths[0]);
+});
+
+// Let the user nominate a folder for automatic backups without running one.
+ipcMain.handle('choose-backup-folder', async (event) => {
+  requireSession('choose-backup-folder');
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const chosen = await dialog.showOpenDialog(win, {
+    title: 'Choose a folder for automatic backups',
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (chosen.canceled || !chosen.filePaths.length) return { canceled: true };
+  return { canceled: false, path: chosen.filePaths[0] };
 });
 
 // --- Printing ---
@@ -1652,6 +1797,9 @@ app.whenReady().then(() => {
   if (win) {
     setupAutoUpdater(win);
   }
+
+  // Start automatic backups
+  startBackupScheduler();
 
   // Start appointment reminder service
   if (reminderSettings.enabled) {

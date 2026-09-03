@@ -371,6 +371,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // JSON export in services/backup.js.
   backupDatabase: () => ipcRenderer.invoke('backup-database'),
 
+  // Automatic backups: pick a folder once, then it looks after itself.
+  chooseBackupFolder: () => ipcRenderer.invoke('choose-backup-folder'),
+  getBackupSchedule: () => ipcRenderer.invoke('get-backup-schedule'),
+  setBackupSchedule: (settings) => ipcRenderer.invoke('set-backup-schedule', settings),
+  onBackupCompleted: (callback) =>
+    ipcRenderer.on('backup-completed', (event, result) => callback(result)),
+
   // Avatar / photo management
   avatar: {
     pick: (patientId) => ipcRenderer.invoke('pick-avatar', patientId),
