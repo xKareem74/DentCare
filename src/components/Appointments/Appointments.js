@@ -10,14 +10,19 @@ import {
   Card,
   CardContent,
   Chip,
+  FormControl,
   Grid,
   IconButton,
+  InputLabel,
+  MenuItem,
   Paper,
+  Select,
   Stack,
   TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import EventIcon from '@mui/icons-material/Event';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
@@ -46,6 +51,7 @@ import {
   toggleAppointmentConfirmedAsync,
   updatePatient,
   getProcedureTemplatesAsync,
+  getProvidersAsync,
 } from '../../services/database';
 import { getColorByProcedureCode, registerProcedureColors } from '../../data/procedures';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
@@ -111,15 +117,21 @@ function Appointments() {
   const [patients, setPatients] = useState([]);
   const [patientsMap, setPatientsMap] = useState({});
   const [remindTarget, setRemindTarget] = useState(null);
+  const [providers, setProviders] = useState([]);
+  // 'all', or a provider id. Kept out of loadData's dependencies: filtering a
+  // list already in memory should not re-query the database.
+  const [providerFilter, setProviderFilter] = useState('all');
 
   const loadData = async () => {
     try {
       // Load patients and procedure templates
-      const [patientsData, procTemplates] = await Promise.all([
+      const [patientsData, procTemplates, providerList] = await Promise.all([
         getPatientsAsync(),
         getProcedureTemplatesAsync(),
+        getProvidersAsync(),
       ]);
       setPatients(patientsData);
+      setProviders((providerList || []).filter((p) => p.is_active !== 0));
       registerProcedureColors(procTemplates);
       const map = {};
       patientsData.forEach((p) => {
@@ -222,10 +234,27 @@ function Appointments() {
   };
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
-  const filteredAppointments =
+
+  // Unassigned bookings stay visible under 'All', but belong to no one
+  // specific, so picking a provider hides them.
+  const matchesProvider = React.useCallback(
+    (apt) => providerFilter === 'all' || String(apt.provider_id ?? '') === String(providerFilter),
+    [providerFilter]
+  );
+
+  const providerById = React.useMemo(() => {
+    const map = {};
+    providers.forEach((p) => {
+      map[p.id] = p;
+    });
+    return map;
+  }, [providers]);
+
+  const filteredAppointments = (
     view === 'agenda' && agendaFilter === 'upcoming'
       ? appointments.filter((apt) => apt.appointment_date >= todayStr)
-      : appointments;
+      : appointments
+  ).filter(matchesProvider);
 
   const handleExportCSV = () => {
     const headers = [
@@ -263,11 +292,12 @@ function Appointments() {
     const startStr = format(currentWeekStart, 'yyyy-MM-dd');
     const endStr = format(weekEnd, 'yyyy-MM-dd');
     return allAppointments.filter(
-      (apt) => apt.appointment_date >= startStr && apt.appointment_date <= endStr
+      (apt) =>
+        apt.appointment_date >= startStr && apt.appointment_date <= endStr && matchesProvider(apt)
     );
     // Use selectedDate string (not the derived Date object) so the memo actually caches
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, allAppointments, selectedDate]);
+  }, [view, allAppointments, selectedDate, matchesProvider]);
 
   const handleWeekChange = (newWeekStart) => {
     setSelectedDate(format(newWeekStart, 'yyyy-MM-dd'));
@@ -646,6 +676,35 @@ function Appointments() {
           ))}
         </Paper>
 
+        {providers.length > 1 && (
+          <FormControl size="small" sx={{ minWidth: 170 }}>
+            <InputLabel>Provider</InputLabel>
+            <Select
+              value={providerFilter}
+              label="Provider"
+              onChange={(e) => setProviderFilter(e.target.value)}
+            >
+              <MenuItem value="all">All providers</MenuItem>
+              {providers.map((provider) => (
+                <MenuItem key={provider.id} value={provider.id}>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Box
+                      sx={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: '50%',
+                        bgcolor: provider.color || 'primary.main',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{provider.name}</span>
+                  </Stack>
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        )}
+
         <Chip
           label={`${filteredAppointments.length} appointments`}
           size="small"
@@ -669,7 +728,7 @@ function Appointments() {
               <CardContent sx={{ p: 2 }}>
                 <CalendarView
                   currentMonth={currentMonth}
-                  appointments={allAppointments}
+                  appointments={allAppointments.filter(matchesProvider)}
                   selectedDate={selectedDate}
                   onDateSelect={(date) => setSelectedDate(date)}
                   onMonthChange={(month) => setCurrentMonth(month)}
@@ -1184,6 +1243,25 @@ function Appointments() {
                                 <Typography variant="caption" color="text.secondary">
                                   Duration: {apt.duration} min
                                 </Typography>
+                              )}
+                              {/* Who is seeing them. Only worth the space once
+                                  there is more than one person it could be. */}
+                              {providers.length > 1 && providerById[apt.provider_id] && (
+                                <Chip
+                                  size="small"
+                                  label={providerById[apt.provider_id].name}
+                                  sx={{
+                                    alignSelf: 'flex-start',
+                                    height: 20,
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    bgcolor: alpha(
+                                      providerById[apt.provider_id].color || '#6366F1',
+                                      0.14
+                                    ),
+                                    color: providerById[apt.provider_id].color || '#6366F1',
+                                  }}
+                                />
                               )}
                             </Box>
                           </Stack>
