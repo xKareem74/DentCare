@@ -1,4 +1,5 @@
 import React from 'react';
+import { clickable } from '../../utils/clickable';
 import { Box, IconButton, Stack, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -126,7 +127,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
               transition={{ delay: index * 0.008, duration: 0.2 }}
             >
               <Box
-                onClick={() => onDateSelect(dateStr)}
+                {...clickable(() => onDateSelect(dateStr), 'Select this date')}
                 sx={{
                   aspectRatio: '1',
                   display: 'flex',

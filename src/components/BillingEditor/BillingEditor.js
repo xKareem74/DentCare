@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { clickable } from '../../utils/clickable';
 import { currencySymbol } from '../../utils/currency';
 import {
   Alert,
@@ -274,7 +275,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 >
                   <Box
                     component="button"
-                    onClick={handleAutoApply}
+                    {...clickable(handleAutoApply)}
                     sx={{
                       display: 'flex',
                       alignItems: 'center',

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { clickable } from '../../utils/clickable';
 import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
@@ -714,7 +715,7 @@ function Appointments() {
                                 transform: 'translateX(2px)',
                               },
                             }}
-                            onClick={() => patient && navigate(`/patients/${apt.patient_id}`)}
+                            {...clickable(() => patient && navigate(`/patients/${apt.patient_id}`))}
                           >
                             <Stack
                               direction="row"

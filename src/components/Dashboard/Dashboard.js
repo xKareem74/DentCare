@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { clickable } from '../../utils/clickable';
 import { currencySymbol } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
@@ -824,7 +825,7 @@ function Dashboard() {
                       return (
                         <Box
                           key={apt.id}
-                          onClick={() => navigate(`/patients/${apt.patient_id}`)}
+                          {...clickable(() => navigate(`/patients/${apt.patient_id}`))}
                           sx={{
                             p: 1.5,
                             mx: 1,

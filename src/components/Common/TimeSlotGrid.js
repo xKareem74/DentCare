@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { clickable } from '../../utils/clickable';
 import { Box, Chip, Stack, Tooltip, Typography } from '@mui/material';
 
 // Generate time slots in 12-hour format
@@ -308,11 +309,11 @@ function TimeSlotGrid({
                   const button = (
                     <Box
                       key={slot.value}
-                      onClick={() => {
+                      {...clickable(() => {
                         if (!isBooked) {
                           handleSlotClick(slot.value);
                         }
-                      }}
+                      }, 'Choose this time')}
                       sx={{
                         px: 1,
                         py: 0.4,

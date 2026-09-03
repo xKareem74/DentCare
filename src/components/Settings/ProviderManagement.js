@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { clickable } from '../../utils/clickable';
 import {
   Alert,
   Avatar,
@@ -24,7 +25,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import { motion } from 'framer-motion';
 import AddIcon from '@mui/icons-material/Add';
@@ -35,7 +36,12 @@ import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import PhoneIcon from '@mui/icons-material/Phone';
 import EmailIcon from '@mui/icons-material/Email';
 import { format, parseISO } from 'date-fns';
-import { getProvidersAsync, addProviderAsync, updateProviderAsync, deleteProviderAsync } from '../../services/database';
+import {
+  getProvidersAsync,
+  addProviderAsync,
+  updateProviderAsync,
+  deleteProviderAsync,
+} from '../../services/database';
 import { colors, gradients } from '../../theme';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
@@ -49,20 +55,20 @@ const colorOptions = [
   { value: '#f59e0b', label: 'Amber' },
   { value: '#f43f5e', label: 'Rose' },
   { value: '#ec4899', label: 'Pink' },
-  { value: '#64748b', label: 'Slate' }
+  { value: '#64748b', label: 'Slate' },
 ];
 
 const containerVariants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.02, delayChildren: 0.02 }
-  }
+    transition: { staggerChildren: 0.02, delayChildren: 0.02 },
+  },
 };
 
 const itemVariants = {
   hidden: { opacity: 0, y: 8 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.15, ease: [0.25, 0.1, 0.25, 1] } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.15, ease: [0.25, 0.1, 0.25, 1] } },
 };
 
 function ProviderDialog({ open, onClose, provider = null, onSave }) {
@@ -73,7 +79,7 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
     phone: '',
     email: '',
     color: '#0ea5e9',
-    is_active: true
+    is_active: true,
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
@@ -89,7 +95,7 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
         phone: provider.phone || '',
         email: provider.email || '',
         color: provider.color || '#0ea5e9',
-        is_active: provider.is_active !== 0
+        is_active: provider.is_active !== 0,
       });
     } else {
       setFormData({
@@ -99,7 +105,7 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
         phone: '',
         email: '',
         color: '#0ea5e9',
-        is_active: true
+        is_active: true,
       });
     }
     setErrors({});
@@ -215,18 +221,21 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
               {colorOptions.map((color) => (
                 <Tooltip key={color.value} title={color.label}>
                   <Box
-                    onClick={() => setFormData({ ...formData, color: color.value })}
+                    {...clickable(() => setFormData({ ...formData, color: color.value }))}
                     sx={{
                       width: 36,
                       height: 36,
                       borderRadius: 2,
                       bgcolor: color.value,
                       cursor: 'pointer',
-                      border: formData.color === color.value ? '3px solid #1e293b' : '3px solid transparent',
+                      border:
+                        formData.color === color.value
+                          ? '3px solid #1e293b'
+                          : '3px solid transparent',
                       transition: 'all 0.2s',
                       '&:hover': {
-                        transform: 'scale(1.1)'
-                      }
+                        transform: 'scale(1.1)',
+                      },
                     }}
                   />
                 </Tooltip>
@@ -255,7 +264,7 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
           disabled={loading}
           sx={{ background: gradients.primary }}
         >
-          {loading ? 'Saving...' : (isEditing ? 'Save Changes' : 'Add Provider')}
+          {loading ? 'Saving...' : isEditing ? 'Save Changes' : 'Add Provider'}
         </Button>
       </DialogActions>
     </Dialog>
@@ -340,7 +349,7 @@ function ProviderManagement() {
   const getInitials = (name) => {
     return name
       .split(' ')
-      .map(n => n[0])
+      .map((n) => n[0])
       .join('')
       .toUpperCase()
       .slice(0, 2);
@@ -432,8 +441,8 @@ function ProviderManagement() {
                   borderTop: `4px solid ${provider.color || colors.primary.main}`,
                   transition: 'all 0.2s',
                   '&:hover': {
-                    boxShadow: `0 4px 20px ${provider.color}20`
-                  }
+                    boxShadow: `0 4px 20px ${provider.color}20`,
+                  },
                 }}
               >
                 <Stack direction="row" spacing={2} alignItems="flex-start">
@@ -443,7 +452,7 @@ function ProviderManagement() {
                       height: 56,
                       bgcolor: provider.color || colors.primary.main,
                       fontWeight: 700,
-                      fontSize: 18
+                      fontSize: 18,
                     }}
                   >
                     {getInitials(provider.name)}
@@ -496,10 +505,7 @@ function ProviderManagement() {
 
                     <Stack direction="row" spacing={0.5} sx={{ mt: 2 }}>
                       <Tooltip title="Edit">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleEditProvider(provider)}
-                        >
+                        <IconButton size="small" onClick={() => handleEditProvider(provider)}>
                           <EditIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>

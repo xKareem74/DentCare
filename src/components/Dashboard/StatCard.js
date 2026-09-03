@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { clickable } from '../../utils/clickable';
 import { Box, Card, CardContent, Typography, Stack } from '@mui/material';
 import { motion } from 'framer-motion';
 import { gradients, colors } from '../../theme';
@@ -13,11 +14,13 @@ function Sparkline({ data = [], color = colors.primary.main, height = 30 }) {
   const min = Math.min(...data);
   const range = max - min || 1;
 
-  const points = data.map((value, index) => {
-    const x = (index / (data.length - 1)) * 100;
-    const y = height - ((value - min) / range) * height;
-    return `${x},${y}`;
-  }).join(' ');
+  const points = data
+    .map((value, index) => {
+      const x = (index / (data.length - 1)) * 100;
+      const y = height - ((value - min) / range) * height;
+      return `${x},${y}`;
+    })
+    .join(' ');
 
   // Create area path
   const areaPoints = `0,${height} ${points} 100,${height}`;
@@ -26,16 +29,19 @@ function Sparkline({ data = [], color = colors.primary.main, height = 30 }) {
     <svg width="100%" height={height} viewBox={`0 0 100 ${height}`} preserveAspectRatio="none">
       {/* Gradient fill */}
       <defs>
-        <linearGradient id={`sparkline-gradient-${color.replace('#', '')}`} x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient
+          id={`sparkline-gradient-${color.replace('#', '')}`}
+          x1="0%"
+          y1="0%"
+          x2="0%"
+          y2="100%"
+        >
           <stop offset="0%" stopColor={color} stopOpacity="0.3" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
       {/* Area */}
-      <polygon
-        points={areaPoints}
-        fill={`url(#sparkline-gradient-${color.replace('#', '')})`}
-      />
+      <polygon points={areaPoints} fill={`url(#sparkline-gradient-${color.replace('#', '')})`} />
       {/* Line */}
       <polyline
         points={points}
@@ -138,7 +144,7 @@ function StatCard({
         style={{ height: '100%' }}
       >
         <Card
-          onClick={onClick}
+          {...(onClick ? clickable(onClick, title) : {})}
           sx={{
             height: '100%',
             background: config.gradient,
@@ -178,7 +184,9 @@ function StatCard({
             }}
           />
 
-          <CardContent sx={{ position: 'relative', zIndex: 1, p: 2.5, '&:last-child': { pb: 2.5 } }}>
+          <CardContent
+            sx={{ position: 'relative', zIndex: 1, p: 2.5, '&:last-child': { pb: 2.5 } }}
+          >
             <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
               <Box sx={{ flex: 1 }}>
                 <Typography
@@ -200,7 +208,8 @@ function StatCard({
                       <TrendingDownIcon sx={{ fontSize: 16, opacity: 0.9 }} />
                     )}
                     <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.9 }}>
-                      {change >= 0 ? '+' : ''}{change}%
+                      {change >= 0 ? '+' : ''}
+                      {change}%
                     </Typography>
                     {changeLabel && (
                       <Typography variant="caption" sx={{ opacity: 0.7 }}>
@@ -253,7 +262,7 @@ function StatCard({
       style={{ height: '100%' }}
     >
       <Card
-        onClick={onClick}
+        {...(onClick ? clickable(onClick, title) : {})}
         sx={{
           height: '100%',
           borderRadius: 3,
@@ -313,7 +322,8 @@ function StatCard({
                         color: change >= 0 ? colors.success.main : colors.error.main,
                       }}
                     >
-                      {change >= 0 ? '+' : ''}{change}%
+                      {change >= 0 ? '+' : ''}
+                      {change}%
                     </Typography>
                   </Box>
                   {changeLabel && (
@@ -325,7 +335,11 @@ function StatCard({
               )}
 
               {subtitle && !change && (
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ mt: 0.5, display: 'block' }}
+                >
                   {subtitle}
                 </Typography>
               )}

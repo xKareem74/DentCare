@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { clickable } from '../../utils/clickable';
 import {
   Alert,
   Box,
@@ -279,7 +280,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
         {step === 0 && (
           <Stack spacing={2} alignItems="center" sx={{ py: 4 }}>
             <Box
-              onClick={() => fileInputRef.current?.click()}
+              {...clickable(() => fileInputRef.current?.click(), 'Choose a CSV file')}
               sx={{
                 width: 120,
                 height: 120,

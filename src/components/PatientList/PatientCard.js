@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { clickable } from '../../utils/clickable';
 import {
   Avatar,
   Box,
@@ -77,7 +78,7 @@ function PatientCard({
 
   return (
     <Card
-      onClick={onClick}
+      {...clickable(onClick, `Open ${patient.first_name} ${patient.last_name}`)}
       sx={{
         cursor: 'pointer',
         height: '100%',
@@ -109,10 +110,10 @@ function PatientCard({
             opacity: isSelected ? 1 : 0,
             transition: 'opacity 0.15s',
           }}
-          onClick={(e) => {
+          {...clickable((e) => {
             e.stopPropagation();
             onSelectToggle(patient.id);
-          }}
+          })}
         >
           <Checkbox
             checked={!!isSelected}

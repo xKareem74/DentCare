@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { clickable } from '../../utils/clickable';
 import {
   Alert,
   Box,
@@ -745,7 +746,7 @@ Please take medications as prescribed.`;
                         flexShrink: 0,
                         cursor: selectMode ? 'pointer' : 'default',
                       }}
-                      onClick={selectMode ? () => toggleSelectItem(item.id) : undefined}
+                      {...clickable(selectMode ? () => toggleSelectItem(item.id) : undefined)}
                     >
                       <MedicationIcon
                         sx={{ color: active ? 'white' : 'text.disabled', fontSize: 24 }}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { clickable } from '../../utils/clickable';
 import {
   Box,
   Button,
@@ -17,7 +18,7 @@ import {
   Stack,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -26,7 +27,11 @@ import CloseIcon from '@mui/icons-material/Close';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import { format, parseISO } from 'date-fns';
-import { addPatientImage, getPatientImagesAsync, deletePatientImage } from '../../services/database';
+import {
+  addPatientImage,
+  getPatientImagesAsync,
+  deletePatientImage,
+} from '../../services/database';
 import { getImageFileUrl, savePatientImage } from '../../services/fileStorage';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
@@ -35,7 +40,7 @@ const categoryColors = {
   xrays: '#3b82f6',
   photos: '#10b981',
   scans: '#8b5cf6',
-  other: '#64748b'
+  other: '#64748b',
 };
 
 function PatientImages({ patientId }) {
@@ -65,9 +70,8 @@ function PatientImages({ patientId }) {
     event.target.value = '';
   };
 
-  const filteredImages = filterCategory === 'all' 
-    ? images 
-    : images.filter((img) => img.category === filterCategory);
+  const filteredImages =
+    filterCategory === 'all' ? images : images.filter((img) => img.category === filterCategory);
 
   const openLightbox = (index) => {
     setCurrentImageIndex(index);
@@ -112,7 +116,14 @@ function PatientImages({ patientId }) {
 
   return (
     <Box>
-      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }} flexWrap="wrap" useFlexGap>
+      <Stack
+        direction="row"
+        spacing={2}
+        alignItems="center"
+        sx={{ mb: 3 }}
+        flexWrap="wrap"
+        useFlexGap
+      >
         <TextField
           select
           label="Upload Category"
@@ -145,10 +156,10 @@ function PatientImages({ patientId }) {
             <MenuItem value="other">Other</MenuItem>
           </Select>
         </FormControl>
-        <Chip 
-          label={`${filteredImages.length} image${filteredImages.length !== 1 ? 's' : ''}`} 
-          size="small" 
-          variant="outlined" 
+        <Chip
+          label={`${filteredImages.length} image${filteredImages.length !== 1 ? 's' : ''}`}
+          size="small"
+          variant="outlined"
         />
       </Stack>
 
@@ -162,34 +173,34 @@ function PatientImages({ patientId }) {
         <Grid container spacing={2}>
           {filteredImages.map((image, index) => (
             <Grid key={image.id} size={{ xs: 12, sm: 6, md: 4, lg: 3 }}>
-              <Card 
-                sx={{ 
+              <Card
+                sx={{
                   borderRadius: 3,
                   overflow: 'hidden',
                   transition: 'all 0.2s ease',
                   '&:hover': {
                     boxShadow: '0 8px 30px rgba(0, 0, 0, 0.12)',
-                    transform: 'translateY(-2px)'
-                  }
+                    transform: 'translateY(-2px)',
+                  },
                 }}
               >
-                <Box 
-                  sx={{ 
-                    position: 'relative', 
+                <Box
+                  sx={{
+                    position: 'relative',
                     cursor: 'pointer',
-                    '&:hover .overlay': { opacity: 1 }
+                    '&:hover .overlay': { opacity: 1 },
                   }}
-                  onClick={() => openLightbox(index)}
+                  {...clickable(() => openLightbox(index))}
                 >
-                  <CardMedia 
-                    component="img" 
-                    height="180" 
-                    image={getImageFileUrl(image.file_path)} 
+                  <CardMedia
+                    component="img"
+                    height="180"
+                    image={getImageFileUrl(image.file_path)}
                     sx={{ objectFit: 'cover' }}
                   />
-                  <Box 
+                  <Box
                     className="overlay"
-                    sx={{ 
+                    sx={{
                       position: 'absolute',
                       top: 0,
                       left: 0,
@@ -200,7 +211,7 @@ function PatientImages({ patientId }) {
                       alignItems: 'center',
                       justifyContent: 'center',
                       opacity: 0,
-                      transition: 'opacity 0.2s'
+                      transition: 'opacity 0.2s',
                     }}
                   >
                     <ZoomInIcon sx={{ color: 'white', fontSize: 40 }} />
@@ -216,22 +227,22 @@ function PatientImages({ patientId }) {
                         {image.created_at ? format(parseISO(image.created_at), 'MMM d, yyyy') : ''}
                       </Typography>
                     </Box>
-                    <Chip 
-                      label={image.category} 
-                      size="small" 
-                      sx={{ 
+                    <Chip
+                      label={image.category}
+                      size="small"
+                      sx={{
                         backgroundColor: categoryColors[image.category] || categoryColors.other,
                         color: 'white',
                         fontSize: 11,
-                        height: 22
-                      }} 
+                        height: 22,
+                      }}
                     />
                   </Stack>
                 </CardContent>
                 <CardActions sx={{ pt: 0, justifyContent: 'flex-end' }}>
                   <Tooltip title="Delete image">
-                    <IconButton 
-                      size="small" 
+                    <IconButton
+                      size="small"
                       color="error"
                       onClick={() => handleDeleteClick(image.id)}
                     >
@@ -255,8 +266,8 @@ function PatientImages({ patientId }) {
           sx: {
             backgroundColor: 'transparent',
             boxShadow: 'none',
-            overflow: 'visible'
-          }
+            overflow: 'visible',
+          },
         }}
       >
         <Box sx={{ position: 'relative' }}>
@@ -268,7 +279,7 @@ function PatientImages({ patientId }) {
               right: 0,
               color: 'white',
               backgroundColor: 'rgba(0, 0, 0, 0.5)',
-              '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' }
+              '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' },
             }}
           >
             <CloseIcon />
@@ -285,7 +296,7 @@ function PatientImages({ patientId }) {
                   transform: 'translateY(-50%)',
                   color: 'white',
                   backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                  '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' }
+                  '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' },
                 }}
               >
                 <NavigateBeforeIcon />
@@ -299,7 +310,7 @@ function PatientImages({ patientId }) {
                   transform: 'translateY(-50%)',
                   color: 'white',
                   backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                  '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' }
+                  '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' },
                 }}
               >
                 <NavigateNextIcon />
@@ -316,7 +327,7 @@ function PatientImages({ patientId }) {
                   maxWidth: '100%',
                   maxHeight: '80vh',
                   borderRadius: 8,
-                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.3)'
+                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.3)',
                 }}
               />
               <Box sx={{ mt: 2, color: 'white', textAlign: 'center' }}>
@@ -324,7 +335,8 @@ function PatientImages({ patientId }) {
                   {filteredImages[currentImageIndex].file_name}
                 </Typography>
                 <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                  {currentImageIndex + 1} of {filteredImages.length} • {filteredImages[currentImageIndex].category}
+                  {currentImageIndex + 1} of {filteredImages.length} •{' '}
+                  {filteredImages[currentImageIndex].category}
                 </Typography>
               </Box>
             </Box>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { clickable } from '../../utils/clickable';
 import { downloadCsv } from '../../utils/csv';
 import {
   Alert,
@@ -850,7 +851,7 @@ function PatientList() {
                   {recentPatients.map((patient) => (
                     <Box
                       key={patient.id}
-                      onClick={() => navigate(`/patients/${patient.id}`)}
+                      {...clickable(() => navigate(`/patients/${patient.id}`))}
                       sx={{
                         display: 'flex',
                         flexDirection: 'column',

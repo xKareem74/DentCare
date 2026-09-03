@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { clickable } from '../../utils/clickable';
 import { useStatusStyles } from '../../theme/statusTokens';
 import { Box, Chip, IconButton, Stack, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -150,7 +151,7 @@ function WeekView({
             return (
               <Box
                 key={dateStr}
-                onClick={() => onDateSelect(dateStr)}
+                {...clickable(() => onDateSelect(dateStr))}
                 sx={{
                   p: 1.5,
                   textAlign: 'center',
@@ -394,9 +395,9 @@ function WeekView({
                             }}
                           >
                             <Box
-                              onClick={() => {
+                              {...clickable(() => {
                                 if (onEditAppointment) onEditAppointment(apt);
-                              }}
+                              })}
                               sx={{
                                 height: '100%',
                                 borderRadius: 1.5,
