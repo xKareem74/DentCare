@@ -9,16 +9,14 @@ import {
   DialogTitle,
   Divider,
   Stack,
-  Typography
+  Typography,
 } from '@mui/material';
 import { TOOTH_PATHS, SVG_DEFS, TOOTH_LABEL_POSITIONS } from '../PatientDetail/toothPathData';
 
 // FDI tooth numbers
 const ALL_TEETH = [
-  18, 17, 16, 15, 14, 13, 12, 11,
-  21, 22, 23, 24, 25, 26, 27, 28,
-  31, 32, 33, 34, 35, 36, 37, 38,
-  41, 42, 43, 44, 45, 46, 47, 48
+  18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38,
+  41, 42, 43, 44, 45, 46, 47, 48,
 ];
 
 const CONDITION_COLORS = {
@@ -29,7 +27,7 @@ const CONDITION_COLORS = {
   rootCanal: { fill: '#EC4899', opacity: 0.5 },
   extraction: { fill: '#991B1B', opacity: 0.5 },
   implant: { fill: '#06B6D4', opacity: 0.5 },
-  healthy: { fill: '#10B981', opacity: 0 }
+  healthy: { fill: '#10B981', opacity: 0 },
 };
 
 function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dentalChart = {} }) {
@@ -38,7 +36,10 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
 
   useEffect(() => {
     if (selectedTeeth) {
-      const teeth = selectedTeeth.split(',').map(t => t.trim()).filter(t => t);
+      const teeth = selectedTeeth
+        .split(',')
+        .map((t) => t.trim())
+        .filter((t) => t);
       setSelected(new Set(teeth));
     } else {
       setSelected(new Set());
@@ -57,9 +58,11 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
   };
 
   const handleConfirm = () => {
-    const teethString = Array.from(selected).sort((a, b) => {
-      return parseInt(a) - parseInt(b);
-    }).join(', ');
+    const teethString = Array.from(selected)
+      .sort((a, b) => {
+        return parseInt(a) - parseInt(b);
+      })
+      .join(', ');
     onSelect(teethString);
     onClose();
   };
@@ -70,11 +73,15 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
 
   const handleSelectQuadrant = (quadrant) => {
     const newSelected = new Set(selected);
-    const teeth = quadrant === 1 ? ALL_TEETH.filter(t => t >= 11 && t <= 18) :
-                  quadrant === 2 ? ALL_TEETH.filter(t => t >= 21 && t <= 28) :
-                  quadrant === 3 ? ALL_TEETH.filter(t => t >= 31 && t <= 38) :
-                  ALL_TEETH.filter(t => t >= 41 && t <= 48);
-    teeth.forEach(t => newSelected.add(t.toString()));
+    const teeth =
+      quadrant === 1
+        ? ALL_TEETH.filter((t) => t >= 11 && t <= 18)
+        : quadrant === 2
+          ? ALL_TEETH.filter((t) => t >= 21 && t <= 28)
+          : quadrant === 3
+            ? ALL_TEETH.filter((t) => t >= 31 && t <= 38)
+            : ALL_TEETH.filter((t) => t >= 41 && t <= 48);
+    teeth.forEach((t) => newSelected.add(t.toString()));
     setSelected(newSelected);
   };
 
@@ -100,9 +107,16 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
       <DialogTitle>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Box>
-            <Typography variant="h6" fontWeight={600}>Select Teeth</Typography>
+            <Typography variant="h6" fontWeight={600}>
+              Select Teeth
+            </Typography>
             <Typography variant="body2" color="text.secondary">
-              Click teeth on the chart to select. Selected: {selected.size > 0 ? Array.from(selected).sort((a,b) => parseInt(a) - parseInt(b)).join(', ') : 'None'}
+              Click teeth on the chart to select. Selected:{' '}
+              {selected.size > 0
+                ? Array.from(selected)
+                    .sort((a, b) => parseInt(a) - parseInt(b))
+                    .join(', ')
+                : 'None'}
             </Typography>
           </Box>
           <Chip
@@ -115,14 +129,17 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
       <DialogContent>
         <Box sx={{ textAlign: 'center', py: 1 }}>
           {/* SVG Dental Chart */}
-          <Box sx={{
-            border: '1px solid #e2e8f0',
-            borderRadius: 3,
-            p: 1,
-            bgcolor: '#fafafa',
-            display: 'flex',
-            justifyContent: 'center'
-          }}>
+          <Box
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 3,
+              p: 1,
+              bgcolor: 'background.default',
+              display: 'flex',
+              justifyContent: 'center',
+            }}
+          >
             <svg
               viewBox="6 24 568 200"
               width="100%"
@@ -132,25 +149,64 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
               <defs dangerouslySetInnerHTML={{ __html: SVG_DEFS.replace(/<\/?defs[^>]*>/g, '') }} />
 
               {/* Midline */}
-              <line x1="290" y1="30" x2="290" y2="218" stroke="#e2e8f0" strokeWidth="0.3" strokeDasharray="2,2" opacity="0.35" />
+              <line
+                x1="290"
+                y1="30"
+                x2="290"
+                y2="218"
+                stroke="#e2e8f0"
+                strokeWidth="0.3"
+                strokeDasharray="2,2"
+                opacity="0.35"
+              />
 
               {/* Right / Left labels */}
-              <text x="14" y="124" textAnchor="middle" fontSize="4.5" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#94a3b8" letterSpacing="1" transform="rotate(-90, 14, 124)">
+              <text
+                x="14"
+                y="124"
+                textAnchor="middle"
+                fontSize="4.5"
+                fontWeight="700"
+                fontFamily="system-ui, sans-serif"
+                fill="#94a3b8"
+                letterSpacing="1"
+                transform="rotate(-90, 14, 124)"
+              >
                 RIGHT
               </text>
-              <text x="566" y="124" textAnchor="middle" fontSize="4.5" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#94a3b8" letterSpacing="1" transform="rotate(90, 566, 124)">
+              <text
+                x="566"
+                y="124"
+                textAnchor="middle"
+                fontSize="4.5"
+                fontWeight="700"
+                fontFamily="system-ui, sans-serif"
+                fill="#94a3b8"
+                letterSpacing="1"
+                transform="rotate(90, 566, 124)"
+              >
                 LEFT
               </text>
 
               <g transform="translate(17.4, 0) scale(0.94, 1)">
                 {/* Upper Jaw label */}
-                <text x="290" y="34" textAnchor="middle" fontSize="4" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#94a3b8" letterSpacing="2" style={{ textTransform: 'uppercase' }}>
+                <text
+                  x="290"
+                  y="34"
+                  textAnchor="middle"
+                  fontSize="4"
+                  fontWeight="700"
+                  fontFamily="system-ui, sans-serif"
+                  fill="#94a3b8"
+                  letterSpacing="2"
+                  style={{ textTransform: 'uppercase' }}
+                >
                   Upper Jaw
                 </text>
 
                 {/* Upper teeth */}
                 <g transform="translate(0, 35)">
-                  {ALL_TEETH.filter(fdi => fdi >= 11 && fdi <= 28).map(fdi => {
+                  {ALL_TEETH.filter((fdi) => fdi >= 11 && fdi <= 28).map((fdi) => {
                     const paths = TOOTH_PATHS[fdi];
                     if (!paths) return null;
                     const isSelected = selected.has(fdi.toString());
@@ -163,21 +219,26 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                         transform={paths.groupTransform}
                         style={{ cursor: 'pointer' }}
                         opacity={condStyle?.opacity === 0.3 ? 0.3 : 1}
-                        onClick={(e) => { e.stopPropagation(); handleToothClick(fdi); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToothClick(fdi);
+                        }}
                         onMouseEnter={() => setHoveredTooth(fdi)}
                         onMouseLeave={() => setHoveredTooth(null)}
                       >
-                        <g style={{
-                          transformBox: 'fill-box',
-                          transformOrigin: 'center',
-                          transform: isHovered ? 'scale(1.08)' : 'scale(1)',
-                          filter: isSelected
-                            ? 'drop-shadow(0 0 4px rgba(102, 126, 234, 0.6))'
-                            : isHovered
-                            ? 'drop-shadow(0 0 3px rgba(102, 126, 234, 0.3))'
-                            : 'none',
-                          transition: 'transform 0.15s ease, filter 0.15s ease'
-                        }}>
+                        <g
+                          style={{
+                            transformBox: 'fill-box',
+                            transformOrigin: 'center',
+                            transform: isHovered ? 'scale(1.08)' : 'scale(1)',
+                            filter: isSelected
+                              ? 'drop-shadow(0 0 4px rgba(102, 126, 234, 0.6))'
+                              : isHovered
+                                ? 'drop-shadow(0 0 3px rgba(102, 126, 234, 0.3))'
+                                : 'none',
+                            transition: 'transform 0.15s ease, filter 0.15s ease',
+                          }}
+                        >
                           {/* Selection highlight */}
                           {(isSelected || isHovered) && paths.outline && (
                             <path
@@ -205,7 +266,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                             <path
                               d={paths.crown.d}
                               transform={paths.crown.transform || undefined}
-                              fill={isSelected ? '#ddd6fe' : (paths.crown.fill || '#ffffff')}
+                              fill={isSelected ? '#ddd6fe' : paths.crown.fill || '#ffffff'}
                               fillRule="evenodd"
                               stroke="#94a3b8"
                               strokeWidth="0.2"
@@ -228,7 +289,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                               d={paths.outline.d}
                               transform={paths.outline.transform || undefined}
                               fill="none"
-                              stroke={isSelected ? '#667eea' : '#64748b'}
+                              stroke={isSelected ? '#667eea' : 'text.secondary'}
                               strokeWidth={isSelected ? '0.6' : '0.3'}
                               fillRule="evenodd"
                             />
@@ -240,7 +301,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 </g>
 
                 {/* Tooth number labels - Upper */}
-                {ALL_TEETH.filter(fdi => fdi >= 11 && fdi <= 28).map(fdi => {
+                {ALL_TEETH.filter((fdi) => fdi >= 11 && fdi <= 28).map((fdi) => {
                   const pos = TOOTH_LABEL_POSITIONS[fdi];
                   if (!pos) return null;
                   const isSelected = selected.has(fdi.toString());
@@ -253,7 +314,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                       fontSize="5"
                       fontWeight={isSelected ? '800' : '600'}
                       fontFamily="system-ui, sans-serif"
-                      fill={isSelected ? '#667eea' : '#94a3b8'}
+                      fill={isSelected ? '#667eea' : 'text.disabled'}
                       style={{ pointerEvents: 'none' }}
                     >
                       {fdi}
@@ -262,13 +323,23 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 })}
 
                 {/* Lower Jaw label */}
-                <text x="290" y="218" textAnchor="middle" fontSize="4" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#94a3b8" letterSpacing="2" style={{ textTransform: 'uppercase' }}>
+                <text
+                  x="290"
+                  y="218"
+                  textAnchor="middle"
+                  fontSize="4"
+                  fontWeight="700"
+                  fontFamily="system-ui, sans-serif"
+                  fill="#94a3b8"
+                  letterSpacing="2"
+                  style={{ textTransform: 'uppercase' }}
+                >
                   Lower Jaw
                 </text>
 
                 {/* Lower teeth */}
                 <g>
-                  {ALL_TEETH.filter(fdi => fdi >= 31 && fdi <= 48).map(fdi => {
+                  {ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map((fdi) => {
                     const paths = TOOTH_PATHS[fdi];
                     if (!paths) return null;
                     const isSelected = selected.has(fdi.toString());
@@ -281,21 +352,26 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                         transform={paths.groupTransform}
                         style={{ cursor: 'pointer' }}
                         opacity={condStyle?.opacity === 0.3 ? 0.3 : 1}
-                        onClick={(e) => { e.stopPropagation(); handleToothClick(fdi); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToothClick(fdi);
+                        }}
                         onMouseEnter={() => setHoveredTooth(fdi)}
                         onMouseLeave={() => setHoveredTooth(null)}
                       >
-                        <g style={{
-                          transformBox: 'fill-box',
-                          transformOrigin: 'center',
-                          transform: isHovered ? 'scale(1.08)' : 'scale(1)',
-                          filter: isSelected
-                            ? 'drop-shadow(0 0 4px rgba(102, 126, 234, 0.6))'
-                            : isHovered
-                            ? 'drop-shadow(0 0 3px rgba(102, 126, 234, 0.3))'
-                            : 'none',
-                          transition: 'transform 0.15s ease, filter 0.15s ease'
-                        }}>
+                        <g
+                          style={{
+                            transformBox: 'fill-box',
+                            transformOrigin: 'center',
+                            transform: isHovered ? 'scale(1.08)' : 'scale(1)',
+                            filter: isSelected
+                              ? 'drop-shadow(0 0 4px rgba(102, 126, 234, 0.6))'
+                              : isHovered
+                                ? 'drop-shadow(0 0 3px rgba(102, 126, 234, 0.3))'
+                                : 'none',
+                            transition: 'transform 0.15s ease, filter 0.15s ease',
+                          }}
+                        >
                           {(isSelected || isHovered) && paths.outline && (
                             <path
                               d={paths.outline.d}
@@ -320,7 +396,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                             <path
                               d={paths.crown.d}
                               transform={paths.crown.transform || undefined}
-                              fill={isSelected ? '#ddd6fe' : (paths.crown.fill || '#ffffff')}
+                              fill={isSelected ? '#ddd6fe' : paths.crown.fill || '#ffffff'}
                               fillRule="evenodd"
                               stroke="#94a3b8"
                               strokeWidth="0.2"
@@ -341,7 +417,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                               d={paths.outline.d}
                               transform={paths.outline.transform || undefined}
                               fill="none"
-                              stroke={isSelected ? '#667eea' : '#64748b'}
+                              stroke={isSelected ? '#667eea' : 'text.secondary'}
                               strokeWidth={isSelected ? '0.6' : '0.3'}
                               fillRule="evenodd"
                             />
@@ -353,7 +429,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 </g>
 
                 {/* Tooth number labels - Lower */}
-                {ALL_TEETH.filter(fdi => fdi >= 31 && fdi <= 48).map(fdi => {
+                {ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map((fdi) => {
                   const pos = TOOTH_LABEL_POSITIONS[fdi];
                   if (!pos) return null;
                   const isSelected = selected.has(fdi.toString());
@@ -366,7 +442,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                       fontSize="5"
                       fontWeight={isSelected ? '800' : '600'}
                       fontFamily="system-ui, sans-serif"
-                      fill={isSelected ? '#667eea' : '#94a3b8'}
+                      fill={isSelected ? '#667eea' : 'text.disabled'}
                       style={{ pointerEvents: 'none' }}
                     >
                       {fdi}
@@ -401,7 +477,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
           </Stack>
 
           {/* Legend */}
-          <Box sx={{ mt: 2, p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>
+          <Box sx={{ mt: 2, p: 2, bgcolor: 'background.default', borderRadius: 2 }}>
             <Typography variant="caption" fontWeight={600} sx={{ display: 'block', mb: 1 }}>
               Chart Status Legend:
             </Typography>
@@ -411,15 +487,39 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 <Typography variant="caption">Selected</Typography>
               </Stack>
               <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box sx={{ width: 12, height: 12, bgcolor: '#8B5CF6', borderRadius: 0.5, opacity: 0.5 }} />
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    bgcolor: '#8B5CF6',
+                    borderRadius: 0.5,
+                    opacity: 0.5,
+                  }}
+                />
                 <Typography variant="caption">Filling</Typography>
               </Stack>
               <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box sx={{ width: 12, height: 12, bgcolor: '#F59E0B', borderRadius: 0.5, opacity: 0.5 }} />
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    bgcolor: '#F59E0B',
+                    borderRadius: 0.5,
+                    opacity: 0.5,
+                  }}
+                />
                 <Typography variant="caption">Crown</Typography>
               </Stack>
               <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box sx={{ width: 12, height: 12, bgcolor: '#9e9e9e', borderRadius: 0.5, border: '1px dashed #666' }} />
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    bgcolor: '#9e9e9e',
+                    borderRadius: 0.5,
+                    border: '1px dashed #666',
+                  }}
+                />
                 <Typography variant="caption">Missing</Typography>
               </Stack>
             </Stack>

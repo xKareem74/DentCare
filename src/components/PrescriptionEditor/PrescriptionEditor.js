@@ -17,7 +17,7 @@ import {
   Stack,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SaveIcon from '@mui/icons-material/Save';
@@ -26,49 +26,230 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import MedicationIcon from '@mui/icons-material/Medication';
 import { format, addDays } from 'date-fns';
-import { getPrescriptionTemplatesAsync, addPrescriptionTemplate, deletePrescriptionTemplate } from '../../services/database';
+import {
+  getPrescriptionTemplatesAsync,
+  addPrescriptionTemplate,
+  deletePrescriptionTemplate,
+} from '../../services/database';
 
 // Common dental medications database
 const commonMedications = [
   // Antibiotics
-  { name: 'Amoxicillin', category: 'Antibiotic', dosages: ['250mg', '500mg', '875mg'], frequencies: ['3 times daily', 'Every 8 hours'], defaultDuration: 7, instructions: 'Take with or without food. Complete the full course.', color: '#ef4444' },
-  { name: 'Augmentin (Amoxicillin/Clavulanate)', category: 'Antibiotic', dosages: ['375mg', '625mg', '1000mg'], frequencies: ['Twice daily', '3 times daily'], defaultDuration: 7, instructions: 'Take with food to reduce stomach upset. Complete the full course.', color: '#ef4444' },
-  { name: 'Metronidazole (Flagyl)', category: 'Antibiotic', dosages: ['250mg', '400mg', '500mg'], frequencies: ['3 times daily', 'Every 8 hours'], defaultDuration: 7, instructions: 'Take with food. Avoid alcohol during treatment and for 48 hours after.', color: '#ef4444' },
-  { name: 'Clindamycin', category: 'Antibiotic', dosages: ['150mg', '300mg', '450mg'], frequencies: ['3 times daily', '4 times daily', 'Every 6 hours'], defaultDuration: 7, instructions: 'Take with a full glass of water. May be taken with or without food.', color: '#ef4444' },
-  { name: 'Azithromycin (Zithromax)', category: 'Antibiotic', dosages: ['250mg', '500mg', 'Z-Pack'], frequencies: ['Once daily', 'As directed'], defaultDuration: 5, instructions: 'Take at the same time each day. May be taken with or without food.', color: '#ef4444' },
+  {
+    name: 'Amoxicillin',
+    category: 'Antibiotic',
+    dosages: ['250mg', '500mg', '875mg'],
+    frequencies: ['3 times daily', 'Every 8 hours'],
+    defaultDuration: 7,
+    instructions: 'Take with or without food. Complete the full course.',
+    color: '#ef4444',
+  },
+  {
+    name: 'Augmentin (Amoxicillin/Clavulanate)',
+    category: 'Antibiotic',
+    dosages: ['375mg', '625mg', '1000mg'],
+    frequencies: ['Twice daily', '3 times daily'],
+    defaultDuration: 7,
+    instructions: 'Take with food to reduce stomach upset. Complete the full course.',
+    color: '#ef4444',
+  },
+  {
+    name: 'Metronidazole (Flagyl)',
+    category: 'Antibiotic',
+    dosages: ['250mg', '400mg', '500mg'],
+    frequencies: ['3 times daily', 'Every 8 hours'],
+    defaultDuration: 7,
+    instructions: 'Take with food. Avoid alcohol during treatment and for 48 hours after.',
+    color: '#ef4444',
+  },
+  {
+    name: 'Clindamycin',
+    category: 'Antibiotic',
+    dosages: ['150mg', '300mg', '450mg'],
+    frequencies: ['3 times daily', '4 times daily', 'Every 6 hours'],
+    defaultDuration: 7,
+    instructions: 'Take with a full glass of water. May be taken with or without food.',
+    color: '#ef4444',
+  },
+  {
+    name: 'Azithromycin (Zithromax)',
+    category: 'Antibiotic',
+    dosages: ['250mg', '500mg', 'Z-Pack'],
+    frequencies: ['Once daily', 'As directed'],
+    defaultDuration: 5,
+    instructions: 'Take at the same time each day. May be taken with or without food.',
+    color: '#ef4444',
+  },
   // Pain Relief
-  { name: 'Ibuprofen', category: 'Pain Relief', dosages: ['200mg', '400mg', '600mg', '800mg'], frequencies: ['Every 6 hours as needed', 'Every 4-6 hours', '3 times daily'], defaultDuration: 5, instructions: 'Take with food. Do not exceed 2400mg per day.', color: '#3b82f6' },
-  { name: 'Acetaminophen (Paracetamol)', category: 'Pain Relief', dosages: ['325mg', '500mg', '650mg', '1000mg'], frequencies: ['Every 4-6 hours as needed', 'Every 6 hours', '4 times daily'], defaultDuration: 5, instructions: 'Do not exceed 3000mg per day. Avoid alcohol.', color: '#3b82f6' },
-  { name: 'Diclofenac', category: 'Pain Relief', dosages: ['25mg', '50mg', '75mg'], frequencies: ['Twice daily', '3 times daily'], defaultDuration: 5, instructions: 'Take with food. Avoid if you have stomach ulcers.', color: '#3b82f6' },
-  { name: 'Naproxen', category: 'Pain Relief', dosages: ['250mg', '500mg'], frequencies: ['Twice daily', 'Every 12 hours'], defaultDuration: 5, instructions: 'Take with food or milk. Do not exceed 1250mg per day.', color: '#3b82f6' },
-  { name: 'Tramadol', category: 'Pain Relief', dosages: ['50mg', '100mg'], frequencies: ['Every 4-6 hours as needed', '3 times daily'], defaultDuration: 5, instructions: 'May cause drowsiness. Do not drive or operate machinery.', color: '#3b82f6' },
+  {
+    name: 'Ibuprofen',
+    category: 'Pain Relief',
+    dosages: ['200mg', '400mg', '600mg', '800mg'],
+    frequencies: ['Every 6 hours as needed', 'Every 4-6 hours', '3 times daily'],
+    defaultDuration: 5,
+    instructions: 'Take with food. Do not exceed 2400mg per day.',
+    color: '#3b82f6',
+  },
+  {
+    name: 'Acetaminophen (Paracetamol)',
+    category: 'Pain Relief',
+    dosages: ['325mg', '500mg', '650mg', '1000mg'],
+    frequencies: ['Every 4-6 hours as needed', 'Every 6 hours', '4 times daily'],
+    defaultDuration: 5,
+    instructions: 'Do not exceed 3000mg per day. Avoid alcohol.',
+    color: '#3b82f6',
+  },
+  {
+    name: 'Diclofenac',
+    category: 'Pain Relief',
+    dosages: ['25mg', '50mg', '75mg'],
+    frequencies: ['Twice daily', '3 times daily'],
+    defaultDuration: 5,
+    instructions: 'Take with food. Avoid if you have stomach ulcers.',
+    color: '#3b82f6',
+  },
+  {
+    name: 'Naproxen',
+    category: 'Pain Relief',
+    dosages: ['250mg', '500mg'],
+    frequencies: ['Twice daily', 'Every 12 hours'],
+    defaultDuration: 5,
+    instructions: 'Take with food or milk. Do not exceed 1250mg per day.',
+    color: '#3b82f6',
+  },
+  {
+    name: 'Tramadol',
+    category: 'Pain Relief',
+    dosages: ['50mg', '100mg'],
+    frequencies: ['Every 4-6 hours as needed', '3 times daily'],
+    defaultDuration: 5,
+    instructions: 'May cause drowsiness. Do not drive or operate machinery.',
+    color: '#3b82f6',
+  },
   // Mouth Rinses
-  { name: 'Chlorhexidine Gluconate 0.12%', category: 'Mouth Rinse', dosages: ['15ml'], frequencies: ['Twice daily', 'After brushing morning and night'], defaultDuration: 14, instructions: 'Rinse for 30 seconds then spit. Do not swallow. Do not eat or drink for 30 minutes after.', color: '#10b981' },
-  { name: 'Orovex H (Chlorhexidine + Hydrogen Peroxide)', category: 'Mouth Rinse', dosages: ['15ml', '125ml bottle', '250ml bottle'], frequencies: ['Twice daily', '3 times daily', 'After meals'], defaultDuration: 14, instructions: 'Rinse for 30-60 seconds then spit. Do not swallow.', color: '#10b981' },
-  { name: 'Orovex (Chlorhexidine 0.2%)', category: 'Mouth Rinse', dosages: ['10ml', '15ml', '200ml bottle'], frequencies: ['Twice daily', 'Morning and night'], defaultDuration: 14, instructions: 'Rinse for 1 minute then spit. Do not swallow. Use undiluted.', color: '#10b981' },
-  { name: 'Tantum Verde (Benzydamine)', category: 'Mouth Rinse', dosages: ['15ml'], frequencies: ['Every 1.5-3 hours', '3-4 times daily'], defaultDuration: 7, instructions: 'Gargle and rinse for 30 seconds. Can be diluted with water if stinging occurs.', color: '#10b981' },
+  {
+    name: 'Chlorhexidine Gluconate 0.12%',
+    category: 'Mouth Rinse',
+    dosages: ['15ml'],
+    frequencies: ['Twice daily', 'After brushing morning and night'],
+    defaultDuration: 14,
+    instructions:
+      'Rinse for 30 seconds then spit. Do not swallow. Do not eat or drink for 30 minutes after.',
+    color: '#10b981',
+  },
+  {
+    name: 'Orovex H (Chlorhexidine + Hydrogen Peroxide)',
+    category: 'Mouth Rinse',
+    dosages: ['15ml', '125ml bottle', '250ml bottle'],
+    frequencies: ['Twice daily', '3 times daily', 'After meals'],
+    defaultDuration: 14,
+    instructions: 'Rinse for 30-60 seconds then spit. Do not swallow.',
+    color: '#10b981',
+  },
+  {
+    name: 'Orovex (Chlorhexidine 0.2%)',
+    category: 'Mouth Rinse',
+    dosages: ['10ml', '15ml', '200ml bottle'],
+    frequencies: ['Twice daily', 'Morning and night'],
+    defaultDuration: 14,
+    instructions: 'Rinse for 1 minute then spit. Do not swallow. Use undiluted.',
+    color: '#10b981',
+  },
+  {
+    name: 'Tantum Verde (Benzydamine)',
+    category: 'Mouth Rinse',
+    dosages: ['15ml'],
+    frequencies: ['Every 1.5-3 hours', '3-4 times daily'],
+    defaultDuration: 7,
+    instructions: 'Gargle and rinse for 30 seconds. Can be diluted with water if stinging occurs.',
+    color: '#10b981',
+  },
   // Steroids
-  { name: 'Prednisone', category: 'Steroid', dosages: ['5mg', '10mg', '20mg', '40mg'], frequencies: ['Once daily', 'As directed'], defaultDuration: 5, instructions: 'Take with food. Follow dosing schedule exactly. Do not stop abruptly.', color: '#f59e0b' },
-  { name: 'Dexamethasone', category: 'Steroid', dosages: ['0.5mg', '2mg', '4mg', '8mg'], frequencies: ['Once daily', 'Twice daily', 'As directed'], defaultDuration: 5, instructions: 'Take with food. Follow dosing schedule exactly.', color: '#f59e0b' },
+  {
+    name: 'Prednisone',
+    category: 'Steroid',
+    dosages: ['5mg', '10mg', '20mg', '40mg'],
+    frequencies: ['Once daily', 'As directed'],
+    defaultDuration: 5,
+    instructions: 'Take with food. Follow dosing schedule exactly. Do not stop abruptly.',
+    color: '#f59e0b',
+  },
+  {
+    name: 'Dexamethasone',
+    category: 'Steroid',
+    dosages: ['0.5mg', '2mg', '4mg', '8mg'],
+    frequencies: ['Once daily', 'Twice daily', 'As directed'],
+    defaultDuration: 5,
+    instructions: 'Take with food. Follow dosing schedule exactly.',
+    color: '#f59e0b',
+  },
   // Topical
-  { name: 'Orajel (Benzocaine)', category: 'Topical', dosages: ['10%', '20%'], frequencies: ['Apply as needed', 'Up to 4 times daily'], defaultDuration: 7, instructions: 'Apply small amount to affected area. Do not swallow.', color: '#8b5cf6' },
-  { name: 'Kenacomb (Triamcinolone + Neomycin)', category: 'Topical', dosages: ['Apply thinly'], frequencies: ['2-3 times daily', 'After meals and at bedtime'], defaultDuration: 7, instructions: 'Apply thin layer to affected area.', color: '#8b5cf6' },
+  {
+    name: 'Orajel (Benzocaine)',
+    category: 'Topical',
+    dosages: ['10%', '20%'],
+    frequencies: ['Apply as needed', 'Up to 4 times daily'],
+    defaultDuration: 7,
+    instructions: 'Apply small amount to affected area. Do not swallow.',
+    color: '#8b5cf6',
+  },
+  {
+    name: 'Kenacomb (Triamcinolone + Neomycin)',
+    category: 'Topical',
+    dosages: ['Apply thinly'],
+    frequencies: ['2-3 times daily', 'After meals and at bedtime'],
+    defaultDuration: 7,
+    instructions: 'Apply thin layer to affected area.',
+    color: '#8b5cf6',
+  },
   // Antifungal
-  { name: 'Nystatin Oral Suspension', category: 'Antifungal', dosages: ['100,000 units/ml', '5ml'], frequencies: ['4 times daily', 'After meals and at bedtime'], defaultDuration: 14, instructions: 'Swish in mouth for as long as possible before swallowing.', color: '#ec4899' },
-  { name: 'Fluconazole', category: 'Antifungal', dosages: ['50mg', '100mg', '150mg', '200mg'], frequencies: ['Once daily', 'As directed'], defaultDuration: 14, instructions: 'Take with or without food. Complete the full course.', color: '#ec4899' },
+  {
+    name: 'Nystatin Oral Suspension',
+    category: 'Antifungal',
+    dosages: ['100,000 units/ml', '5ml'],
+    frequencies: ['4 times daily', 'After meals and at bedtime'],
+    defaultDuration: 14,
+    instructions: 'Swish in mouth for as long as possible before swallowing.',
+    color: '#ec4899',
+  },
+  {
+    name: 'Fluconazole',
+    category: 'Antifungal',
+    dosages: ['50mg', '100mg', '150mg', '200mg'],
+    frequencies: ['Once daily', 'As directed'],
+    defaultDuration: 14,
+    instructions: 'Take with or without food. Complete the full course.',
+    color: '#ec4899',
+  },
   // Supplements
-  { name: 'Vitamin C', category: 'Supplement', dosages: ['500mg', '1000mg'], frequencies: ['Once daily', 'Twice daily'], defaultDuration: 30, instructions: 'Take with food. Helps with healing.', color: '#f97316' },
-  { name: 'Calcium + Vitamin D', category: 'Supplement', dosages: ['500mg/400IU', '600mg/400IU'], frequencies: ['Once daily', 'Twice daily'], defaultDuration: 30, instructions: 'Take with food for better absorption.', color: '#f97316' }
+  {
+    name: 'Vitamin C',
+    category: 'Supplement',
+    dosages: ['500mg', '1000mg'],
+    frequencies: ['Once daily', 'Twice daily'],
+    defaultDuration: 30,
+    instructions: 'Take with food. Helps with healing.',
+    color: '#f97316',
+  },
+  {
+    name: 'Calcium + Vitamin D',
+    category: 'Supplement',
+    dosages: ['500mg/400IU', '600mg/400IU'],
+    frequencies: ['Once daily', 'Twice daily'],
+    defaultDuration: 30,
+    instructions: 'Take with food for better absorption.',
+    color: '#f97316',
+  },
 ];
 
 const categoryColors = {
-  'Antibiotic': '#ef4444',
+  Antibiotic: '#ef4444',
   'Pain Relief': '#3b82f6',
   'Mouth Rinse': '#10b981',
-  'Steroid': '#f59e0b',
-  'Topical': '#8b5cf6',
-  'Antifungal': '#ec4899',
-  'Supplement': '#f97316'
+  Steroid: '#f59e0b',
+  Topical: '#8b5cf6',
+  Antifungal: '#ec4899',
+  Supplement: '#f97316',
 };
 
 const emptyMedication = {
@@ -76,7 +257,7 @@ const emptyMedication = {
   dosage: '',
   frequency: '',
   duration: 7,
-  instructions: ''
+  instructions: '',
 };
 
 function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
@@ -104,13 +285,16 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
   useEffect(() => {
     if (editPrescription) {
       // When editing, load the single medication
-      setMedications([{
-        medication: editPrescription.medication || '',
-        dosage: editPrescription.dosage || '',
-        frequency: editPrescription.frequency || '',
-        duration: calculateDurationFromDates(editPrescription.start_date, editPrescription.end_date) || 7,
-        instructions: editPrescription.instructions || ''
-      }]);
+      setMedications([
+        {
+          medication: editPrescription.medication || '',
+          dosage: editPrescription.dosage || '',
+          frequency: editPrescription.frequency || '',
+          duration:
+            calculateDurationFromDates(editPrescription.start_date, editPrescription.end_date) || 7,
+          instructions: editPrescription.instructions || '',
+        },
+      ]);
       setPrescriptionDate(editPrescription.start_date || format(new Date(), 'yyyy-MM-dd'));
     } else {
       setMedications([]);
@@ -139,7 +323,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
       dosage: med.dosages[0],
       frequency: med.frequencies[0],
       duration: med.defaultDuration,
-      instructions: med.instructions
+      instructions: med.instructions,
     });
   };
 
@@ -166,7 +350,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
     const med = medications[index];
     setCurrentMed({ ...med });
     setEditingIndex(index);
-    const existingMed = commonMedications.find(m => m.name === med.medication);
+    const existingMed = commonMedications.find((m) => m.name === med.medication);
     setSelectedMed(existingMed || null);
   };
 
@@ -188,7 +372,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
       dosage: currentMed.dosage,
       frequency: currentMed.frequency,
       instructions: currentMed.instructions,
-      duration_days: currentMed.duration || 7
+      duration_days: currentMed.duration || 7,
     });
 
     getPrescriptionTemplatesAsync().then(setTemplates);
@@ -202,9 +386,9 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
       dosage: template.dosage,
       frequency: template.frequency,
       duration: template.duration_days || 7,
-      instructions: template.instructions
+      instructions: template.instructions,
     });
-    const existingMed = commonMedications.find(m => m.name === template.medication);
+    const existingMed = commonMedications.find((m) => m.name === template.medication);
     setSelectedMed(existingMed || null);
     setTemplateMenuAnchor(null);
   };
@@ -239,7 +423,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
         frequency: med.frequency,
         start_date: startDate,
         end_date: endDate,
-        instructions: med.instructions
+        instructions: med.instructions,
       };
 
       if (isEditMode && index === 0) {
@@ -263,7 +447,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
   };
 
   const getMedCategoryColor = (medName) => {
-    const med = commonMedications.find(m => m.name === medName);
+    const med = commonMedications.find((m) => m.name === medName);
     return med ? categoryColors[med.category] : '#64748b';
   };
 
@@ -308,7 +492,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
                       p: 1.5,
                       bgcolor: editingIndex === index ? '#fef3c7' : '#f0fdf4',
                       borderColor: editingIndex === index ? '#f59e0b' : '#86efac',
-                      borderWidth: editingIndex === index ? 2 : 1
+                      borderWidth: editingIndex === index ? 2 : 1,
                     }}
                   >
                     <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -321,7 +505,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
                             bgcolor: getMedCategoryColor(med.medication),
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'center'
+                            justifyContent: 'center',
                           }}
                         >
                           <MedicationIcon sx={{ color: 'white', fontSize: 18 }} />
@@ -331,9 +515,21 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
                             {med.medication}
                           </Typography>
                           <Stack direction="row" spacing={1}>
-                            <Chip label={med.dosage} size="small" sx={{ height: 20, fontSize: 11 }} />
-                            <Chip label={med.frequency} size="small" sx={{ height: 20, fontSize: 11 }} />
-                            <Chip label={`${med.duration} days`} size="small" sx={{ height: 20, fontSize: 11, bgcolor: '#fef3c7' }} />
+                            <Chip
+                              label={med.dosage}
+                              size="small"
+                              sx={{ height: 20, fontSize: 11 }}
+                            />
+                            <Chip
+                              label={med.frequency}
+                              size="small"
+                              sx={{ height: 20, fontSize: 11 }}
+                            />
+                            <Chip
+                              label={`${med.duration} days`}
+                              size="small"
+                              sx={{ height: 20, fontSize: 11, bgcolor: '#fef3c7' }}
+                            />
                           </Stack>
                         </Box>
                       </Stack>
@@ -341,7 +537,11 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
                         <IconButton size="small" onClick={() => handleEditMedication(index)}>
                           <EditIcon fontSize="small" />
                         </IconButton>
-                        <IconButton size="small" color="error" onClick={() => handleRemoveMedication(index)}>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => handleRemoveMedication(index)}
+                        >
                           <DeleteIcon fontSize="small" />
                         </IconButton>
                       </Stack>
@@ -354,7 +554,15 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
           )}
 
           {/* Add Medication Form */}
-          <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2, border: '1px solid #e2e8f0' }}>
+          <Box
+            sx={{
+              p: 2,
+              bgcolor: 'background.default',
+              borderRadius: 2,
+              border: '1px solid',
+              borderColor: 'divider',
+            }}
+          >
             <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>
               {editingIndex !== null ? 'Edit Medication' : 'Add Medication'}
             </Typography>
@@ -373,33 +581,52 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
               }}
               filterOptions={(options, { inputValue }) => {
                 const searchLower = inputValue.toLowerCase();
-                return options.filter(opt =>
-                  opt.name.toLowerCase().includes(searchLower) ||
-                  opt.category.toLowerCase().includes(searchLower)
+                return options.filter(
+                  (opt) =>
+                    opt.name.toLowerCase().includes(searchLower) ||
+                    opt.category.toLowerCase().includes(searchLower)
                 );
               }}
               groupBy={(option) => option.category}
               renderInput={(params) => (
-                <TextField
-                  {...params}
-                  placeholder="Search medications..."
-                  size="small"
-                />
+                <TextField {...params} placeholder="Search medications..." size="small" />
               )}
               renderOption={(props, option) => (
                 <Box component="li" {...props} key={option.name}>
                   <Stack direction="row" spacing={1.5} alignItems="center">
-                    <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: categoryColors[option.category] }} />
+                    <Box
+                      sx={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        bgcolor: categoryColors[option.category],
+                      }}
+                    />
                     <Box>
-                      <Typography variant="body2" fontWeight={500}>{option.name}</Typography>
-                      <Typography variant="caption" color="text.secondary">{option.dosages.slice(0, 3).join(', ')}</Typography>
+                      <Typography variant="body2" fontWeight={500}>
+                        {option.name}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {option.dosages.slice(0, 3).join(', ')}
+                      </Typography>
                     </Box>
                   </Stack>
                 </Box>
               )}
               renderGroup={(params) => (
                 <Box key={params.key}>
-                  <Typography variant="caption" sx={{ px: 2, py: 0.5, display: 'block', bgcolor: '#f1f5f9', color: categoryColors[params.group], fontWeight: 600, textTransform: 'uppercase' }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      px: 2,
+                      py: 0.5,
+                      display: 'block',
+                      bgcolor: 'action.hover',
+                      color: categoryColors[params.group],
+                      fontWeight: 600,
+                      textTransform: 'uppercase',
+                    }}
+                  >
                     {params.group}
                   </Typography>
                   {params.children}
@@ -420,11 +647,14 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
                   onClick={() => handleMedicationSelect(med)}
                   sx={{
                     fontSize: 11,
-                    bgcolor: selectedMed?.name === med.name ? `${med.color}30` : `${categoryColors[med.category]}10`,
+                    bgcolor:
+                      selectedMed?.name === med.name
+                        ? `${med.color}30`
+                        : `${categoryColors[med.category]}10`,
                     color: categoryColors[med.category],
                     border: selectedMed?.name === med.name ? `2px solid ${med.color}` : 'none',
                     cursor: 'pointer',
-                    '&:hover': { bgcolor: `${categoryColors[med.category]}20` }
+                    '&:hover': { bgcolor: `${categoryColors[med.category]}20` },
                   }}
                 />
               ))}
@@ -467,7 +697,9 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
                     onChange={(e, val) => setCurrentMed({ ...currentMed, frequency: val || '' })}
                     options={selectedMed.frequencies}
                     freeSolo
-                    renderInput={(params) => <TextField {...params} label="Frequency" size="small" />}
+                    renderInput={(params) => (
+                      <TextField {...params} label="Frequency" size="small" />
+                    )}
                   />
                 ) : (
                   <TextField
@@ -484,7 +716,9 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
                   label="Duration (days)"
                   type="number"
                   value={currentMed.duration}
-                  onChange={(e) => setCurrentMed({ ...currentMed, duration: parseInt(e.target.value) || 7 })}
+                  onChange={(e) =>
+                    setCurrentMed({ ...currentMed, duration: parseInt(e.target.value) || 7 })
+                  }
                   fullWidth
                   size="small"
                   inputProps={{ min: 1 }}
@@ -513,7 +747,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
               sx={{
                 mt: 2,
                 bgcolor: editingIndex !== null ? '#f59e0b' : '#10b981',
-                '&:hover': { bgcolor: editingIndex !== null ? '#d97706' : '#059669' }
+                '&:hover': { bgcolor: editingIndex !== null ? '#d97706' : '#059669' },
               }}
             >
               {editingIndex !== null ? 'Update Medication' : 'Add to Prescription'}
@@ -555,7 +789,9 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
             disabled={medications.length === 0 && (!currentMed.medication || !currentMed.dosage)}
             sx={{ bgcolor: '#8b5cf6', '&:hover': { bgcolor: '#7c3aed' } }}
           >
-            {isEditMode ? 'Save Changes' : `Create Prescription${medications.length > 0 ? ` (${medications.length + (currentMed.medication && currentMed.dosage ? 1 : 0)})` : ''}`}
+            {isEditMode
+              ? 'Save Changes'
+              : `Create Prescription${medications.length > 0 ? ` (${medications.length + (currentMed.medication && currentMed.dosage ? 1 : 0)})` : ''}`}
           </Button>
         </Stack>
       </DialogActions>
@@ -570,13 +806,30 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
           <MenuItem disabled>No templates saved</MenuItem>
         ) : (
           templates.map((template) => (
-            <MenuItem key={template.id} onClick={() => handleLoadTemplate(template)} sx={{ minWidth: 250 }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ width: '100%' }}>
+            <MenuItem
+              key={template.id}
+              onClick={() => handleLoadTemplate(template)}
+              sx={{ minWidth: 250 }}
+            >
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="center"
+                sx={{ width: '100%' }}
+              >
                 <Box>
-                  <Typography variant="body2" fontWeight={500}>{template.name}</Typography>
-                  <Typography variant="caption" color="text.secondary">{template.medication} - {template.dosage}</Typography>
+                  <Typography variant="body2" fontWeight={500}>
+                    {template.name}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {template.medication} - {template.dosage}
+                  </Typography>
                 </Box>
-                <IconButton size="small" onClick={(e) => handleDeleteTemplate(e, template.id)} sx={{ ml: 1 }}>
+                <IconButton
+                  size="small"
+                  onClick={(e) => handleDeleteTemplate(e, template.id)}
+                  sx={{ ml: 1 }}
+                >
                   <DeleteIcon fontSize="small" />
                 </IconButton>
               </Stack>
@@ -586,7 +839,12 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription }) {
       </Menu>
 
       {/* Save Template Dialog */}
-      <Dialog open={showSaveTemplate} onClose={() => setShowSaveTemplate(false)} maxWidth="xs" fullWidth>
+      <Dialog
+        open={showSaveTemplate}
+        onClose={() => setShowSaveTemplate(false)}
+        maxWidth="xs"
+        fullWidth
+      >
         <DialogTitle>Save as Template</DialogTitle>
         <DialogContent>
           <TextField

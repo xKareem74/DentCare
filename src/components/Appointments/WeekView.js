@@ -103,7 +103,7 @@ function WeekView({
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
         <IconButton
           onClick={() => onWeekChange(subWeeks(currentWeekStart, 1))}
-          sx={{ bgcolor: '#f8fafc', '&:hover': { bgcolor: '#f1f5f9' } }}
+          sx={{ bgcolor: 'background.default', '&:hover': { bgcolor: 'action.hover' } }}
         >
           <ChevronLeftIcon />
         </IconButton>
@@ -112,7 +112,7 @@ function WeekView({
         </Typography>
         <IconButton
           onClick={() => onWeekChange(addWeeks(currentWeekStart, 1))}
-          sx={{ bgcolor: '#f8fafc', '&:hover': { bgcolor: '#f1f5f9' } }}
+          sx={{ bgcolor: 'background.default', '&:hover': { bgcolor: 'action.hover' } }}
         >
           <ChevronRightIcon />
         </IconButton>
@@ -120,22 +120,29 @@ function WeekView({
 
       {/* Time Grid */}
       <Box
-        sx={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 3, bgcolor: 'white' }}
+        sx={{
+          overflowX: 'auto',
+          border: '1px solid',
+          borderColor: 'divider',
+          borderRadius: 3,
+          bgcolor: 'background.paper',
+        }}
       >
         {/* Day Column Headers */}
         <Box
           sx={{
             display: 'grid',
             gridTemplateColumns: '60px repeat(7, 1fr)',
-            borderBottom: '2px solid #e2e8f0',
+            borderBottom: '2px solid',
+            borderColor: 'divider',
             position: 'sticky',
             top: 0,
-            bgcolor: 'white',
+            bgcolor: 'background.paper',
             zIndex: 2,
           }}
         >
           {/* Empty corner cell */}
-          <Box sx={{ p: 1, borderRight: '1px solid #e2e8f0' }} />
+          <Box sx={{ p: 1, borderRight: '1px solid', borderColor: 'divider' }} />
           {weekDays.map((day) => {
             const dateStr = format(day, 'yyyy-MM-dd');
             const today = isToday(day);
@@ -148,7 +155,8 @@ function WeekView({
                   p: 1.5,
                   textAlign: 'center',
                   cursor: 'pointer',
-                  borderRight: '1px solid #f1f5f9',
+                  borderRight: '1px solid',
+                  borderColor: 'divider',
                   bgcolor: selected ? '#f5f3ff' : today ? '#fafafe' : 'transparent',
                   borderBottom: selected
                     ? '3px solid #8b5cf6'
@@ -156,7 +164,7 @@ function WeekView({
                       ? '3px solid #c4b5fd'
                       : '3px solid transparent',
                   transition: 'all 0.15s ease',
-                  '&:hover': { bgcolor: '#f8fafc' },
+                  '&:hover': { bgcolor: 'background.default' },
                 }}
               >
                 <Typography
@@ -165,7 +173,7 @@ function WeekView({
                     fontWeight: 600,
                     fontSize: 11,
                     textTransform: 'uppercase',
-                    color: selected ? '#7c3aed' : today ? '#8b5cf6' : '#94a3b8',
+                    color: selected ? '#7c3aed' : today ? '#8b5cf6' : 'text.disabled',
                     letterSpacing: 0.5,
                   }}
                 >
@@ -214,8 +222,9 @@ function WeekView({
                 <Box
                   sx={{
                     height: HOUR_HEIGHT,
-                    borderRight: '1px solid #e2e8f0',
-                    borderBottom: '1px solid #f1f5f9',
+                    borderRight: '1px solid',
+                    borderColor: 'divider',
+                    borderBottom: '1px solid',
                     display: 'flex',
                     alignItems: 'flex-start',
                     justifyContent: 'flex-end',
@@ -225,7 +234,7 @@ function WeekView({
                 >
                   <Typography
                     variant="caption"
-                    sx={{ fontSize: 10, color: '#94a3b8', fontWeight: 500 }}
+                    sx={{ fontSize: 10, color: 'text.disabled', fontWeight: 500 }}
                   >
                     {formatHourLabel(hour)}
                   </Typography>
@@ -240,8 +249,9 @@ function WeekView({
                       key={`${dateStr}-${hour}`}
                       sx={{
                         height: HOUR_HEIGHT,
-                        borderRight: '1px solid #f1f5f9',
-                        borderBottom: '1px solid #f1f5f9',
+                        borderRight: '1px solid',
+                        borderColor: 'divider',
+                        borderBottom: '1px solid',
                         position: 'relative',
                         bgcolor: selected
                           ? 'rgba(139,92,246,0.03)'
@@ -442,7 +452,7 @@ function WeekView({
                                       sx={{
                                         fontSize: 10,
                                         fontWeight: 600,
-                                        color: '#64748b',
+                                        color: 'text.secondary',
                                         lineHeight: 1.2,
                                       }}
                                     >
@@ -467,7 +477,7 @@ function WeekView({
                                     sx={{
                                       fontSize: 11,
                                       fontWeight: 700,
-                                      color: '#1e293b',
+                                      color: 'text.primary',
                                       lineHeight: 1.3,
                                       mt: 0.25,
                                     }}

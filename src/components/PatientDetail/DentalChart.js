@@ -648,7 +648,7 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
       <div
         style={{
           position: 'relative',
-          background: 'white',
+          background: 'background.paper',
           borderRadius: 10,
           padding: '10px 14px',
           boxShadow: '0 10px 40px rgba(0,0,0,0.15), 0 0 1px rgba(0,0,0,0.1)',
@@ -1298,7 +1298,7 @@ function DentalChart({ patientId }) {
   }
 
   return (
-    <Box sx={{ background: 'white', borderRadius: 4, p: 3 }}>
+    <Box sx={{ background: 'background.paper', borderRadius: 4, p: 3 }}>
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Box>

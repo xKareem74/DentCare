@@ -88,7 +88,7 @@ function MonthlyChart({ months }) {
   return (
     <Card sx={{ borderRadius: 3, mb: 3 }}>
       <CardContent sx={{ p: 0 }}>
-        <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+        <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Box>
               <Typography variant="subtitle1" fontWeight={700}>
@@ -196,7 +196,7 @@ function MonthRow({ month, onExport }) {
     <>
       <TableRow
         hover
-        sx={{ cursor: 'pointer', '&:hover': { bgcolor: '#fafafa' } }}
+        sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'background.default' } }}
         onClick={() => setOpen((s) => !s)}
       >
         <TableCell padding="checkbox">
@@ -227,7 +227,7 @@ function MonthRow({ month, onExport }) {
           <Typography
             variant="body2"
             fontWeight={600}
-            sx={{ color: month.outstanding > 0 ? '#dc2626' : '#94a3b8' }}
+            sx={{ color: month.outstanding > 0 ? '#dc2626' : 'text.disabled' }}
           >
             {fmtAmt(month.outstanding)}
           </Typography>
@@ -241,7 +241,13 @@ function MonthRow({ month, onExport }) {
               </Typography>
             </Stack>
             <Box
-              sx={{ height: 6, bgcolor: '#f1f5f9', borderRadius: 3, overflow: 'hidden', width: 80 }}
+              sx={{
+                height: 6,
+                bgcolor: 'action.hover',
+                borderRadius: 3,
+                overflow: 'hidden',
+                width: 80,
+              }}
             >
               <motion.div
                 initial={{ width: 0 }}
@@ -267,7 +273,7 @@ function MonthRow({ month, onExport }) {
                 e.stopPropagation();
                 onExport(month);
               }}
-              sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}
+              sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'divider' } }}
             >
               <FileDownloadIcon sx={{ fontSize: 16 }} />
             </IconButton>
@@ -279,7 +285,15 @@ function MonthRow({ month, onExport }) {
       <TableRow>
         <TableCell colSpan={8} sx={{ p: 0, border: 0 }}>
           <Collapse in={open} timeout="auto">
-            <Box sx={{ px: 3, py: 2, bgcolor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+            <Box
+              sx={{
+                px: 3,
+                py: 2,
+                bgcolor: 'background.default',
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
               {month.items.length === 0 ? (
                 <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
                   No items for this month.
@@ -288,37 +302,37 @@ function MonthRow({ month, onExport }) {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}>
+                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}>
                         Patient
                       </TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}>
+                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}>
                         Description
                       </TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}>
+                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}>
                         Category
                       </TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}>
+                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}>
                         Service Date
                       </TableCell>
                       <TableCell
                         align="right"
-                        sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}
+                        sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
                       >
                         Amount
                       </TableCell>
                       <TableCell
                         align="right"
-                        sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}
+                        sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
                       >
                         Paid
                       </TableCell>
                       <TableCell
                         align="right"
-                        sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}
+                        sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
                       >
                         Remaining
                       </TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}>
+                      <TableCell sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}>
                         Status
                       </TableCell>
                     </TableRow>
@@ -531,7 +545,7 @@ function MonthlyBreakdown({ items }) {
   if (items.length === 0) {
     return (
       <Box sx={{ py: 8, textAlign: 'center' }}>
-        <ReceiptLongIcon sx={{ fontSize: 56, color: '#e2e8f0', mb: 1 }} />
+        <ReceiptLongIcon sx={{ fontSize: 56, color: 'divider', mb: 1 }} />
         <Typography color="text.secondary">No billing data yet</Typography>
       </Box>
     );
@@ -551,7 +565,7 @@ function MonthlyBreakdown({ items }) {
 
       {/* Month-by-month table */}
       <Card sx={{ borderRadius: 3, overflow: 'hidden' }}>
-        <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+        <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Box>
               <Typography variant="subtitle1" fontWeight={700}>
@@ -574,13 +588,13 @@ function MonthlyBreakdown({ items }) {
         <TableContainer>
           <Table>
             <TableHead>
-              <TableRow sx={{ bgcolor: '#f8fafc' }}>
+              <TableRow sx={{ bgcolor: 'background.default' }}>
                 <TableCell width={40} />
                 <TableCell
                   sx={{
                     fontWeight: 700,
                     fontSize: 11,
-                    color: '#64748b',
+                    color: 'text.secondary',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -591,7 +605,7 @@ function MonthlyBreakdown({ items }) {
                   sx={{
                     fontWeight: 700,
                     fontSize: 11,
-                    color: '#64748b',
+                    color: 'text.secondary',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -602,7 +616,7 @@ function MonthlyBreakdown({ items }) {
                   sx={{
                     fontWeight: 700,
                     fontSize: 11,
-                    color: '#64748b',
+                    color: 'text.secondary',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -613,7 +627,7 @@ function MonthlyBreakdown({ items }) {
                   sx={{
                     fontWeight: 700,
                     fontSize: 11,
-                    color: '#64748b',
+                    color: 'text.secondary',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -623,7 +637,7 @@ function MonthlyBreakdown({ items }) {
                   sx={{
                     fontWeight: 700,
                     fontSize: 11,
-                    color: '#64748b',
+                    color: 'text.secondary',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -634,7 +648,7 @@ function MonthlyBreakdown({ items }) {
                   sx={{
                     fontWeight: 700,
                     fontSize: 11,
-                    color: '#64748b',
+                    color: 'text.secondary',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -645,7 +659,7 @@ function MonthlyBreakdown({ items }) {
                   sx={{
                     fontWeight: 700,
                     fontSize: 11,
-                    color: '#64748b',
+                    color: 'text.secondary',
                     textTransform: 'uppercase',
                   }}
                 >

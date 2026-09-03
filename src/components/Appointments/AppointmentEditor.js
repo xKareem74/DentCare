@@ -458,7 +458,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
   // Get category color helper
   const getCatColor = (catName) => {
     const cat = procedureCategories.find((c) => c.name === catName);
-    return cat ? cat.color : '#64748b';
+    return cat ? cat.color : 'text.secondary';
   };
 
   return (
@@ -536,7 +536,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
           </Stack>
         </Box>
 
-        <DialogContent sx={{ p: 3, bgcolor: '#fafafa' }}>
+        <DialogContent sx={{ p: 3, bgcolor: 'background.default' }}>
           <Stack spacing={0}>
             {error && (
               <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>
@@ -598,12 +598,12 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                         ...params.InputProps,
                         startAdornment: (
                           <>
-                            <PersonIcon sx={{ color: '#94a3b8', mr: 1, fontSize: 18 }} />
+                            <PersonIcon sx={{ color: 'text.disabled', mr: 1, fontSize: 18 }} />
                             {params.InputProps.startAdornment}
                           </>
                         ),
                       }}
-                      sx={{ bgcolor: 'white', borderRadius: 1 }}
+                      sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                     />
                   )}
                   fullWidth
@@ -628,7 +628,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                       value={form.provider_id}
                       label="Provider (Optional)"
                       onChange={(e) => setForm({ ...form, provider_id: e.target.value })}
-                      sx={{ bgcolor: 'white' }}
+                      sx={{ bgcolor: 'background.paper' }}
                     >
                       <MenuItem value="">
                         <em>No provider assigned</em>
@@ -677,7 +677,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                     fullWidth
                     required
                     size="small"
-                    sx={{ bgcolor: 'white', borderRadius: 1 }}
+                    sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                   />
                   <TextField
                     label="Duration (minutes)"
@@ -689,7 +689,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                     inputProps={{ min: 5 }}
                     fullWidth
                     size="small"
-                    sx={{ bgcolor: 'white', borderRadius: 1 }}
+                    sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                   />
                 </Stack>
 
@@ -728,8 +728,9 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                       sx={{
                         px: 2,
                         py: 0.75,
-                        bgcolor: '#f8fafc',
-                        borderBottom: '1px solid #f1f5f9',
+                        bgcolor: 'background.default',
+                        borderBottom: '1px solid',
+                        borderColor: 'divider',
                         position: 'sticky',
                         top: -8,
                         zIndex: 1,
@@ -788,12 +789,14 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                       ...params.InputProps,
                       startAdornment: (
                         <>
-                          <MedicalServicesIcon sx={{ color: '#94a3b8', mr: 1, fontSize: 18 }} />
+                          <MedicalServicesIcon
+                            sx={{ color: 'text.disabled', mr: 1, fontSize: 18 }}
+                          />
                           {params.InputProps.startAdornment}
                         </>
                       ),
                     }}
-                    sx={{ bgcolor: 'white', borderRadius: 1 }}
+                    sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                   />
                 )}
                 fullWidth
@@ -843,7 +846,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                     value={form.status}
                     label="Status"
                     onChange={(e) => setForm({ ...form, status: e.target.value })}
-                    sx={{ bgcolor: 'white' }}
+                    sx={{ bgcolor: 'background.paper' }}
                   >
                     <MenuItem value="scheduled">Scheduled</MenuItem>
                     <MenuItem value="in-progress">In Progress</MenuItem>
@@ -874,7 +877,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                   minRows={2}
                   fullWidth
                   size="small"
-                  sx={{ bgcolor: 'white', borderRadius: 1 }}
+                  sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                 />
               </Stack>
             </Box>
@@ -886,7 +889,13 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                 <Box sx={{ mb: 3 }}>
                   <SectionHeader icon={EventRepeatIcon} label="Recurring" />
                   <Box
-                    sx={{ p: 2, bgcolor: 'white', borderRadius: 2, border: '1px solid #e2e8f0' }}
+                    sx={{
+                      p: 2,
+                      bgcolor: 'background.paper',
+                      borderRadius: 2,
+                      border: '1px solid',
+                      borderColor: 'divider',
+                    }}
                   >
                     <FormControlLabel
                       control={
@@ -984,7 +993,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                                 <Chip
                                   label={`+${recurringDates.length - 8} more`}
                                   size="small"
-                                  sx={{ fontSize: 11, height: 22, bgcolor: '#f1f5f9' }}
+                                  sx={{ fontSize: 11, height: 22, bgcolor: 'action.hover' }}
                                 />
                               )}
                             </Stack>
@@ -1002,7 +1011,15 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               <Divider sx={{ mb: 3 }} />
               <Box sx={{ mb: 3 }}>
                 <SectionHeader icon={ReceiptIcon} label="Billing" />
-                <Box sx={{ p: 2, bgcolor: 'white', borderRadius: 2, border: '1px solid #e2e8f0' }}>
+                <Box
+                  sx={{
+                    p: 2,
+                    bgcolor: 'background.paper',
+                    borderRadius: 2,
+                    border: '1px solid',
+                    borderColor: 'divider',
+                  }}
+                >
                   <FormControlLabel
                     control={
                       <Checkbox
@@ -1022,7 +1039,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                       size="small"
                       fullWidth
                       inputProps={{ min: 0, step: 0.01 }}
-                      sx={{ mt: 1.5, bgcolor: 'white' }}
+                      sx={{ mt: 1.5, bgcolor: 'background.paper' }}
                     />
                     {form.procedure_cost > 0 && (
                       <Typography
@@ -1045,8 +1062,9 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
             px: 3,
             py: 2,
             justifyContent: isEditing ? 'space-between' : 'flex-end',
-            bgcolor: '#f8fafc',
-            borderTop: '1px solid #e2e8f0',
+            bgcolor: 'background.default',
+            borderTop: '1px solid',
+            borderColor: 'divider',
           }}
         >
           {isEditing && (
@@ -1069,7 +1087,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                 textTransform: 'none',
                 fontWeight: 600,
                 px: 3,
-                color: '#64748b',
+                color: 'text.secondary',
               }}
             >
               Cancel

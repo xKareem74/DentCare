@@ -7,7 +7,7 @@ function ConditionPopup({
   toothNumber,
   currentCondition,
   onSelect,
-  onClose
+  onClose,
 }) {
   const popupRef = useRef(null);
 
@@ -51,7 +51,7 @@ function ConditionPopup({
   }
   if (top < padding) top = padding;
 
-  const currentCondInfo = conditions.find(c => c.value === currentCondition) || conditions[0];
+  const currentCondInfo = conditions.find((c) => c.value === currentCondition) || conditions[0];
   const toothName = getToothName(toothNumber);
 
   const handleSelect = (value) => {
@@ -67,7 +67,7 @@ function ConditionPopup({
           position: 'fixed',
           inset: 0,
           background: 'rgba(0,0,0,0.15)',
-          zIndex: 1300
+          zIndex: 1300,
         }}
       />
 
@@ -80,13 +80,13 @@ function ConditionPopup({
           top,
           width: menuWidth,
           maxHeight: menuHeight,
-          background: 'white',
+          background: 'background.paper',
           borderRadius: '20px',
           border: `1px solid ${colors.border}`,
           boxShadow: '0 25px 60px rgba(0,0,0,0.15)',
           zIndex: 1400,
           overflow: 'hidden',
-          animation: 'popupIn 0.2s ease-out'
+          animation: 'popupIn 0.2s ease-out',
         }}
       >
         {/* Header */}
@@ -94,15 +94,11 @@ function ConditionPopup({
           style={{
             background: `linear-gradient(135deg, ${colors.primary}, ${colors.primaryLight})`,
             padding: '20px 24px',
-            color: 'white'
+            color: 'white',
           }}
         >
-          <div style={{ fontSize: '1.4rem', fontWeight: 700 }}>
-            Tooth #{toothNumber}
-          </div>
-          <div style={{ fontSize: '0.95rem', opacity: 0.9, marginTop: '4px' }}>
-            {toothName}
-          </div>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700 }}>Tooth #{toothNumber}</div>
+          <div style={{ fontSize: '0.95rem', opacity: 0.9, marginTop: '4px' }}>{toothName}</div>
           {currentCondition !== 'healthy' && (
             <div
               style={{
@@ -113,7 +109,7 @@ function ConditionPopup({
                 padding: '6px 14px',
                 background: 'rgba(255,255,255,0.2)',
                 borderRadius: '10px',
-                fontSize: '0.85rem'
+                fontSize: '0.85rem',
               }}
             >
               <span
@@ -121,7 +117,7 @@ function ConditionPopup({
                   width: '10px',
                   height: '10px',
                   borderRadius: '50%',
-                  background: currentCondInfo.color
+                  background: currentCondInfo.color,
                 }}
               />
               Current: {currentCondInfo.label}
@@ -134,24 +130,26 @@ function ConditionPopup({
           style={{
             padding: '20px',
             maxHeight: '340px',
-            overflowY: 'auto'
+            overflowY: 'auto',
           }}
         >
-          <div style={{
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            color: colors.textSecondary,
-            marginBottom: '12px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px'
-          }}>
+          <div
+            style={{
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              color: colors.textSecondary,
+              marginBottom: '12px',
+              textTransform: 'uppercase',
+              letterSpacing: '0.5px',
+            }}
+          >
             Select Condition
           </div>
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '12px'
+              gap: '12px',
             }}
           >
             {conditions.map((cond) => {
@@ -170,7 +168,7 @@ function ConditionPopup({
                     border: isSelected ? `2px solid ${cond.color}` : `2px solid transparent`,
                     borderRadius: '14px',
                     cursor: 'pointer',
-                    transition: 'all 0.2s ease'
+                    transition: 'all 0.2s ease',
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected) {
@@ -199,7 +197,7 @@ function ConditionPopup({
                       color: 'white',
                       fontSize: '18px',
                       fontWeight: 700,
-                      boxShadow: `0 4px 12px ${cond.color}30`
+                      boxShadow: `0 4px 12px ${cond.color}30`,
                     }}
                   >
                     {cond.icon}
@@ -209,7 +207,7 @@ function ConditionPopup({
                       fontSize: '0.8rem',
                       fontWeight: isSelected ? 700 : 600,
                       color: isSelected ? cond.color : colors.textPrimary,
-                      textAlign: 'center'
+                      textAlign: 'center',
                     }}
                   >
                     {cond.label}
@@ -228,7 +226,7 @@ function ConditionPopup({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: colors.bgHover
+            background: colors.bgHover,
           }}
         >
           <span style={{ fontSize: '0.8rem', color: colors.textSecondary }}>
@@ -245,7 +243,7 @@ function ConditionPopup({
               fontSize: '0.85rem',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.15s ease'
+              transition: 'all 0.15s ease',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = colors.textSecondary;

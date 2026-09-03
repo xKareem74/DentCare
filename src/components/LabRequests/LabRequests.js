@@ -23,7 +23,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
@@ -43,29 +43,40 @@ import {
   updateLabRequest,
   deleteLabRequest,
   getLabsAsync,
-  getPatientsAsync
+  getPatientsAsync,
 } from '../../services/database';
 import LabRequestEditor from './LabRequestEditor';
 import { useDataSync } from '../../hooks/useDataSync';
 import LabDirectory from './LabDirectory';
-import { printLabRequest, downloadLabRequestPDF, shareLabRequestToWhatsApp } from './LabRequestPrint';
+import {
+  printLabRequest,
+  downloadLabRequestPDF,
+  shareLabRequestToWhatsApp,
+} from './LabRequestPrint';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import { gradients, colors, animations } from '../../theme';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
 const statusConfig = {
-  pending: { label: 'Pending', color: '#64748b', bg: '#f1f5f9' },
+  pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
   sent: { label: 'Sent', color: '#3b82f6', bg: '#dbeafe' },
   in_progress: { label: 'In Progress', color: '#f59e0b', bg: '#fef3c7' },
   ready: { label: 'Ready', color: '#8b5cf6', bg: '#ede9fe' },
   received: { label: 'Received', color: '#10b981', bg: '#d1fae5' },
-  delivered: { label: 'Delivered', color: '#059669', bg: '#a7f3d0' }
+  delivered: { label: 'Delivered', color: '#059669', bg: '#a7f3d0' },
 };
 
 const requestTypes = [
-  'Crown', 'Bridge', 'Denture', 'Partial Denture', 'Implant Crown',
-  'Veneer', 'Night Guard', 'Retainer', 'Other'
+  'Crown',
+  'Bridge',
+  'Denture',
+  'Partial Denture',
+  'Implant Crown',
+  'Veneer',
+  'Night Guard',
+  'Retainer',
+  'Other',
 ];
 
 function LabRequests() {
@@ -87,7 +98,7 @@ function LabRequests() {
     const [requestsData, labsData, patientsData] = await Promise.all([
       getLabRequestsAsync(),
       getLabsAsync(),
-      getPatientsAsync()
+      getPatientsAsync(),
     ]);
     setRequests(requestsData);
     setLabs(labsData);
@@ -177,12 +188,13 @@ function LabRequests() {
   };
 
   const getPatientName = (patientId) => {
-    const patient = patients.find(p => p.id === patientId);
+    const patient = patients.find((p) => p.id === patientId);
     return patient ? `${patient.first_name} ${patient.last_name}` : `Patient #${patientId}`;
   };
 
-  const filteredRequests = requests.filter(req => {
-    const matchesSearch = !search ||
+  const filteredRequests = requests.filter((req) => {
+    const matchesSearch =
+      !search ||
       req.patient_name?.toLowerCase().includes(search.toLowerCase()) ||
       req.lab_name?.toLowerCase().includes(search.toLowerCase()) ||
       req.request_type?.toLowerCase().includes(search.toLowerCase());
@@ -190,7 +202,7 @@ function LabRequests() {
     return matchesSearch && matchesStatus;
   });
 
-  const pendingCount = requests.filter(r => !['received', 'delivered'].includes(r.status)).length;
+  const pendingCount = requests.filter((r) => !['received', 'delivered'].includes(r.status)).length;
 
   if (loading) {
     return (
@@ -226,8 +238,9 @@ function LabRequests() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none'
+              background:
+                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
+              pointerEvents: 'none',
             },
             '&::after': {
               content: '""',
@@ -238,11 +251,16 @@ function LabRequests() {
               height: 150,
               borderRadius: '50%',
               background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none'
-            }
+              pointerEvents: 'none',
+            },
           }}
         >
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ position: 'relative', zIndex: 1 }}>
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            sx={{ position: 'relative', zIndex: 1 }}
+          >
             <Stack direction="row" spacing={2} alignItems="center">
               <motion.div
                 initial={{ scale: 0, rotate: -180 }}
@@ -259,7 +277,7 @@ function LabRequests() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)'
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
                   }}
                 >
                   <ScienceIcon sx={{ fontSize: 28 }} />
@@ -310,8 +328,8 @@ function LabRequests() {
                     border: '1px solid rgba(255,255,255,0.5) !important',
                     '&:hover': {
                       backgroundColor: 'rgba(255,255,255,0.1) !important',
-                      border: '1px solid rgba(255,255,255,0.8) !important'
-                    }
+                      border: '1px solid rgba(255,255,255,0.8) !important',
+                    },
                   }}
                 >
                   Lab Directory
@@ -337,8 +355,8 @@ function LabRequests() {
                     transition: 'all 0.2s ease',
                     '&:hover': {
                       backgroundColor: 'rgba(255,255,255,0.3) !important',
-                      boxShadow: '0 6px 20px rgba(0,0,0,0.25)'
-                    }
+                      boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+                    },
                   }}
                 >
                   New Request
@@ -352,7 +370,12 @@ function LabRequests() {
       {/* Summary Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)' }}>
+          <Card
+            sx={{
+              borderRadius: 3,
+              background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+            }}
+          >
             <CardContent sx={{ py: 2 }}>
               <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
                 Total Requests
@@ -364,7 +387,12 @@ function LabRequests() {
           </Card>
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }}>
+          <Card
+            sx={{
+              borderRadius: 3,
+              background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+            }}
+          >
             <CardContent sx={{ py: 2 }}>
               <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
                 Pending
@@ -376,19 +404,29 @@ function LabRequests() {
           </Card>
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }}>
+          <Card
+            sx={{
+              borderRadius: 3,
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+            }}
+          >
             <CardContent sx={{ py: 2 }}>
               <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
                 Received
               </Typography>
               <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
-                {requests.filter(r => r.status === 'received').length}
+                {requests.filter((r) => r.status === 'received').length}
               </Typography>
             </CardContent>
           </Card>
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' }}>
+          <Card
+            sx={{
+              borderRadius: 3,
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+            }}
+          >
             <CardContent sx={{ py: 2 }}>
               <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
                 Labs
@@ -417,7 +455,7 @@ function LabRequests() {
                     <InputAdornment position="start">
                       <SearchIcon sx={{ color: 'text.secondary' }} />
                     </InputAdornment>
-                  )
+                  ),
                 }}
               />
             </Grid>
@@ -431,7 +469,9 @@ function LabRequests() {
                 >
                   <MenuItem value="all">All Statuses</MenuItem>
                   {Object.entries(statusConfig).map(([key, config]) => (
-                    <MenuItem key={key} value={key}>{config.label}</MenuItem>
+                    <MenuItem key={key} value={key}>
+                      {config.label}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -450,9 +490,14 @@ function LabRequests() {
         <EmptyState
           icon={<ScienceIcon sx={{ fontSize: 64 }} />}
           title="No lab requests"
-          description={search || statusFilter !== 'all' ? "No requests match your filters" : "Create your first lab request"}
+          description={
+            search || statusFilter !== 'all'
+              ? 'No requests match your filters'
+              : 'Create your first lab request'
+          }
           action={
-            !search && statusFilter === 'all' && (
+            !search &&
+            statusFilter === 'all' && (
               <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNew}>
                 New Request
               </Button>
@@ -478,8 +523,8 @@ function LabRequests() {
                 return (
                   <TableRow key={request.id} hover>
                     <TableCell>
-                      <Typography 
-                        variant="body2" 
+                      <Typography
+                        variant="body2"
                         fontWeight={500}
                         sx={{ cursor: 'pointer', '&:hover': { color: 'primary.main' } }}
                         onClick={() => navigate(`/patients/${request.patient_id}`)}
@@ -516,11 +561,13 @@ function LabRequests() {
                             color: status.color,
                             fontWeight: 500,
                             fontSize: '0.875rem',
-                            '& .MuiSelect-select': { py: 0.5 }
+                            '& .MuiSelect-select': { py: 0.5 },
                           }}
                         >
                           {Object.entries(statusConfig).map(([key, config]) => (
-                            <MenuItem key={key} value={key}>{config.label}</MenuItem>
+                            <MenuItem key={key} value={key}>
+                              {config.label}
+                            </MenuItem>
                           ))}
                         </Select>
                       </FormControl>
@@ -559,7 +606,10 @@ function LabRequests() {
       {/* Editor Dialog */}
       <LabRequestEditor
         open={editorOpen}
-        onClose={() => { setEditorOpen(false); setEditingRequest(null); }}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingRequest(null);
+        }}
         onSave={handleSave}
         request={editingRequest}
         labs={labs}

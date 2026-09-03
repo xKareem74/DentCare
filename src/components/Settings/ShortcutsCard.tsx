@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  Box,
-  Card,
-  CardContent,
-  Stack,
-  Typography
-} from '@mui/material';
+import { Box, Card, CardContent, Stack, Typography } from '@mui/material';
 import { motion } from 'framer-motion';
 import { gradients } from '../../theme';
 import { useThemeMode } from '../../contexts/ThemeContext';
@@ -17,12 +11,12 @@ const SHORTCUTS = [
   { keys: 'Ctrl + B', action: 'Go to Billing' },
   { keys: 'Ctrl + R', action: 'Go to Reports' },
   { keys: 'Ctrl + ,', action: 'Open Settings' },
-  { keys: 'Escape', action: 'Close Dialog' }
+  { keys: 'Escape', action: 'Close Dialog' },
 ];
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
 export function ShortcutsCard() {
@@ -34,19 +28,23 @@ export function ShortcutsCard() {
         <CardContent sx={{ p: 0 }}>
           <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" spacing={1.5} alignItems="center">
-              <Box sx={{
-                width: 36,
-                height: 36,
-                borderRadius: 2,
-                background: gradients.secondary,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <Box
+                sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 2,
+                  background: gradients.secondary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <Typography sx={{ color: 'white', fontSize: 14, fontWeight: 700 }}>⌘</Typography>
               </Box>
               <Box>
-                <Typography variant="subtitle1" fontWeight={700}>Keyboard Shortcuts</Typography>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Keyboard Shortcuts
+                </Typography>
                 <Typography variant="caption" color="text.secondary">
                   Quick navigation and actions
                 </Typography>
@@ -70,18 +68,22 @@ export function ShortcutsCard() {
                   <Stack direction="row" spacing={0.5}>
                     {shortcut.keys.split(' + ').map((key, idx) => (
                       <React.Fragment key={key}>
-                        {idx > 0 && <Typography variant="caption" color="text.secondary">+</Typography>}
+                        {idx > 0 && (
+                          <Typography variant="caption" color="text.secondary">
+                            +
+                          </Typography>
+                        )}
                         <Box
                           sx={{
                             px: 1,
                             py: 0.25,
-                            bgcolor: mode === 'dark' ? 'rgba(255,255,255,0.1)' : '#f1f5f9',
+                            bgcolor: mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'action.hover',
                             borderRadius: 1,
                             border: '1px solid',
-                            borderColor: mode === 'dark' ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
+                            borderColor: mode === 'dark' ? 'rgba(255,255,255,0.2)' : 'divider',
                             fontSize: 11,
                             fontWeight: 600,
-                            fontFamily: 'monospace'
+                            fontFamily: 'monospace',
                           }}
                         >
                           {key}

@@ -206,7 +206,7 @@ export const generatePDF = async (htmlContent, filename = 'document.pdf') => {
       scale: 2,
       useCORS: true,
       logging: false,
-      backgroundColor: '#ffffff',
+      backgroundColor: 'background.paper',
     });
 
     // Create PDF

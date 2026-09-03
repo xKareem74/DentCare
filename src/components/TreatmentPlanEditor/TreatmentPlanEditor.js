@@ -34,7 +34,7 @@ const initialState = {
 };
 
 const priorityOptions = [
-  { value: 'low', label: 'Low', color: '#64748b' },
+  { value: 'low', label: 'Low', color: 'text.secondary' },
   { value: 'medium', label: 'Medium', color: '#f59e0b' },
   { value: 'high', label: 'High', color: '#ef4444' },
   { value: 'urgent', label: 'Urgent', color: '#dc2626' },
@@ -192,10 +192,10 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
                   sx={{
                     cursor: 'pointer',
                     fontSize: 11,
-                    bgcolor: form.procedure_code === proc.code ? '#667eea' : '#f1f5f9',
+                    bgcolor: form.procedure_code === proc.code ? '#667eea' : 'action.hover',
                     color: form.procedure_code === proc.code ? 'white' : 'text.primary',
                     '&:hover': {
-                      bgcolor: form.procedure_code === proc.code ? '#5a67d8' : '#e2e8f0',
+                      bgcolor: form.procedure_code === proc.code ? '#5a67d8' : 'divider',
                     },
                   }}
                 />
@@ -320,7 +320,15 @@ function TreatmentPlanEditor({ open, onClose, onSave, editPlan }) {
 
           {/* Summary Preview */}
           {(form.procedure_code || form.tooth || form.cost) && (
-            <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2, border: '1px solid #e2e8f0' }}>
+            <Box
+              sx={{
+                p: 2,
+                bgcolor: 'background.default',
+                borderRadius: 2,
+                border: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
                 Preview
               </Typography>

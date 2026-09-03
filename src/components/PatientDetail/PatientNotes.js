@@ -24,7 +24,7 @@ import {
   Snackbar,
   Stack,
   TextField,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -49,14 +49,14 @@ import EmptyState from '../Common/EmptyState';
 import { getTemplateForCategory } from '../../utils/procedureNoteTemplates';
 
 const noteTypes = [
-  { value: 'general', label: 'General', icon: NoteAltIcon, color: '#64748b' },
+  { value: 'general', label: 'General', icon: NoteAltIcon, color: 'text.secondary' },
   { value: 'clinical', label: 'Clinical', icon: MedicalInformationIcon, color: '#10b981' },
   { value: 'billing', label: 'Billing', icon: PaymentIcon, color: '#f59e0b' },
   { value: 'appointment', label: 'Appointment', icon: EventIcon, color: '#8b5cf6' },
-  { value: 'personal', label: 'Personal', icon: PersonIcon, color: '#06b6d4' }
+  { value: 'personal', label: 'Personal', icon: PersonIcon, color: '#06b6d4' },
 ];
 
-const getNoteTypeInfo = (type) => noteTypes.find(t => t.value === type) || noteTypes[0];
+const getNoteTypeInfo = (type) => noteTypes.find((t) => t.value === type) || noteTypes[0];
 
 const EMPTY_FORM = { note: '', note_type: 'general', procedure_code: null, structured_data: {} };
 
@@ -65,15 +65,28 @@ function StructuredFields({ template, data, onChange }) {
 
   const handleMultiCheck = (key, option, checked) => {
     const current = Array.isArray(data[key]) ? data[key] : [];
-    const next = checked ? [...current, option] : current.filter(o => o !== option);
+    const next = checked ? [...current, option] : current.filter((o) => o !== option);
     onChange({ ...data, [key]: next });
   };
 
   return (
-    <Box sx={{ border: '1px solid #e2e8f0', borderRadius: 2, p: 2, bgcolor: '#fafafa' }}>
+    <Box
+      sx={{
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 2,
+        p: 2,
+        bgcolor: 'background.default',
+      }}
+    >
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
         <AssignmentIcon sx={{ fontSize: 16, color: template.color }} />
-        <Typography variant="caption" fontWeight={700} color={template.color} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+        <Typography
+          variant="caption"
+          fontWeight={700}
+          color={template.color}
+          sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}
+        >
           {template.label} — Clinical Fields
         </Typography>
       </Stack>
@@ -83,7 +96,15 @@ function StructuredFields({ template, data, onChange }) {
             const selected = Array.isArray(data[field.key]) ? data[field.key] : [];
             return (
               <Grid item xs={12} key={field.key}>
-                <FormLabel sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                <FormLabel
+                  sx={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'text.secondary',
+                    display: 'block',
+                    mb: 0.5,
+                  }}
+                >
                   {field.label}
                 </FormLabel>
                 <FormGroup row>
@@ -118,9 +139,13 @@ function StructuredFields({ template, data, onChange }) {
                   size="small"
                   fullWidth
                 >
-                  <MenuItem value=""><em>—</em></MenuItem>
+                  <MenuItem value="">
+                    <em>—</em>
+                  </MenuItem>
                   {field.options.map((opt) => (
-                    <MenuItem key={opt} value={opt}>{opt}</MenuItem>
+                    <MenuItem key={opt} value={opt}>
+                      {opt}
+                    </MenuItem>
                   ))}
                 </TextField>
               </Grid>
@@ -138,9 +163,15 @@ function StructuredFields({ template, data, onChange }) {
                   size="small"
                   fullWidth
                   inputProps={{ min: 0, step: 0.5 }}
-                  InputProps={field.unit ? {
-                    endAdornment: <InputAdornment position="end">{field.unit}</InputAdornment>
-                  } : undefined}
+                  InputProps={
+                    field.unit
+                      ? {
+                          endAdornment: (
+                            <InputAdornment position="end">{field.unit}</InputAdornment>
+                          ),
+                        }
+                      : undefined
+                  }
                 />
               </Grid>
             );
@@ -236,15 +267,21 @@ function PatientNotes({ patientId, noteTrigger }) {
     setDialogOpen(true);
   }, [noteTrigger?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedProcedure = procedures.find(p => p.code === form.procedure_code) || null;
-  const activeTemplate = selectedProcedure ? getTemplateForCategory(selectedProcedure.category) : null;
+  const selectedProcedure = procedures.find((p) => p.code === form.procedure_code) || null;
+  const activeTemplate = selectedProcedure
+    ? getTemplateForCategory(selectedProcedure.category)
+    : null;
 
   const handleOpenDialog = (note = null) => {
     if (note) {
       setEditingNote(note);
       let parsedData = {};
       if (note.structured_data) {
-        try { parsedData = JSON.parse(note.structured_data); } catch { parsedData = {}; }
+        try {
+          parsedData = JSON.parse(note.structured_data);
+        } catch {
+          parsedData = {};
+        }
       }
       setForm({
         note: note.note || '',
@@ -261,7 +298,7 @@ function PatientNotes({ patientId, noteTrigger }) {
 
   const handleProcedureChange = (proc) => {
     const hasTemplate = proc ? Boolean(getTemplateForCategory(proc.category)) : false;
-    setForm(f => ({
+    setForm((f) => ({
       ...f,
       procedure_code: proc ? proc.code : null,
       structured_data: {},
@@ -306,40 +343,49 @@ function PatientNotes({ patientId, noteTrigger }) {
     try {
       const date = parseISO(dateStr);
       return isValid(date) ? format(date, 'MMM d, yyyy h:mm a') : dateStr;
-    } catch { return dateStr; }
+    } catch {
+      return dateStr;
+    }
   };
 
   const isSaveDisabled = () => {
     const hasNote = form.note.trim().length > 0;
     if (!activeTemplate) return !hasNote;
-    const hasStructured = Object.values(form.structured_data).some(v =>
+    const hasStructured = Object.values(form.structured_data).some((v) =>
       Array.isArray(v) ? v.length > 0 : Boolean(v)
     );
     return !hasNote && !hasStructured;
   };
 
-  const filteredNotes = filter === 'all' ? notes : notes.filter(n => n.note_type === filter);
+  const filteredNotes = filter === 'all' ? notes : notes.filter((n) => n.note_type === filter);
 
   return (
     <Card sx={{ borderRadius: 3 }}>
       <CardContent sx={{ p: 0 }}>
         {/* Header */}
-        <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+        <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Box>
-              <Typography variant="h6" fontWeight={700}>Patient Notes</Typography>
+              <Typography variant="h6" fontWeight={700}>
+                Patient Notes
+              </Typography>
               <Typography variant="body2" color="text.secondary">
                 Clinical observations, reminders, and history
               </Typography>
             </Box>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()} size="small">
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => handleOpenDialog()}
+              size="small"
+            >
               Add Note
             </Button>
           </Stack>
         </Box>
 
         {/* Filter Chips */}
-        <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #f1f5f9' }}>
+        <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
             <Chip
               label="All"
@@ -347,9 +393,9 @@ function PatientNotes({ patientId, noteTrigger }) {
               onClick={() => setFilter('all')}
               sx={{
                 fontWeight: 500,
-                bgcolor: filter === 'all' ? '#667eea' : '#f1f5f9',
+                bgcolor: filter === 'all' ? '#667eea' : 'action.hover',
                 color: filter === 'all' ? 'white' : 'text.primary',
-                '&:hover': { bgcolor: filter === 'all' ? '#5a67d8' : '#e2e8f0' }
+                '&:hover': { bgcolor: filter === 'all' ? '#5a67d8' : 'divider' },
               }}
             />
             {noteTypes.map((type) => (
@@ -360,9 +406,9 @@ function PatientNotes({ patientId, noteTrigger }) {
                 onClick={() => setFilter(type.value)}
                 sx={{
                   fontWeight: 500,
-                  bgcolor: filter === type.value ? type.color : '#f1f5f9',
+                  bgcolor: filter === type.value ? type.color : 'action.hover',
                   color: filter === type.value ? 'white' : 'text.primary',
-                  '&:hover': { bgcolor: filter === type.value ? type.color : '#e2e8f0' }
+                  '&:hover': { bgcolor: filter === type.value ? type.color : 'divider' },
                 }}
               />
             ))}
@@ -387,10 +433,16 @@ function PatientNotes({ patientId, noteTrigger }) {
 
                   let parsedStructured = null;
                   if (note.structured_data) {
-                    try { parsedStructured = JSON.parse(note.structured_data); } catch { parsedStructured = null; }
+                    try {
+                      parsedStructured = JSON.parse(note.structured_data);
+                    } catch {
+                      parsedStructured = null;
+                    }
                   }
-                  const noteProcedure = procedures.find(p => p.code === note.procedure_code);
-                  const noteTemplate = noteProcedure ? getTemplateForCategory(noteProcedure.category) : null;
+                  const noteProcedure = procedures.find((p) => p.code === note.procedure_code);
+                  const noteTemplate = noteProcedure
+                    ? getTemplateForCategory(noteProcedure.category)
+                    : null;
 
                   return (
                     <motion.div
@@ -405,35 +457,54 @@ function PatientNotes({ patientId, noteTrigger }) {
                         sx={{
                           p: 2,
                           borderRadius: 2,
-                          border: '1px solid #e2e8f0',
+                          border: '1px solid',
+                          borderColor: 'divider',
                           transition: 'all 0.2s',
                           '&:hover': {
                             borderColor: typeInfo.color,
-                            boxShadow: `0 2px 8px ${typeInfo.color}20`
-                          }
+                            boxShadow: `0 2px 8px ${typeInfo.color}20`,
+                          },
                         }}
                       >
                         <Stack direction="row" spacing={2} alignItems="flex-start">
                           <Box
                             sx={{
-                              width: 36, height: 36, borderRadius: 2,
+                              width: 36,
+                              height: 36,
+                              borderRadius: 2,
                               bgcolor: `${typeInfo.color}15`,
-                              display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              flexShrink: 0
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
                             }}
                           >
                             <Icon sx={{ fontSize: 18, color: typeInfo.color }} />
                           </Box>
 
                           <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
-                              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                            <Stack
+                              direction="row"
+                              justifyContent="space-between"
+                              alignItems="center"
+                              sx={{ mb: 0.5 }}
+                            >
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                alignItems="center"
+                                flexWrap="wrap"
+                                useFlexGap
+                              >
                                 <Chip
                                   label={typeInfo.label}
                                   size="small"
                                   sx={{
-                                    height: 20, fontSize: 10, fontWeight: 600,
-                                    bgcolor: `${typeInfo.color}15`, color: typeInfo.color
+                                    height: 20,
+                                    fontSize: 10,
+                                    fontWeight: 600,
+                                    bgcolor: `${typeInfo.color}15`,
+                                    color: typeInfo.color,
                                   }}
                                 />
                                 {noteProcedure && (
@@ -441,8 +512,12 @@ function PatientNotes({ patientId, noteTrigger }) {
                                     label={noteProcedure.name}
                                     size="small"
                                     sx={{
-                                      height: 20, fontSize: 10, fontWeight: 600,
-                                      bgcolor: noteTemplate ? `${noteTemplate.color}15` : '#f1f5f9',
+                                      height: 20,
+                                      fontSize: 10,
+                                      fontWeight: 600,
+                                      bgcolor: noteTemplate
+                                        ? `${noteTemplate.color}15`
+                                        : 'action.hover',
                                       color: noteTemplate ? noteTemplate.color : 'text.secondary',
                                       maxWidth: 200,
                                     }}
@@ -473,13 +548,20 @@ function PatientNotes({ patientId, noteTrigger }) {
                             </Stack>
 
                             {parsedStructured && noteTemplate && (
-                              <StructuredDataDisplay structuredData={parsedStructured} template={noteTemplate} />
+                              <StructuredDataDisplay
+                                structuredData={parsedStructured}
+                                template={noteTemplate}
+                              />
                             )}
 
                             {note.note && (
                               <Typography
                                 variant="body2"
-                                sx={{ mt: parsedStructured && noteTemplate ? 1 : 0, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}
+                                sx={{
+                                  mt: parsedStructured && noteTemplate ? 1 : 0,
+                                  whiteSpace: 'pre-wrap',
+                                  lineHeight: 1.6,
+                                }}
                               >
                                 {note.note}
                               </Typography>
@@ -497,12 +579,7 @@ function PatientNotes({ patientId, noteTrigger }) {
       </CardContent>
 
       {/* Add/Edit Dialog */}
-      <Dialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        maxWidth="md"
-        fullWidth
-      >
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>{editingNote ? 'Edit Note' : 'Add Note'}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
@@ -551,13 +628,15 @@ function PatientNotes({ patientId, noteTrigger }) {
               <StructuredFields
                 template={activeTemplate}
                 data={form.structured_data}
-                onChange={(data) => setForm(f => ({ ...f, structured_data: data }))}
+                onChange={(data) => setForm((f) => ({ ...f, structured_data: data }))}
               />
             )}
 
             {activeTemplate && (
               <Divider>
-                <Typography variant="caption" color="text.secondary">Additional Notes</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Additional Notes
+                </Typography>
               </Divider>
             )}
 
@@ -568,7 +647,9 @@ function PatientNotes({ patientId, noteTrigger }) {
               multiline
               rows={activeTemplate ? 2 : 4}
               fullWidth
-              placeholder={activeTemplate ? 'Any additional observations...' : 'Enter your note here...'}
+              placeholder={
+                activeTemplate ? 'Any additional observations...' : 'Enter your note here...'
+              }
               autoFocus={!activeTemplate}
             />
           </Stack>

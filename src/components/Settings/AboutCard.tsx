@@ -1,12 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  Card,
-  CardContent,
-  Stack,
-  Tooltip,
-  Typography
-} from '@mui/material';
+import { Box, Card, CardContent, Stack, Tooltip, Typography } from '@mui/material';
 import InfoIcon from '@mui/icons-material/Info';
 import FolderIcon from '@mui/icons-material/Folder';
 import { motion } from 'framer-motion';
@@ -15,7 +8,7 @@ import { useThemeMode } from '../../contexts/ThemeContext';
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
 export function AboutCard() {
@@ -37,9 +30,12 @@ export function AboutCard() {
 
     // Get app version from Electron API if available
     if (window.electronAPI?.getAppVersion) {
-      window.electronAPI.getAppVersion().then(version => {
-        if (version) setAppVersion(version);
-      }).catch(() => {});
+      window.electronAPI
+        .getAppVersion()
+        .then((version) => {
+          if (version) setAppVersion(version);
+        })
+        .catch(() => {});
     }
   }, []);
 
@@ -49,18 +45,22 @@ export function AboutCard() {
         <CardContent sx={{ p: 0 }}>
           <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" spacing={1.5} alignItems="center">
-              <Box sx={{
-                width: 36,
-                height: 36,
-                borderRadius: 2,
-                bgcolor: 'action.hover',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <Box
+                sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 2,
+                  bgcolor: 'action.hover',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <InfoIcon sx={{ color: 'text.secondary', fontSize: 18 }} />
               </Box>
-              <Typography variant="subtitle1" fontWeight={700}>About DentCare</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>
+                About DentCare
+              </Typography>
             </Stack>
           </Box>
 
@@ -68,19 +68,35 @@ export function AboutCard() {
             <Stack spacing={2.5}>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4}>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}
+                  >
                     Version
                   </Typography>
-                  <Typography variant="body1" fontWeight={600}>{appVersion}</Typography>
+                  <Typography variant="body1" fontWeight={600}>
+                    {appVersion}
+                  </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}
+                  >
                     Built With
                   </Typography>
-                  <Typography variant="body1" fontWeight={600}>React, Material-UI, Electron</Typography>
+                  <Typography variant="body1" fontWeight={600}>
+                    React, Material-UI, Electron
+                  </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}
+                  >
                     Data Storage
                   </Typography>
                   <Typography variant="body1" fontWeight={600}>
@@ -89,17 +105,23 @@ export function AboutCard() {
                 </Box>
               </Stack>
 
-              <Box sx={{
-                p: 1.5,
-                bgcolor: mode === 'dark' ? 'rgba(255,255,255,0.05)' : '#f8fafc',
-                borderRadius: 2,
-                border: '1px solid',
-                borderColor: mode === 'dark' ? 'rgba(255,255,255,0.1)' : '#e2e8f0'
-              }}>
+              <Box
+                sx={{
+                  p: 1.5,
+                  bgcolor: mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'action.hover',
+                  borderRadius: 2,
+                  border: '1px solid',
+                  borderColor: mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'divider',
+                }}
+              >
                 <Stack direction="row" spacing={1} alignItems="flex-start">
                   <FolderIcon sx={{ color: 'text.secondary', fontSize: 18, mt: 0.25 }} />
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}
+                    >
                       Data Location
                     </Typography>
                     <Tooltip title={dataPath} placement="bottom-start">
@@ -109,7 +131,7 @@ export function AboutCard() {
                           fontFamily: 'monospace',
                           fontSize: 11,
                           wordBreak: 'break-all',
-                          color: 'text.secondary'
+                          color: 'text.secondary',
                         }}
                       >
                         {dataPath}

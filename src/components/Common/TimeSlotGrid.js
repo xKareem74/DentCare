@@ -7,7 +7,7 @@ const generateTimeSlots = (startHour = 6, endHour = 21, interval = 30) => {
   for (let hour = startHour; hour <= endHour; hour++) {
     for (let min = 0; min < 60; min += interval) {
       if (hour === endHour && min > 0) break;
-      const h12 = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
+      const h12 = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
       const period = hour >= 12 ? 'PM' : 'AM';
       const label = `${h12}:${min.toString().padStart(2, '0')} ${period}`;
       const value = `${hour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
@@ -21,7 +21,7 @@ const generateTimeSlots = (startHour = 6, endHour = 21, interval = 30) => {
 const timeGridSections = [
   { label: 'Morning', start: 6, end: 11, icon: '\u{1F305}' },
   { label: 'Afternoon', start: 12, end: 16, icon: '\u{2600}\u{FE0F}' },
-  { label: 'Evening', start: 17, end: 21, icon: '\u{1F319}' }
+  { label: 'Evening', start: 17, end: 21, icon: '\u{1F319}' },
 ];
 
 // Convert "HH:MM" to total minutes for comparison
@@ -36,7 +36,7 @@ export const getTimeLabel = (time24) => {
   if (!time24) return '';
   const [hours, minutes] = time24.split(':').map(Number);
   if (isNaN(hours)) return time24;
-  const h12 = hours > 12 ? hours - 12 : (hours === 0 ? 12 : hours);
+  const h12 = hours > 12 ? hours - 12 : hours === 0 ? 12 : hours;
   const period = hours >= 12 ? 'PM' : 'AM';
   return `${h12}:${(minutes || 0).toString().padStart(2, '0')} ${period}`;
 };
@@ -63,83 +63,105 @@ const formatDuration = (mins) => {
  *   duration        - Current duration in minutes (used in range mode)
  *   onDurationChange - Callback(durationMinutes) when duration changes via range or preset
  */
-function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHeight = 200, rangeMode = false, duration, onDurationChange }) {
+function TimeSlotGrid({
+  value,
+  onChange,
+  bookedSlots = [],
+  interval = 30,
+  maxHeight = 200,
+  rangeMode = false,
+  duration,
+  onDurationChange,
+}) {
   const timeSlots = React.useMemo(() => generateTimeSlots(6, 21, interval), [interval]);
   const [pendingStart, setPendingStart] = useState(null); // waiting for second click
 
-  const bookedTimeSet = new Set(bookedSlots.map(s => s.time));
+  const bookedTimeSet = new Set(bookedSlots.map((s) => s.time));
   const getBookedPatient = (time) => {
-    const slot = bookedSlots.find(s => s.time === time);
+    const slot = bookedSlots.find((s) => s.time === time);
     return slot ? slot.patient : null;
   };
 
   // Compute end time from value + duration for range highlight
   const startMinutes = value ? timeToMinutes(value) : null;
-  const endMinutes = (startMinutes !== null && duration) ? startMinutes + duration : null;
+  const endMinutes = startMinutes !== null && duration ? startMinutes + duration : null;
 
-  const isInRange = useCallback((slotValue) => {
-    if (!rangeMode || startMinutes === null || endMinutes === null) return false;
-    const slotMin = timeToMinutes(slotValue);
-    return slotMin >= startMinutes && slotMin < endMinutes;
-  }, [rangeMode, startMinutes, endMinutes]);
+  const isInRange = useCallback(
+    (slotValue) => {
+      if (!rangeMode || startMinutes === null || endMinutes === null) return false;
+      const slotMin = timeToMinutes(slotValue);
+      return slotMin >= startMinutes && slotMin < endMinutes;
+    },
+    [rangeMode, startMinutes, endMinutes]
+  );
 
-  const handleSlotClick = useCallback((slotValue) => {
-    if (!rangeMode) {
-      // Simple mode: just select the time
-      if (onChange) onChange(slotValue);
-      return;
-    }
-
-    // Range mode
-    if (!pendingStart) {
-      // First click: set start time
-      setPendingStart(slotValue);
-      if (onChange) onChange(slotValue);
-    } else {
-      // Second click: calculate duration from pendingStart to this slot
-      const startMin = timeToMinutes(pendingStart);
-      const endMin = timeToMinutes(slotValue);
-
-      if (endMin > startMin) {
-        // Valid range: end is after start
-        const dur = endMin - startMin + interval; // include the clicked slot
-        if (onDurationChange) onDurationChange(dur);
-      } else if (endMin < startMin) {
-        // Clicked before start: treat as new start
+  const handleSlotClick = useCallback(
+    (slotValue) => {
+      if (!rangeMode) {
+        // Simple mode: just select the time
         if (onChange) onChange(slotValue);
-        setPendingStart(slotValue);
         return;
-      } else {
-        // Same slot clicked: set minimum duration
-        if (onDurationChange) onDurationChange(interval);
       }
-      setPendingStart(null);
-    }
-  }, [rangeMode, pendingStart, onChange, onDurationChange, interval]);
 
-  const handlePresetClick = useCallback((presetMins) => {
-    if (onDurationChange) onDurationChange(presetMins);
-    setPendingStart(null);
-  }, [onDurationChange]);
+      // Range mode
+      if (!pendingStart) {
+        // First click: set start time
+        setPendingStart(slotValue);
+        if (onChange) onChange(slotValue);
+      } else {
+        // Second click: calculate duration from pendingStart to this slot
+        const startMin = timeToMinutes(pendingStart);
+        const endMin = timeToMinutes(slotValue);
+
+        if (endMin > startMin) {
+          // Valid range: end is after start
+          const dur = endMin - startMin + interval; // include the clicked slot
+          if (onDurationChange) onDurationChange(dur);
+        } else if (endMin < startMin) {
+          // Clicked before start: treat as new start
+          if (onChange) onChange(slotValue);
+          setPendingStart(slotValue);
+          return;
+        } else {
+          // Same slot clicked: set minimum duration
+          if (onDurationChange) onDurationChange(interval);
+        }
+        setPendingStart(null);
+      }
+    },
+    [rangeMode, pendingStart, onChange, onDurationChange, interval]
+  );
+
+  const handlePresetClick = useCallback(
+    (presetMins) => {
+      if (onDurationChange) onDurationChange(presetMins);
+      setPendingStart(null);
+    },
+    [onDurationChange]
+  );
 
   // Build header label
-  const headerLabel = rangeMode && pendingStart
-    ? 'SELECT END TIME'
-    : 'SELECT TIME';
+  const headerLabel = rangeMode && pendingStart ? 'SELECT END TIME' : 'SELECT TIME';
 
   return (
-    <Box sx={{
-      border: '1px solid #e2e8f0',
-      borderRadius: 2,
-      bgcolor: 'white',
-      overflow: 'hidden'
-    }}>
-      <Box sx={{
-        px: 2,
-        py: 1,
-        bgcolor: '#f8fafc',
-        borderBottom: '1px solid #e2e8f0'
-      }}>
+    <Box
+      sx={{
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 2,
+        bgcolor: 'background.paper',
+        overflow: 'hidden',
+      }}
+    >
+      <Box
+        sx={{
+          px: 2,
+          py: 1,
+          bgcolor: 'background.default',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography variant="caption" fontWeight={600} color="text.secondary">
             {headerLabel}
@@ -155,13 +177,15 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
                   fontWeight: 700,
                   bgcolor: '#f5f3ff',
                   color: '#7c3aed',
-                  border: '1px solid #ddd6fe'
+                  border: '1px solid #ddd6fe',
                 }}
               />
             )}
             {rangeMode && value && duration > 0 && (
               <>
-                <Typography variant="caption" sx={{ lineHeight: '22px', color: '#94a3b8' }}>-</Typography>
+                <Typography variant="caption" sx={{ lineHeight: '22px', color: 'text.disabled' }}>
+                  -
+                </Typography>
                 <Chip
                   label={getTimeLabel(
                     (() => {
@@ -178,7 +202,7 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
                     fontWeight: 700,
                     bgcolor: '#faf5ff',
                     color: '#9333ea',
-                    border: '1px solid #e9d5ff'
+                    border: '1px solid #e9d5ff',
                   }}
                 />
                 <Chip
@@ -190,7 +214,7 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
                     fontWeight: 700,
                     bgcolor: '#ecfdf5',
                     color: '#059669',
-                    border: '1px solid #a7f3d0'
+                    border: '1px solid #a7f3d0',
                   }}
                 />
               </>
@@ -201,12 +225,23 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
 
       {/* Duration presets */}
       {rangeMode && (
-        <Box sx={{ px: 2, py: 1, bgcolor: '#fafafa', borderBottom: '1px solid #f1f5f9' }}>
+        <Box
+          sx={{
+            px: 2,
+            py: 1,
+            bgcolor: 'background.default',
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
           <Stack direction="row" spacing={0.5} alignItems="center">
-            <Typography variant="caption" sx={{ fontSize: 10, color: '#94a3b8', fontWeight: 600, mr: 0.5 }}>
+            <Typography
+              variant="caption"
+              sx={{ fontSize: 10, color: 'text.disabled', fontWeight: 600, mr: 0.5 }}
+            >
               DURATION:
             </Typography>
-            {DURATION_PRESETS.map(preset => (
+            {DURATION_PRESETS.map((preset) => (
               <Chip
                 key={preset}
                 label={formatDuration(preset)}
@@ -217,16 +252,19 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
                   fontSize: 11,
                   fontWeight: duration === preset ? 700 : 500,
                   cursor: 'pointer',
-                  bgcolor: duration === preset ? '#7c3aed' : '#f1f5f9',
-                  color: duration === preset ? 'white' : '#64748b',
+                  bgcolor: duration === preset ? '#7c3aed' : 'action.hover',
+                  color: duration === preset ? 'white' : 'text.secondary',
                   border: '1px solid',
-                  borderColor: duration === preset ? '#7c3aed' : '#e2e8f0',
+                  borderColor: duration === preset ? '#7c3aed' : 'divider',
                   transition: 'all 0.15s',
-                  '&:hover': duration !== preset ? {
-                    bgcolor: '#f5f3ff',
-                    borderColor: '#a78bfa',
-                    color: '#7c3aed'
-                  } : {}
+                  '&:hover':
+                    duration !== preset
+                      ? {
+                          bgcolor: '#f5f3ff',
+                          borderColor: '#a78bfa',
+                          color: '#7c3aed',
+                        }
+                      : {},
                 }}
               />
             ))}
@@ -235,8 +273,8 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
       )}
 
       <Box sx={{ maxHeight, overflow: 'auto', p: 1.5 }}>
-        {timeGridSections.map(section => {
-          const sectionSlots = timeSlots.filter(slot => {
+        {timeGridSections.map((section) => {
+          const sectionSlots = timeSlots.filter((slot) => {
             const hour = parseInt(slot.value.split(':')[0]);
             return hour >= section.start && hour <= section.end;
           });
@@ -245,11 +283,22 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
 
           return (
             <Box key={section.label} sx={{ mb: 1.5, '&:last-child': { mb: 0 } }}>
-              <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ mb: 0.5, display: 'block', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <Typography
+                variant="caption"
+                fontWeight={600}
+                color="text.secondary"
+                sx={{
+                  mb: 0.5,
+                  display: 'block',
+                  fontSize: 10,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                }}
+              >
                 {section.icon} {section.label}
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                {sectionSlots.map(slot => {
+                {sectionSlots.map((slot) => {
                   const isBooked = bookedTimeSet.has(slot.value);
                   const isSelected = value === slot.value;
                   const inRange = isInRange(slot.value);
@@ -272,33 +321,35 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
                         fontWeight: isSelected || inRange ? 700 : 500,
                         cursor: isBooked ? 'not-allowed' : 'pointer',
                         border: '1px solid',
-                        borderColor: isSelected || isPending
-                          ? '#7c3aed'
-                          : inRange
-                          ? '#c4b5fd'
-                          : '#e2e8f0',
-                        bgcolor: isSelected || isPending
-                          ? '#7c3aed'
-                          : inRange
-                          ? '#ede9fe'
-                          : isBooked
-                          ? '#f1f5f9'
-                          : 'white',
-                        color: isSelected || isPending
-                          ? 'white'
-                          : inRange
-                          ? '#6d28d9'
-                          : isBooked
-                          ? '#94a3b8'
-                          : '#374151',
+                        borderColor:
+                          isSelected || isPending ? '#7c3aed' : inRange ? '#c4b5fd' : 'divider',
+                        bgcolor:
+                          isSelected || isPending
+                            ? '#7c3aed'
+                            : inRange
+                              ? '#ede9fe'
+                              : isBooked
+                                ? 'action.hover'
+                                : 'white',
+                        color:
+                          isSelected || isPending
+                            ? 'white'
+                            : inRange
+                              ? '#6d28d9'
+                              : isBooked
+                                ? 'text.disabled'
+                                : '#374151',
                         transition: 'all 0.15s',
                         userSelect: 'none',
                         textDecoration: isBooked ? 'line-through' : 'none',
-                        '&:hover': !isBooked && !isSelected ? {
-                          borderColor: '#a78bfa',
-                          bgcolor: inRange ? '#ddd6fe' : '#f5f3ff',
-                          color: '#7c3aed'
-                        } : {}
+                        '&:hover':
+                          !isBooked && !isSelected
+                            ? {
+                                borderColor: '#a78bfa',
+                                bgcolor: inRange ? '#ddd6fe' : '#f5f3ff',
+                                color: '#7c3aed',
+                              }
+                            : {},
                       }}
                     >
                       {slot.label}
@@ -309,7 +360,9 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
                     <Tooltip key={slot.value} title={`Booked: ${bookedPatient}`} arrow>
                       {button}
                     </Tooltip>
-                  ) : button;
+                  ) : (
+                    button
+                  );
                 })}
               </Box>
             </Box>
@@ -319,8 +372,16 @@ function TimeSlotGrid({ value, onChange, bookedSlots = [], interval = 30, maxHei
 
       {/* Range mode hint */}
       {rangeMode && (
-        <Box sx={{ px: 2, py: 0.75, bgcolor: '#fafafa', borderTop: '1px solid #f1f5f9' }}>
-          <Typography variant="caption" sx={{ fontSize: 10, color: '#94a3b8' }}>
+        <Box
+          sx={{
+            px: 2,
+            py: 0.75,
+            bgcolor: 'background.default',
+            borderTop: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Typography variant="caption" sx={{ fontSize: 10, color: 'text.disabled' }}>
             {pendingStart
               ? 'Click an end time to set the duration, or use presets above'
               : 'Click a start time, then click an end time to set duration'}

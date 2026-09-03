@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  Box,
-  Card,
-  CardContent,
-  Stack,
-  Switch,
-  Typography
-} from '@mui/material';
+import { Box, Card, CardContent, Stack, Switch, Typography } from '@mui/material';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import PaletteIcon from '@mui/icons-material/Palette';
@@ -16,7 +9,7 @@ import { useThemeMode } from '../../contexts/ThemeContext';
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
 export function AppearanceCard() {
@@ -28,19 +21,23 @@ export function AppearanceCard() {
         <CardContent sx={{ p: 0 }}>
           <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" spacing={1.5} alignItems="center">
-              <Box sx={{
-                width: 36,
-                height: 36,
-                borderRadius: 2,
-                background: gradients.accent,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <Box
+                sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 2,
+                  background: gradients.accent,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <PaletteIcon sx={{ color: 'white', fontSize: 18 }} />
               </Box>
               <Box>
-                <Typography variant="subtitle1" fontWeight={700}>Appearance</Typography>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Appearance
+                </Typography>
                 <Typography variant="caption" color="text.secondary">
                   Customize the look and feel
                 </Typography>
@@ -56,10 +53,10 @@ export function AppearanceCard() {
                 alignItems="center"
                 sx={{
                   p: 2,
-                  bgcolor: mode === 'dark' ? 'rgba(139, 92, 246, 0.1)' : '#f8fafc',
+                  bgcolor: mode === 'dark' ? 'rgba(139, 92, 246, 0.1)' : 'action.hover',
                   borderRadius: 2,
                   border: '1px solid',
-                  borderColor: mode === 'dark' ? 'rgba(139, 92, 246, 0.3)' : '#e2e8f0'
+                  borderColor: mode === 'dark' ? 'rgba(139, 92, 246, 0.3)' : 'divider',
                 }}
               >
                 <Stack direction="row" spacing={2} alignItems="center">
@@ -68,10 +65,10 @@ export function AppearanceCard() {
                       width: 40,
                       height: 40,
                       borderRadius: 2,
-                      bgcolor: mode === 'dark' ? '#1e293b' : '#f1f5f9',
+                      bgcolor: mode === 'dark' ? 'text.primary' : 'action.hover',
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center'
+                      justifyContent: 'center',
                     }}
                   >
                     {mode === 'dark' ? (
@@ -85,15 +82,13 @@ export function AppearanceCard() {
                       Dark Mode
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {mode === 'dark' ? 'Currently using dark theme' : 'Currently using light theme'}
+                      {mode === 'dark'
+                        ? 'Currently using dark theme'
+                        : 'Currently using light theme'}
                     </Typography>
                   </Box>
                 </Stack>
-                <Switch
-                  checked={mode === 'dark'}
-                  onChange={toggleTheme}
-                  color="secondary"
-                />
+                <Switch checked={mode === 'dark'} onChange={toggleTheme} color="secondary" />
               </Stack>
 
               <Typography variant="caption" color="text.secondary">

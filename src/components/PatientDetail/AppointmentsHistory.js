@@ -114,7 +114,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
       <Card sx={{ borderRadius: 3 }}>
         <CardContent sx={{ p: 0 }}>
           {/* Header */}
-          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+          <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Stack direction="row" spacing={1.5} alignItems="center">
                 <Box
@@ -156,7 +156,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
           <Box sx={{ p: 2.5 }}>
             {appointments.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 4 }}>
-                <EventIcon sx={{ fontSize: 48, color: '#e2e8f0', mb: 1 }} />
+                <EventIcon sx={{ fontSize: 48, color: 'divider', mb: 1 }} />
                 <Typography color="text.secondary">No appointments found</Typography>
                 {onScheduleNew && (
                   <Button
@@ -222,7 +222,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                   alignItems="center"
                                   sx={{ mt: 0.5 }}
                                 >
-                                  <AccessTimeIcon sx={{ fontSize: 14, color: '#94a3b8' }} />
+                                  <AccessTimeIcon sx={{ fontSize: 14, color: 'text.disabled' }} />
                                   <Typography variant="body2" color="text.secondary">
                                     {formatTime(apt.appointment_time)}
                                     {apt.duration && ` • ${apt.duration} min`}
@@ -344,8 +344,9 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                             sx={{
                               p: 1.5,
                               borderRadius: 2,
-                              bgcolor: '#f8fafc',
-                              border: '1px solid #f1f5f9',
+                              bgcolor: 'background.default',
+                              border: '1px solid',
+                              borderColor: 'divider',
                             }}
                           >
                             <Stack

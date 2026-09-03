@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 
 function BarChart({ data, maxValue }) {
   const max = maxValue || Math.max(...data.map((d) => d.value), 1);
-  
+
   return (
     <Stack spacing={2}>
       {data.map((item, index) => (
@@ -15,15 +15,20 @@ function BarChart({ data, maxValue }) {
           transition={{ delay: index * 0.1, duration: 0.3 }}
         >
           <Box>
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75 }}>
+            <Stack
+              direction="row"
+              justifyContent="space-between"
+              alignItems="center"
+              sx={{ mb: 0.75 }}
+            >
               <Stack direction="row" spacing={1} alignItems="center">
-                <Box 
-                  sx={{ 
-                    width: 10, 
-                    height: 10, 
-                    borderRadius: 1, 
-                    bgcolor: item.color || 'primary.main' 
-                  }} 
+                <Box
+                  sx={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: 1,
+                    bgcolor: item.color || 'primary.main',
+                  }}
                 />
                 <Typography variant="body2" fontWeight={500} noWrap sx={{ maxWidth: 160 }}>
                   {item.label}
@@ -36,9 +41,9 @@ function BarChart({ data, maxValue }) {
             <Box
               sx={{
                 height: 10,
-                backgroundColor: '#f1f5f9',
+                backgroundColor: 'action.hover',
                 borderRadius: 5,
-                overflow: 'hidden'
+                overflow: 'hidden',
               }}
             >
               <motion.div
@@ -48,7 +53,7 @@ function BarChart({ data, maxValue }) {
                 style={{
                   height: '100%',
                   backgroundColor: item.color || '#0ea5e9',
-                  borderRadius: 5
+                  borderRadius: 5,
                 }}
               />
             </Box>
@@ -63,7 +68,7 @@ function ChartCard({ title, subtitle, children, data, type = 'bar' }) {
   return (
     <Card sx={{ height: '100%', borderRadius: 3 }}>
       <CardContent sx={{ p: 0 }}>
-        <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+        <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Typography variant="subtitle1" fontWeight={700}>
             {title}
           </Typography>

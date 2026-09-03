@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Stack,
-  TextField,
-  Typography
-} from '@mui/material';
+import { Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
 import BusinessIcon from '@mui/icons-material/Business';
 import SaveIcon from '@mui/icons-material/Save';
 import { motion } from 'framer-motion';
@@ -21,7 +13,7 @@ interface ClinicInfoCardProps {
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
 export function ClinicInfoCard({ onMessage }: ClinicInfoCardProps) {
@@ -36,9 +28,7 @@ export function ClinicInfoCard({ onMessage }: ClinicInfoCardProps) {
     }
   };
 
-  const handleChange = (field: keyof ClinicInfo) => (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleChange = (field: keyof ClinicInfo) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setClinicInfo((prev: ClinicInfo) => ({ ...prev, [field]: e.target.value }));
   };
 
@@ -46,21 +36,25 @@ export function ClinicInfoCard({ onMessage }: ClinicInfoCardProps) {
     <motion.div variants={itemVariants}>
       <Card sx={{ borderRadius: 3, height: '100%' }}>
         <CardContent sx={{ p: 0 }}>
-          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+          <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" spacing={1.5} alignItems="center">
-              <Box sx={{
-                width: 36,
-                height: 36,
-                borderRadius: 2,
-                background: gradients.primary,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <Box
+                sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 2,
+                  background: gradients.primary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <BusinessIcon sx={{ color: 'white', fontSize: 18 }} />
               </Box>
               <Box>
-                <Typography variant="subtitle1" fontWeight={700}>Clinic Information</Typography>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Clinic Information
+                </Typography>
                 <Typography variant="caption" color="text.secondary">
                   Appears on invoices and prescriptions
                 </Typography>

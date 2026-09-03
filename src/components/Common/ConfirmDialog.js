@@ -6,7 +6,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Typography
+  Typography,
 } from '@mui/material';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -18,7 +18,7 @@ const iconMap = {
   warning: { icon: WarningAmberIcon, color: '#f59e0b', bg: '#fef3c7' },
   danger: { icon: DeleteOutlineIcon, color: '#ef4444', bg: '#fee2e2' },
   info: { icon: InfoOutlinedIcon, color: '#3b82f6', bg: '#dbeafe' },
-  question: { icon: HelpOutlineIcon, color: '#667eea', bg: '#e0e7ff' }
+  question: { icon: HelpOutlineIcon, color: '#667eea', bg: '#e0e7ff' },
 };
 
 function ConfirmDialog({
@@ -30,7 +30,7 @@ function ConfirmDialog({
   confirmText = 'Confirm',
   cancelText = 'Cancel',
   variant = 'warning', // 'warning' | 'danger' | 'info' | 'question'
-  loading = false
+  loading = false,
 }) {
   const config = iconMap[variant] || iconMap.warning;
   const IconComponent = config.icon;
@@ -48,12 +48,19 @@ function ConfirmDialog({
       PaperProps={{
         sx: {
           borderRadius: 3,
-          overflow: 'visible'
-        }
+          overflow: 'visible',
+        },
       }}
     >
       <DialogTitle sx={{ pb: 1, pt: 3 }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+          }}
+        >
           <motion.div
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
@@ -68,7 +75,7 @@ function ConfirmDialog({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                mb: 2
+                mb: 2,
               }}
             >
               <IconComponent sx={{ fontSize: 32, color: config.color }} />
@@ -80,11 +87,7 @@ function ConfirmDialog({
         </Box>
       </DialogTitle>
       <DialogContent>
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          sx={{ textAlign: 'center', px: 2 }}
-        >
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', px: 2 }}>
           {message}
         </Typography>
       </DialogContent>
@@ -95,12 +98,12 @@ function ConfirmDialog({
           sx={{
             minWidth: 100,
             borderRadius: 2,
-            borderColor: '#e2e8f0',
+            borderColor: 'divider',
             color: 'text.secondary',
             '&:hover': {
-              borderColor: '#cbd5e1',
-              backgroundColor: '#f8fafc'
-            }
+              borderColor: 'divider',
+              backgroundColor: 'background.default',
+            },
           }}
         >
           {cancelText}
@@ -115,8 +118,8 @@ function ConfirmDialog({
             backgroundColor: variant === 'danger' ? '#ef4444' : config.color,
             '&:hover': {
               backgroundColor: variant === 'danger' ? '#dc2626' : config.color,
-              filter: 'brightness(0.9)'
-            }
+              filter: 'brightness(0.9)',
+            },
           }}
         >
           {loading ? 'Processing...' : confirmText}

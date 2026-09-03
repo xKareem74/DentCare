@@ -321,7 +321,7 @@ function PriceListManagement() {
                       direction="row"
                       justifyContent="space-between"
                       alignItems="center"
-                      sx={{ p: 1, bgcolor: '#f8fafc', borderRadius: 1 }}
+                      sx={{ p: 1, bgcolor: 'background.default', borderRadius: 1 }}
                     >
                       <Box>
                         <Typography variant="body2" fontWeight={600}>

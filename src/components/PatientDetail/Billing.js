@@ -82,7 +82,7 @@ function SummaryBar({ items }) {
     {
       label: 'Total Billed',
       value: `${currencySymbol()}${totalBilled.toFixed(2)}`,
-      color: '#0f172a',
+      color: 'text.primary',
     },
     {
       label: 'Collected',
@@ -97,7 +97,7 @@ function SummaryBar({ items }) {
     {
       label: 'Overdue Items',
       value: overdueCount,
-      color: overdueCount > 0 ? '#be123c' : '#94a3b8',
+      color: overdueCount > 0 ? '#be123c' : 'text.disabled',
     },
   ];
 
@@ -335,7 +335,7 @@ function Billing({ patientId }) {
                           <Chip
                             label={item.category}
                             size="small"
-                            sx={{ height: 18, fontSize: 10, bgcolor: '#f1f5f9' }}
+                            sx={{ height: 18, fontSize: 10, bgcolor: 'action.hover' }}
                           />
                         )}
                       </Stack>
@@ -407,7 +407,7 @@ function Billing({ patientId }) {
                     {/* Right: amount + status + actions */}
                     <Stack direction="row" spacing={2} alignItems="center" flexShrink={0}>
                       <Box sx={{ textAlign: 'right' }}>
-                        <Typography variant="h6" fontWeight={700} sx={{ color: '#0f172a' }}>
+                        <Typography variant="h6" fontWeight={700} sx={{ color: 'text.primary' }}>
                           {currencySymbol()}
                           {parseFloat(item.amount).toFixed(2)}
                         </Typography>
@@ -451,7 +451,7 @@ function Billing({ patientId }) {
                           <IconButton
                             size="small"
                             onClick={() => setEditItem(item)}
-                            sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}
+                            sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'divider' } }}
                           >
                             <EditIcon sx={{ fontSize: 18 }} />
                           </IconButton>
@@ -460,7 +460,7 @@ function Billing({ patientId }) {
                           <IconButton
                             size="small"
                             onClick={() => handlePrint(item)}
-                            sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}
+                            sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'divider' } }}
                           >
                             <PrintIcon sx={{ fontSize: 18 }} />
                           </IconButton>
@@ -519,7 +519,7 @@ function Billing({ patientId }) {
         <DialogContent>
           <Stack spacing={2.5} sx={{ mt: 1, minWidth: 320 }}>
             <Stack direction="row" spacing={2}>
-              <Box sx={{ p: 2, bgcolor: '#f1f5f9', borderRadius: 2, flex: 1 }}>
+              <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2, flex: 1 }}>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                   Total
                 </Typography>

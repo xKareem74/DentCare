@@ -15,7 +15,7 @@ import {
   Snackbar,
   Stack,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -34,7 +34,12 @@ import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { format, parseISO, isValid, isPast, isFuture, differenceInDays, addDays } from 'date-fns';
-import { addPrescription, deletePrescription, getPrescriptionsAsync, updatePrescription } from '../../services/database';
+import {
+  addPrescription,
+  deletePrescription,
+  getPrescriptionsAsync,
+  updatePrescription,
+} from '../../services/database';
 import PrescriptionEditor from '../PrescriptionEditor/PrescriptionEditor';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
@@ -43,10 +48,10 @@ import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
 // Drug interaction warnings (simplified example)
 const drugInteractions = {
-  'Ibuprofen': ['Aspirin', 'Warfarin', 'Blood Thinners'],
-  'Amoxicillin': ['Methotrexate'],
-  'Metronidazole': ['Alcohol', 'Warfarin'],
-  'Clindamycin': ['Erythromycin']
+  Ibuprofen: ['Aspirin', 'Warfarin', 'Blood Thinners'],
+  Amoxicillin: ['Methotrexate'],
+  Metronidazole: ['Alcohol', 'Warfarin'],
+  Clindamycin: ['Erythromycin'],
 };
 
 function Prescriptions({ patientId, patientName }) {
@@ -85,7 +90,11 @@ function Prescriptions({ patientId, patientName }) {
     loadItems();
     setOpen(false);
     setEditPrescription(null);
-    setSnackbar({ open: true, message: prescriptionId ? 'Prescription updated' : 'Prescription created', severity: 'success' });
+    setSnackbar({
+      open: true,
+      message: prescriptionId ? 'Prescription updated' : 'Prescription created',
+      severity: 'success',
+    });
   };
 
   const handleEdit = (item) => {
@@ -114,16 +123,17 @@ function Prescriptions({ patientId, patientName }) {
   const handleRefill = (item) => {
     // Create a new prescription based on the existing one
     const newStartDate = format(new Date(), 'yyyy-MM-dd');
-    const duration = item.end_date && item.start_date 
-      ? differenceInDays(parseISO(item.end_date), parseISO(item.start_date))
-      : 7;
+    const duration =
+      item.end_date && item.start_date
+        ? differenceInDays(parseISO(item.end_date), parseISO(item.start_date))
+        : 7;
     const newEndDate = format(addDays(new Date(), duration), 'yyyy-MM-dd');
-    
+
     addPrescription(patientId, {
       ...item,
       start_date: newStartDate,
       end_date: newEndDate,
-      refill_of: item.id
+      refill_of: item.id,
     });
     loadItems();
     setSnackbar({ open: true, message: 'Refill prescription created', severity: 'success' });
@@ -136,7 +146,7 @@ function Prescriptions({ patientId, patientName }) {
       frequency: item.frequency,
       instructions: item.instructions,
       start_date: format(new Date(), 'yyyy-MM-dd'),
-      end_date: ''
+      end_date: '',
     });
     loadItems();
     setSnackbar({ open: true, message: 'Prescription duplicated', severity: 'success' });
@@ -190,10 +200,10 @@ function Prescriptions({ patientId, patientName }) {
 
   const checkInteractions = (medication) => {
     const interactions = [];
-    items.forEach(item => {
+    items.forEach((item) => {
       if (item.medication !== medication) {
         const warnings = drugInteractions[medication] || [];
-        if (warnings.some(w => item.medication.toLowerCase().includes(w.toLowerCase()))) {
+        if (warnings.some((w) => item.medication.toLowerCase().includes(w.toLowerCase()))) {
           interactions.push(item.medication);
         }
       }
@@ -203,10 +213,8 @@ function Prescriptions({ patientId, patientName }) {
 
   // Toggle selection of an item
   const toggleSelectItem = (itemId) => {
-    setSelectedItems(prev => 
-      prev.includes(itemId) 
-        ? prev.filter(id => id !== itemId)
-        : [...prev, itemId]
+    setSelectedItems((prev) =>
+      prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
     );
   };
 
@@ -215,7 +223,7 @@ function Prescriptions({ patientId, patientName }) {
     if (selectedItems.length === items.length) {
       setSelectedItems([]);
     } else {
-      setSelectedItems(items.map(item => item.id));
+      setSelectedItems(items.map((item) => item.id));
     }
   };
 
@@ -227,7 +235,9 @@ function Prescriptions({ patientId, patientName }) {
     const clinicAddress = clinicInfo.address || '123 Dental Street';
     const clinicPhone = clinicInfo.phone || '(555) 123-4567';
 
-    const prescriptionsHtml = prescriptionsToPrint.map((item, index) => `
+    const prescriptionsHtml = prescriptionsToPrint
+      .map(
+        (item, index) => `
       <div class="prescription ${index > 0 ? 'prescription-separator' : ''}">
         <div class="rx-row">
           <span class="rx-symbol">℞</span>
@@ -248,13 +258,19 @@ function Prescriptions({ patientId, patientName }) {
             <td>${formatDate(item.end_date)}</td>
           </tr>
         </table>
-        ${item.instructions ? `
+        ${
+          item.instructions
+            ? `
           <div class="instructions">
             <strong>Instructions:</strong> ${item.instructions}
           </div>
-        ` : ''}
+        `
+            : ''
+        }
       </div>
-    `).join('');
+    `
+      )
+      .join('');
 
     const printContent = `
       <!DOCTYPE html>
@@ -407,7 +423,7 @@ function Prescriptions({ patientId, patientName }) {
   };
 
   const handlePrintSelected = () => {
-    const selectedPrescriptions = items.filter(item => selectedItems.includes(item.id));
+    const selectedPrescriptions = items.filter((item) => selectedItems.includes(item.id));
     if (selectedPrescriptions.length > 0) {
       handlePrintMultiple(selectedPrescriptions);
       setSelectedItems([]);
@@ -422,7 +438,9 @@ function Prescriptions({ patientId, patientName }) {
     const clinicAddress = clinicInfo.address || '123 Dental Street';
     const clinicPhone = clinicInfo.phone || '(555) 123-4567';
 
-    const prescriptionsHtml = prescriptionsToPrint.map((item, index) => `
+    const prescriptionsHtml = prescriptionsToPrint
+      .map(
+        (item, index) => `
       <div class="prescription ${index > 0 ? 'prescription-separator' : ''}">
         <div class="rx-row">
           <span class="rx-symbol">℞</span>
@@ -443,13 +461,19 @@ function Prescriptions({ patientId, patientName }) {
             <td>${formatDate(item.end_date)}</td>
           </tr>
         </table>
-        ${item.instructions ? `
+        ${
+          item.instructions
+            ? `
           <div class="instructions">
             <strong>Instructions:</strong> ${item.instructions}
           </div>
-        ` : ''}
+        `
+            : ''
+        }
       </div>
-    `).join('');
+    `
+      )
+      .join('');
 
     return `
       <!DOCTYPE html>
@@ -557,7 +581,7 @@ function Prescriptions({ patientId, patientName }) {
   const handleDownloadPDF = async (prescriptionsToPrint) => {
     const html = generatePrescriptionHTML(prescriptionsToPrint);
     const filename = `Prescription_${patientName?.replace(/\s+/g, '_') || 'Patient'}_${format(new Date(), 'yyyyMMdd')}.pdf`;
-    
+
     try {
       await downloadPDF(html, filename);
       setSnackbar({ open: true, message: 'PDF downloaded successfully', severity: 'success' });
@@ -568,10 +592,10 @@ function Prescriptions({ patientId, patientName }) {
 
   // Share via WhatsApp
   const handleShareWhatsApp = (prescriptionsToPrint) => {
-    const medsList = prescriptionsToPrint.map((item, i) => 
-      `${i + 1}. ${item.medication} - ${item.dosage}, ${item.frequency}`
-    ).join('\n');
-    
+    const medsList = prescriptionsToPrint
+      .map((item, i) => `${i + 1}. ${item.medication} - ${item.dosage}, ${item.frequency}`)
+      .join('\n');
+
     const message = `Prescription for ${patientName || 'Patient'}
 Date: ${format(new Date(), 'MMM d, yyyy')}
 
@@ -579,13 +603,13 @@ Medications:
 ${medsList}
 
 Please take medications as prescribed.`;
-    
+
     shareToWhatsApp(message);
   };
 
   // Statistics
   const activePrescriptions = items.filter(isActive);
-  const expiringSoon = items.filter(item => {
+  const expiringSoon = items.filter((item) => {
     const days = getDaysRemaining(item);
     return days !== null && days >= 0 && days <= 3;
   });
@@ -593,13 +617,27 @@ Please take medications as prescribed.`;
   return (
     <Box>
       {/* Header Stats */}
-      <Card sx={{ borderRadius: 3, mb: 3, background: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)' }}>
+      <Card
+        sx={{
+          borderRadius: 3,
+          mb: 3,
+          background: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)',
+        }}
+      >
         <CardContent sx={{ color: 'white' }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} spacing={2}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', sm: 'center' }}
+            spacing={2}
+          >
             <Box>
-              <Typography variant="h6" fontWeight={700}>Prescriptions</Typography>
+              <Typography variant="h6" fontWeight={700}>
+                Prescriptions
+              </Typography>
               <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                {activePrescriptions.length} active • {items.length - activePrescriptions.length} completed
+                {activePrescriptions.length} active • {items.length - activePrescriptions.length}{' '}
+                completed
               </Typography>
             </Box>
             <Stack direction="row" spacing={2} alignItems="center">
@@ -618,31 +656,37 @@ Please take medications as prescribed.`;
                     setSelectMode(!selectMode);
                     if (selectMode) setSelectedItems([]);
                   }}
-                  sx={{ 
-                    borderColor: 'rgba(255,255,255,0.5)', 
+                  sx={{
+                    borderColor: 'rgba(255,255,255,0.5)',
                     color: 'white',
                     bgcolor: selectMode ? 'rgba(255,255,255,0.2)' : 'transparent',
-                    '&:hover': { bgcolor: 'rgba(255,255,255,0.2)', borderColor: 'white' }
+                    '&:hover': { bgcolor: 'rgba(255,255,255,0.2)', borderColor: 'white' },
                   }}
                 >
                   {selectMode ? 'Cancel' : 'Select'}
                 </Button>
               )}
               {selectMode && selectedItems.length > 0 && (
-                <Button 
-                  startIcon={<PrintIcon />} 
-                  variant="contained" 
+                <Button
+                  startIcon={<PrintIcon />}
+                  variant="contained"
                   onClick={handlePrintSelected}
-                  sx={{ bgcolor: 'rgba(255,255,255,0.3)', '&:hover': { bgcolor: 'rgba(255,255,255,0.4)' } }}
+                  sx={{
+                    bgcolor: 'rgba(255,255,255,0.3)',
+                    '&:hover': { bgcolor: 'rgba(255,255,255,0.4)' },
+                  }}
                 >
                   Print {selectedItems.length}
                 </Button>
               )}
-              <Button 
-                startIcon={<AddIcon />} 
-                variant="contained" 
+              <Button
+                startIcon={<AddIcon />}
+                variant="contained"
                 onClick={() => setOpen(true)}
-                sx={{ bgcolor: 'rgba(255,255,255,0.2)', '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' } }}
+                sx={{
+                  bgcolor: 'rgba(255,255,255,0.2)',
+                  '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' },
+                }}
               >
                 New Prescription
               </Button>
@@ -661,14 +705,14 @@ Please take medications as prescribed.`;
           const interactions = checkInteractions(item.medication);
 
           return (
-            <Card 
-              key={item.id} 
-              sx={{ 
+            <Card
+              key={item.id}
+              sx={{
                 borderRadius: 3,
                 borderLeft: `4px solid ${active ? '#8b5cf6' : '#cbd5e1'}`,
                 opacity: active ? 1 : 0.7,
                 transition: 'all 0.2s',
-                '&:hover': { boxShadow: 3, opacity: 1 }
+                '&:hover': { boxShadow: 3, opacity: 1 },
               }}
             >
               <CardContent sx={{ pb: 1.5 }}>
@@ -680,10 +724,10 @@ Please take medications as prescribed.`;
                       <Checkbox
                         checked={selectedItems.includes(item.id)}
                         onChange={() => toggleSelectItem(item.id)}
-                        sx={{ 
+                        sx={{
                           p: 0,
                           color: '#8b5cf6',
-                          '&.Mui-checked': { color: '#8b5cf6' }
+                          '&.Mui-checked': { color: '#8b5cf6' },
                         }}
                       />
                     )}
@@ -692,79 +736,132 @@ Please take medications as prescribed.`;
                         width: 48,
                         height: 48,
                         borderRadius: 2,
-                        background: active 
+                        background: active
                           ? 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)'
-                          : '#e2e8f0',
+                          : 'divider',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         flexShrink: 0,
-                        cursor: selectMode ? 'pointer' : 'default'
+                        cursor: selectMode ? 'pointer' : 'default',
                       }}
                       onClick={selectMode ? () => toggleSelectItem(item.id) : undefined}
                     >
-                      <MedicationIcon sx={{ color: active ? 'white' : '#94a3b8', fontSize: 24 }} />
+                      <MedicationIcon
+                        sx={{ color: active ? 'white' : 'text.disabled', fontSize: 24 }}
+                      />
                     </Box>
-                    
+
                     <Box sx={{ flex: 1 }}>
-                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                        <Typography variant="subtitle1" fontWeight={600}>{item.medication}</Typography>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        alignItems="center"
+                        flexWrap="wrap"
+                        useFlexGap
+                      >
+                        <Typography variant="subtitle1" fontWeight={600}>
+                          {item.medication}
+                        </Typography>
                         {active ? (
-                          <Chip 
+                          <Chip
                             icon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
-                            label="Active" 
-                            size="small" 
-                            sx={{ bgcolor: '#dcfce7', color: '#16a34a', fontWeight: 500, fontSize: 11, height: 22 }} 
+                            label="Active"
+                            size="small"
+                            sx={{
+                              bgcolor: '#dcfce7',
+                              color: '#16a34a',
+                              fontWeight: 500,
+                              fontSize: 11,
+                              height: 22,
+                            }}
                           />
                         ) : (
-                          <Chip 
-                            label="Completed" 
-                            size="small" 
-                            sx={{ bgcolor: '#f1f5f9', color: '#64748b', fontWeight: 500, fontSize: 11, height: 22 }} 
+                          <Chip
+                            label="Completed"
+                            size="small"
+                            sx={{
+                              bgcolor: 'action.hover',
+                              color: 'text.secondary',
+                              fontWeight: 500,
+                              fontSize: 11,
+                              height: 22,
+                            }}
                           />
                         )}
                         {interactions.length > 0 && (
                           <Tooltip title={`Possible interaction with: ${interactions.join(', ')}`}>
                             <Chip
-                              icon={<WarningIcon sx={{ fontSize: 14, color: '#f59e0b !important' }} />}
+                              icon={
+                                <WarningIcon sx={{ fontSize: 14, color: '#f59e0b !important' }} />
+                              }
                               label="Interaction"
                               size="small"
-                              sx={{ bgcolor: '#fef3c7', color: '#b45309', fontWeight: 500, fontSize: 11, height: 22 }}
+                              sx={{
+                                bgcolor: '#fef3c7',
+                                color: '#b45309',
+                                fontWeight: 500,
+                                fontSize: 11,
+                                height: 22,
+                              }}
                             />
                           </Tooltip>
                         )}
                       </Stack>
-                      
-                      <Stack direction="row" spacing={1.5} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
+
+                      <Stack
+                        direction="row"
+                        spacing={1.5}
+                        sx={{ mt: 1 }}
+                        flexWrap="wrap"
+                        useFlexGap
+                      >
                         <Chip
                           label={item.dosage}
                           size="small"
-                          sx={{ bgcolor: '#f0fdf4', color: '#16a34a', fontWeight: 500, fontSize: 11 }}
+                          sx={{
+                            bgcolor: '#f0fdf4',
+                            color: '#16a34a',
+                            fontWeight: 500,
+                            fontSize: 11,
+                          }}
                         />
                         <Chip
                           label={item.frequency}
                           size="small"
-                          sx={{ bgcolor: '#eff6ff', color: '#2563eb', fontWeight: 500, fontSize: 11 }}
+                          sx={{
+                            bgcolor: '#eff6ff',
+                            color: '#2563eb',
+                            fontWeight: 500,
+                            fontSize: 11,
+                          }}
                         />
                         {daysRemaining !== null && daysRemaining >= 0 && (
                           <Chip
                             icon={<ScheduleIcon sx={{ fontSize: 14 }} />}
-                            label={daysRemaining === 0 ? 'Ends today' : `${daysRemaining} days left`}
+                            label={
+                              daysRemaining === 0 ? 'Ends today' : `${daysRemaining} days left`
+                            }
                             size="small"
-                            sx={{ 
-                              bgcolor: daysRemaining <= 3 ? '#fef2f2' : '#f8fafc', 
-                              color: daysRemaining <= 3 ? '#dc2626' : '#64748b', 
-                              fontWeight: 500, 
-                              fontSize: 11 
+                            sx={{
+                              bgcolor: daysRemaining <= 3 ? '#fef2f2' : 'action.hover',
+                              color: daysRemaining <= 3 ? '#dc2626' : 'text.secondary',
+                              fontWeight: 500,
+                              fontSize: 11,
                             }}
                           />
                         )}
                       </Stack>
-                      
+
                       {/* Progress Bar */}
                       {progress !== null && active && (
                         <Box sx={{ mt: 1.5 }}>
-                          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
+                          <Stack
+                            direction="row"
+                            justifyContent="space-between"
+                            alignItems="center"
+                            sx={{ mb: 0.5 }}
+                          >
                             <Typography variant="caption" color="text.secondary">
                               {formatDate(item.start_date)} → {formatDate(item.end_date)}
                             </Typography>
@@ -772,17 +869,17 @@ Please take medications as prescribed.`;
                               {Math.round(progress)}%
                             </Typography>
                           </Stack>
-                          <LinearProgress 
-                            variant="determinate" 
-                            value={progress} 
-                            sx={{ 
-                              height: 6, 
+                          <LinearProgress
+                            variant="determinate"
+                            value={progress}
+                            sx={{
+                              height: 6,
                               borderRadius: 3,
-                              bgcolor: '#e2e8f0',
-                              '& .MuiLinearProgress-bar': { 
+                              bgcolor: 'divider',
+                              '& .MuiLinearProgress-bar': {
                                 bgcolor: progress > 80 ? '#f59e0b' : '#8b5cf6',
-                                borderRadius: 3
-                              }
+                                borderRadius: 3,
+                              },
                             }}
                           />
                         </Box>
@@ -807,7 +904,11 @@ Please take medications as prescribed.`;
                         </IconButton>
                       </Tooltip>
                       <Tooltip title="Refill">
-                        <IconButton size="small" color="secondary" onClick={() => handleRefill(item)}>
+                        <IconButton
+                          size="small"
+                          color="secondary"
+                          onClick={() => handleRefill(item)}
+                        >
                           <RefreshIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
@@ -819,11 +920,22 @@ Please take medications as prescribed.`;
                       <IconButton size="small" color="primary" onClick={() => handleEdit(item)}>
                         <EditIcon fontSize="small" />
                       </IconButton>
-                      <IconButton size="small" color="error" onClick={() => handleDeleteClick(item.id)}>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => handleDeleteClick(item.id)}
+                      >
                         <DeleteIcon fontSize="small" />
                       </IconButton>
-                      <IconButton size="small" onClick={() => setExpandedId(isExpanded ? null : item.id)}>
-                        {isExpanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
+                      <IconButton
+                        size="small"
+                        onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                      >
+                        {isExpanded ? (
+                          <ExpandLessIcon fontSize="small" />
+                        ) : (
+                          <ExpandMoreIcon fontSize="small" />
+                        )}
                       </IconButton>
                     </Stack>
                   </Stack>
@@ -833,24 +945,36 @@ Please take medications as prescribed.`;
                     <Divider sx={{ my: 1 }} />
                     <Grid container spacing={2}>
                       <Grid size={12}>
-                        <Typography variant="caption" color="text.secondary">Instructions</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Instructions
+                        </Typography>
                         <Typography variant="body2">{item.instructions || '—'}</Typography>
                       </Grid>
                       <Grid size={{ xs: 6, sm: 3 }}>
-                        <Typography variant="caption" color="text.secondary">Start Date</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Start Date
+                        </Typography>
                         <Typography variant="body2">{formatDate(item.start_date)}</Typography>
                       </Grid>
                       <Grid size={{ xs: 6, sm: 3 }}>
-                        <Typography variant="caption" color="text.secondary">End Date</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          End Date
+                        </Typography>
                         <Typography variant="body2">{formatDate(item.end_date)}</Typography>
                       </Grid>
                       <Grid size={{ xs: 6, sm: 3 }}>
-                        <Typography variant="caption" color="text.secondary">Created</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Created
+                        </Typography>
                         <Typography variant="body2">{formatDate(item.created_at)}</Typography>
                       </Grid>
                       <Grid size={{ xs: 6, sm: 3 }}>
-                        <Typography variant="caption" color="text.secondary">Prescription ID</Typography>
-                        <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>#{item.id}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Prescription ID
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
+                          #{item.id}
+                        </Typography>
                       </Grid>
                     </Grid>
                   </Collapse>
@@ -895,8 +1019,8 @@ Please take medications as prescribed.`;
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Alert 
-          onClose={() => setSnackbar({ ...snackbar, open: false })} 
+        <Alert
+          onClose={() => setSnackbar({ ...snackbar, open: false })}
           severity={snackbar.severity}
           variant="filled"
         >

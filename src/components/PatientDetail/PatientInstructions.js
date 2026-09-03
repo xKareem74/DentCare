@@ -53,7 +53,9 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
     setRecords(data || []);
   }, [patientId]);
 
-  useEffect(() => { loadRecords(); }, [loadRecords]);
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
 
   const handleIssued = (payload) => {
     addPatientInstruction(patientId, {
@@ -61,7 +63,11 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
       issued_by: user?.id || null,
     });
     loadRecords();
-    setSnackbar({ open: true, message: 'Instructions recorded successfully.', severity: 'success' });
+    setSnackbar({
+      open: true,
+      message: 'Instructions recorded successfully.',
+      severity: 'success',
+    });
   };
 
   const handleDelete = () => {
@@ -105,7 +111,9 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
     try {
       const d = parseISO(dateStr);
       return isValid(d) ? format(d, 'MMM d, yyyy h:mm a') : dateStr;
-    } catch { return dateStr; }
+    } catch {
+      return dateStr;
+    }
   };
 
   return (
@@ -113,10 +121,12 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
       <Card sx={{ borderRadius: 3 }}>
         <CardContent sx={{ p: 0 }}>
           {/* Header */}
-          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+          <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Box>
-                <Typography variant="h6" fontWeight={700}>Patient Instructions</Typography>
+                <Typography variant="h6" fontWeight={700}>
+                  Patient Instructions
+                </Typography>
                 <Typography variant="body2" color="text.secondary">
                   Post-procedure care instructions issued to this patient
                 </Typography>
@@ -160,7 +170,8 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
                           sx={{
                             p: 2,
                             borderRadius: 2,
-                            border: '1px solid #e2e8f0',
+                            border: '1px solid',
+                            borderColor: 'divider',
                             transition: 'all 0.2s',
                             '&:hover': {
                               borderColor: color,
@@ -172,19 +183,35 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
                             {/* Template icon */}
                             <Box
                               sx={{
-                                width: 36, height: 36, borderRadius: 2,
+                                width: 36,
+                                height: 36,
+                                borderRadius: 2,
                                 bgcolor: `${color}15`,
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                flexShrink: 0, fontSize: 18,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                                fontSize: 18,
                               }}
                             >
                               {TEMPLATE_ICONS[record.template_id] || '📄'}
                             </Box>
 
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                              <Stack
+                                direction="row"
+                                justifyContent="space-between"
+                                alignItems="flex-start"
+                              >
                                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
+                                  <Stack
+                                    direction="row"
+                                    spacing={1}
+                                    alignItems="center"
+                                    flexWrap="wrap"
+                                    useFlexGap
+                                    sx={{ mb: 0.5 }}
+                                  >
                                     <Typography variant="body2" fontWeight={700} noWrap>
                                       {record.template_name || tpl?.name || record.template_id}
                                     </Typography>
@@ -192,18 +219,32 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
                                       <Typography
                                         variant="caption"
                                         color="text.secondary"
-                                        sx={{ fontFamily: "'Tahoma','Arial Unicode MS',sans-serif" }}
+                                        sx={{
+                                          fontFamily: "'Tahoma','Arial Unicode MS',sans-serif",
+                                        }}
                                         noWrap
                                       >
                                         {record.template_name_ar}
                                       </Typography>
                                     )}
                                   </Stack>
-                                  <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                                  <Stack
+                                    direction="row"
+                                    spacing={0.75}
+                                    alignItems="center"
+                                    flexWrap="wrap"
+                                    useFlexGap
+                                  >
                                     <Chip
                                       label={LANG_LABELS[record.language] || record.language}
                                       size="small"
-                                      sx={{ height: 18, fontSize: 10, fontWeight: 600, bgcolor: `${color}15`, color }}
+                                      sx={{
+                                        height: 18,
+                                        fontSize: 10,
+                                        fontWeight: 600,
+                                        bgcolor: `${color}15`,
+                                        color,
+                                      }}
                                     />
                                     <Typography variant="caption" color="text.secondary">
                                       {formatDate(record.issued_at)}
@@ -232,16 +273,28 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
                                       size="small"
                                       onClick={() => handleRePDF(record)}
                                       disabled={pdfLoading === record.id}
-                                      sx={{ opacity: 0.6, '&:hover': { opacity: 1, color: '#ef4444' } }}
+                                      sx={{
+                                        opacity: 0.6,
+                                        '&:hover': { opacity: 1, color: '#ef4444' },
+                                      }}
                                     >
                                       <PictureAsPdfIcon fontSize="small" />
                                     </IconButton>
                                   </Tooltip>
-                                  <Tooltip title={patient?.phone ? `Send to ${patient.phone}` : 'Send via WhatsApp'}>
+                                  <Tooltip
+                                    title={
+                                      patient?.phone
+                                        ? `Send to ${patient.phone}`
+                                        : 'Send via WhatsApp'
+                                    }
+                                  >
                                     <IconButton
                                       size="small"
                                       onClick={() => handleReWhatsApp(record)}
-                                      sx={{ opacity: 0.6, '&:hover': { opacity: 1, color: '#25D366' } }}
+                                      sx={{
+                                        opacity: 0.6,
+                                        '&:hover': { opacity: 1, color: '#25D366' },
+                                      }}
                                     >
                                       <WhatsAppIcon fontSize="small" />
                                     </IconButton>
@@ -305,11 +358,11 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
       <Snackbar
         open={snackbar.open}
         autoHideDuration={3000}
-        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert
-          onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
           severity={snackbar.severity}
           variant="filled"
           sx={{ borderRadius: 2 }}

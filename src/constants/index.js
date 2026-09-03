@@ -3,7 +3,7 @@ export const APPOINTMENT_STATUS = {
   SCHEDULED: 'scheduled',
   COMPLETED: 'completed',
   CANCELLED: 'cancelled',
-  NO_SHOW: 'no-show'
+  NO_SHOW: 'no-show',
 };
 
 export const APPOINTMENT_TYPES = [
@@ -16,7 +16,7 @@ export const APPOINTMENT_TYPES = [
   { value: 'Consultation', label: 'Consultation' },
   { value: 'Emergency', label: 'Emergency' },
   { value: 'Follow-up', label: 'Follow-up' },
-  { value: 'Treatment', label: 'Treatment' }
+  { value: 'Treatment', label: 'Treatment' },
 ];
 
 // Billing constants
@@ -24,14 +24,14 @@ export const BILLING_STATUS = {
   PENDING: 'pending',
   PAID: 'paid',
   PARTIAL: 'partial',
-  OVERDUE: 'overdue'
+  OVERDUE: 'overdue',
 };
 
 export const BILLING_STATUS_CONFIG = {
   [BILLING_STATUS.PENDING]: { label: 'Pending', color: '#f59e0b', bg: '#fef3c7' },
   [BILLING_STATUS.PAID]: { label: 'Paid', color: '#10b981', bg: '#d1fae5' },
   [BILLING_STATUS.PARTIAL]: { label: 'Partial', color: '#3b82f6', bg: '#dbeafe' },
-  [BILLING_STATUS.OVERDUE]: { label: 'Overdue', color: '#ef4444', bg: '#fee2e2' }
+  [BILLING_STATUS.OVERDUE]: { label: 'Overdue', color: '#ef4444', bg: '#fee2e2' },
 };
 
 // Treatment plan constants
@@ -39,19 +39,19 @@ export const TREATMENT_STATUS = {
   PENDING: 'pending',
   IN_PROGRESS: 'in_progress',
   COMPLETED: 'completed',
-  CANCELLED: 'cancelled'
+  CANCELLED: 'cancelled',
 };
 
 export const TREATMENT_STATUS_CONFIG = {
-  [TREATMENT_STATUS.PENDING]: { label: 'Pending', color: '#64748b', bg: '#f1f5f9' },
+  [TREATMENT_STATUS.PENDING]: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
   [TREATMENT_STATUS.IN_PROGRESS]: { label: 'In Progress', color: '#2563eb', bg: '#dbeafe' },
   [TREATMENT_STATUS.COMPLETED]: { label: 'Completed', color: '#16a34a', bg: '#dcfce7' },
-  [TREATMENT_STATUS.CANCELLED]: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' }
+  [TREATMENT_STATUS.CANCELLED]: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' },
 };
 
 export const TREATMENT_TYPE = {
   STEP: 'step',
-  PROCEDURE: 'procedure'
+  PROCEDURE: 'procedure',
 };
 
 // Patient note types
@@ -60,7 +60,7 @@ export const NOTE_TYPES = {
   CLINICAL: 'clinical',
   BILLING: 'billing',
   APPOINTMENT: 'appointment',
-  PERSONAL: 'personal'
+  PERSONAL: 'personal',
 };
 
 // Avatar colors for consistent patient display
@@ -72,7 +72,7 @@ export const AVATAR_COLORS = [
   { bg: '#ec4899', shadow: 'rgba(236, 72, 153, 0.4)' },
   { bg: '#14b8a6', shadow: 'rgba(20, 184, 166, 0.4)' },
   { bg: '#ef4444', shadow: 'rgba(239, 68, 68, 0.4)' },
-  { bg: '#6366f1', shadow: 'rgba(99, 102, 241, 0.4)' }
+  { bg: '#6366f1', shadow: 'rgba(99, 102, 241, 0.4)' },
 ];
 
 // Helper to get consistent avatar color based on name
@@ -85,7 +85,7 @@ export const getAvatarColor = (name) => {
 // Dental chart modes
 export const CHART_MODE = {
   ADULT: 'adult',
-  PEDIATRIC: 'pediatric'
+  PEDIATRIC: 'pediatric',
 };
 
 // Image categories
@@ -94,15 +94,32 @@ export const IMAGE_CATEGORIES = [
   { value: 'photo', label: 'Photo' },
   { value: 'scan', label: 'Scan' },
   { value: 'document', label: 'Document' },
-  { value: 'other', label: 'Other' }
+  { value: 'other', label: 'Other' },
 ];
 
 // Common time slots for appointments
 export const TIME_SLOTS = [
-  '08:00', '08:30', '09:00', '09:30', '10:00', '10:30',
-  '11:00', '11:30', '12:00', '12:30', '13:00', '13:30',
-  '14:00', '14:30', '15:00', '15:30', '16:00', '16:30',
-  '17:00', '17:30', '18:00'
+  '08:00',
+  '08:30',
+  '09:00',
+  '09:30',
+  '10:00',
+  '10:30',
+  '11:00',
+  '11:30',
+  '12:00',
+  '12:30',
+  '13:00',
+  '13:30',
+  '14:00',
+  '14:30',
+  '15:00',
+  '15:30',
+  '16:00',
+  '16:30',
+  '17:00',
+  '17:30',
+  '18:00',
 ];
 
 // Duration options in minutes
@@ -112,7 +129,7 @@ export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120];
 export const PATTERNS = {
   EMAIL: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   PHONE: /^[\d\s\-+()]+$/,
-  DATE: /^\d{4}-\d{2}-\d{2}$/
+  DATE: /^\d{4}-\d{2}-\d{2}$/,
 };
 
 // App version

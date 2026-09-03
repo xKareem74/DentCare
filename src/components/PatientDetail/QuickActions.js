@@ -406,7 +406,7 @@ function QuickActions({ patient, onActionComplete }) {
                     ...params.InputProps,
                     startAdornment: (
                       <>
-                        <MedicalServicesIcon sx={{ color: '#94a3b8', mr: 1, fontSize: 18 }} />
+                        <MedicalServicesIcon sx={{ color: 'text.disabled', mr: 1, fontSize: 18 }} />
                         {params.InputProps.startAdornment}
                       </>
                     ),
@@ -487,7 +487,7 @@ function QuickActions({ patient, onActionComplete }) {
                     bgcolor:
                       procedureForm.procedure_code === proc.code
                         ? getCategoryColor(proc.category)
-                        : '#f1f5f9',
+                        : 'action.hover',
                     color: procedureForm.procedure_code === proc.code ? 'white' : 'text.primary',
                   }}
                 />
@@ -603,7 +603,7 @@ function QuickActions({ patient, onActionComplete }) {
                   onClick={() => handleMedicationSelect(med)}
                   sx={{
                     cursor: 'pointer',
-                    bgcolor: prescriptionForm.medication === med.name ? '#8b5cf6' : '#f1f5f9',
+                    bgcolor: prescriptionForm.medication === med.name ? '#8b5cf6' : 'action.hover',
                     color: prescriptionForm.medication === med.name ? 'white' : 'text.primary',
                   }}
                 />
@@ -906,7 +906,7 @@ function QuickActions({ patient, onActionComplete }) {
                         alignItems: 'center',
                         px: '14px',
                         py: '10px',
-                        bgcolor: 'white',
+                        bgcolor: 'background.paper',
                         borderRadius: 2.5,
                         boxShadow: '0 4px 20px rgba(0,0,0,0.1), 0 1px 4px rgba(0,0,0,0.06)',
                         border: `1.5px solid ${action.color}22`,
@@ -915,7 +915,7 @@ function QuickActions({ patient, onActionComplete }) {
                         boxSizing: 'border-box',
                         transition: 'all 0.18s ease',
                         '&:hover': {
-                          bgcolor: 'white',
+                          bgcolor: 'background.paper',
                           borderColor: action.color,
                           boxShadow: `0 6px 28px ${action.color}40, 0 2px 8px rgba(0,0,0,0.08)`,
                         },
@@ -940,14 +940,14 @@ function QuickActions({ patient, onActionComplete }) {
                           variant="body2"
                           fontWeight={700}
                           noWrap
-                          sx={{ color: '#1e293b', lineHeight: 1.3, fontSize: 13 }}
+                          sx={{ color: 'text.primary', lineHeight: 1.3, fontSize: 13 }}
                         >
                           {action.label}
                         </Typography>
                         <Typography
                           variant="caption"
                           noWrap
-                          sx={{ color: '#94a3b8', lineHeight: 1.2, fontSize: 11 }}
+                          sx={{ color: 'text.disabled', lineHeight: 1.2, fontSize: 11 }}
                         >
                           {action.description}
                         </Typography>

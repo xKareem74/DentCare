@@ -567,8 +567,9 @@ function PatientDetail() {
         {/* Tabs - clean white background with modern styling */}
         <Box
           sx={{
-            bgcolor: 'white',
-            borderTop: '1px solid #e2e8f0',
+            bgcolor: 'background.paper',
+            borderTop: '1px solid',
+            borderColor: 'divider',
             px: 1,
           }}
         >
@@ -583,7 +584,7 @@ function PatientDetail() {
                 background: 'linear-gradient(90deg, #6366f1, #8b5cf6)',
               },
               '& .MuiTabs-scrollButtons': {
-                color: '#94a3b8',
+                color: 'text.disabled',
                 '&:hover': { color: '#6366f1' },
               },
               '& .MuiTabs-flexContainer': {
@@ -618,7 +619,7 @@ function PatientDetail() {
                       minHeight: 52,
                       minWidth: 'auto',
                       textTransform: 'none',
-                      color: '#94a3b8',
+                      color: 'text.disabled',
                       py: 0,
                       px: 1.5,
                       borderRadius: 2,
@@ -629,8 +630,8 @@ function PatientDetail() {
                         bgcolor: '#eef2ff',
                       },
                       '&:hover': {
-                        bgcolor: '#f8fafc',
-                        color: '#64748b',
+                        bgcolor: 'background.default',
+                        color: 'text.secondary',
                       },
                       '& .MuiTab-iconWrapper': { fontSize: 20, mr: 0 },
                     }}
@@ -649,7 +650,7 @@ function PatientDetail() {
                     minHeight: 52,
                     minWidth: 'auto',
                     textTransform: 'none',
-                    color: '#94a3b8',
+                    color: 'text.disabled',
                     py: 0,
                     px: 1.75,
                     borderRadius: 2,
@@ -661,8 +662,8 @@ function PatientDetail() {
                       bgcolor: '#eef2ff',
                     },
                     '&:hover': {
-                      bgcolor: '#f8fafc',
-                      color: '#64748b',
+                      bgcolor: 'background.default',
+                      color: 'text.secondary',
                     },
                     '& .MuiTab-iconWrapper': { fontSize: 16, mr: 0.75 },
                   }}

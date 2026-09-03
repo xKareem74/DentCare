@@ -79,7 +79,7 @@ import TeethPickerDialog from '../Common/TeethPickerDialog';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
 const statusConfig = {
-  pending: { label: 'Pending', color: '#64748b', bg: '#f1f5f9' },
+  pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
   in_progress: { label: 'In Progress', color: '#2563eb', bg: '#dbeafe' },
   completed: { label: 'Completed', color: '#16a34a', bg: '#dcfce7' },
   cancelled: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' },
@@ -118,13 +118,13 @@ function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
             sx={{
               cursor: 'pointer',
               fontWeight: 600,
-              bgcolor: checkedTeeth.has(tooth) ? '#16a34a' : '#f1f5f9',
+              bgcolor: checkedTeeth.has(tooth) ? '#16a34a' : 'action.hover',
               color: checkedTeeth.has(tooth) ? 'white' : '#334155',
               border: '1px solid',
-              borderColor: checkedTeeth.has(tooth) ? '#16a34a' : '#e2e8f0',
+              borderColor: checkedTeeth.has(tooth) ? '#16a34a' : 'divider',
               transition: 'all 0.15s',
               '&:hover': {
-                bgcolor: checkedTeeth.has(tooth) ? '#15803d' : '#e2e8f0',
+                bgcolor: checkedTeeth.has(tooth) ? '#15803d' : 'divider',
               },
             }}
           />
@@ -187,8 +187,8 @@ function SortableStepItem({
         p: 2,
         borderRadius: 2,
         border: '1px solid',
-        borderColor: isCompleted ? '#bbf7d0' : isInProgress ? '#bfdbfe' : '#e2e8f0',
-        bgcolor: isCompleted ? '#f0fdf4' : isInProgress ? '#eff6ff' : '#fafafa',
+        borderColor: isCompleted ? '#bbf7d0' : isInProgress ? '#bfdbfe' : 'divider',
+        bgcolor: isCompleted ? '#f0fdf4' : isInProgress ? '#eff6ff' : 'action.hover',
         position: 'relative',
         transition: 'all 0.2s ease',
       }}
@@ -203,8 +203,8 @@ function SortableStepItem({
           top: '50%',
           transform: 'translateY(-50%)',
           cursor: 'grab',
-          color: '#94a3b8',
-          '&:hover': { color: '#64748b' },
+          color: 'text.disabled',
+          '&:hover': { color: 'text.secondary' },
           '&:active': { cursor: 'grabbing' },
         }}
       >
@@ -221,7 +221,7 @@ function SortableStepItem({
           width: 24,
           height: 24,
           borderRadius: '50%',
-          bgcolor: isCompleted ? '#22c55e' : isInProgress ? '#3b82f6' : '#94a3b8',
+          bgcolor: isCompleted ? '#22c55e' : isInProgress ? '#3b82f6' : 'text.disabled',
           color: 'white',
           display: 'flex',
           alignItems: 'center',
@@ -251,7 +251,7 @@ function SortableStepItem({
                 <Chip
                   label={step.procedure_code}
                   size="small"
-                  sx={{ fontSize: 10, height: 20, bgcolor: '#e2e8f0' }}
+                  sx={{ fontSize: 10, height: 20, bgcolor: 'divider' }}
                 />
               )}
             </Stack>
@@ -369,7 +369,11 @@ function SortableStepItem({
                   sx={{
                     height: 22,
                     fontSize: 11,
-                    bgcolor: isDone ? '#dcfce7' : t.condition !== 'healthy' ? '#fef3c7' : '#f1f5f9',
+                    bgcolor: isDone
+                      ? '#dcfce7'
+                      : t.condition !== 'healthy'
+                        ? '#fef3c7'
+                        : 'action.hover',
                     color: isDone
                       ? '#16a34a'
                       : t.condition !== 'healthy'
@@ -1194,7 +1198,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                   <Paper
                     key={proc.id}
                     elevation={0}
-                    sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}
+                    sx={{ p: 2, bgcolor: 'background.default', borderRadius: 2 }}
                   >
                     <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                       <Box>
@@ -1407,7 +1411,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                     return (
                       <Typography
                         variant="caption"
-                        sx={{ color: '#64748b', mt: 0.5, display: 'block' }}
+                        sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}
                       >
                         ${uc} x {teethCount} teeth = ${uc * teethCount}
                       </Typography>
@@ -1681,7 +1685,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                       sx={{
                         height: 8,
                         borderRadius: 4,
-                        bgcolor: '#f1f5f9',
+                        bgcolor: 'action.hover',
                         '& .MuiLinearProgress-bar': { bgcolor: '#16a34a', borderRadius: 4 },
                       }}
                     />

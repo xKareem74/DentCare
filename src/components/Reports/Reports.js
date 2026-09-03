@@ -725,8 +725,9 @@ function Reports() {
             p: 2,
             mb: 3,
             borderRadius: 3,
-            border: '1px solid #e2e8f0',
-            bgcolor: 'white',
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
           }}
         >
           <Stack
@@ -735,7 +736,7 @@ function Reports() {
             alignItems={{ xs: 'stretch', sm: 'center' }}
           >
             <Stack direction="row" spacing={1} alignItems="center">
-              <CalendarMonthIcon sx={{ color: '#64748b' }} />
+              <CalendarMonthIcon sx={{ color: 'text.secondary' }} />
               <Typography variant="subtitle2" fontWeight={600}>
                 Date Range:
               </Typography>
@@ -750,10 +751,10 @@ function Reports() {
                   onClick={() => setDatePreset(preset.value)}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: datePreset === preset.value ? '#0ea5e9' : '#f1f5f9',
+                    bgcolor: datePreset === preset.value ? '#0ea5e9' : 'action.hover',
                     color: datePreset === preset.value ? 'white' : 'text.primary',
                     '&:hover': {
-                      bgcolor: datePreset === preset.value ? '#0284c7' : '#e2e8f0',
+                      bgcolor: datePreset === preset.value ? '#0284c7' : 'divider',
                     },
                   }}
                 />
@@ -764,10 +765,10 @@ function Reports() {
                 onClick={() => setDatePreset('custom')}
                 sx={{
                   fontWeight: 500,
-                  bgcolor: datePreset === 'custom' ? '#0ea5e9' : '#f1f5f9',
+                  bgcolor: datePreset === 'custom' ? '#0ea5e9' : 'action.hover',
                   color: datePreset === 'custom' ? 'white' : 'text.primary',
                   '&:hover': {
-                    bgcolor: datePreset === 'custom' ? '#0284c7' : '#e2e8f0',
+                    bgcolor: datePreset === 'custom' ? '#0284c7' : 'divider',
                   },
                 }}
               />
@@ -810,7 +811,7 @@ function Reports() {
             mb: 3,
             borderRadius: 3,
             border: `1px solid ${colors.neutral[200]}`,
-            bgcolor: 'white',
+            bgcolor: 'background.paper',
             overflow: 'hidden',
           }}
         >
@@ -918,7 +919,7 @@ function Reports() {
               <motion.div variants={itemVariants}>
                 <Card sx={{ borderRadius: 3 }}>
                   <CardContent sx={{ p: 0 }}>
-                    <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+                    <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
                         <Box
                           sx={{
@@ -954,12 +955,14 @@ function Reports() {
                           <Table size="small">
                             <TableHead>
                               <TableRow>
-                                <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}>
+                                <TableCell
+                                  sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
+                                >
                                   Patient
                                 </TableCell>
                                 <TableCell
                                   align="right"
-                                  sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}
+                                  sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
                                 >
                                   Balance
                                 </TableCell>
@@ -1362,7 +1365,14 @@ function Reports() {
           {/* Month Picker */}
           <Paper
             elevation={0}
-            sx={{ p: 2, mb: 3, borderRadius: 3, border: '1px solid #e2e8f0', bgcolor: 'white' }}
+            sx={{
+              p: 2,
+              mb: 3,
+              borderRadius: 3,
+              border: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
           >
             <Stack
               direction={{ xs: 'column', sm: 'row' }}
@@ -1379,7 +1389,7 @@ function Reports() {
                     setSummaryMonth(prev.getMonth());
                     setSummaryYear(prev.getFullYear());
                   }}
-                  sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}
+                  sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'divider' } }}
                 >
                   <ChevronLeftIcon />
                 </IconButton>
@@ -1401,7 +1411,7 @@ function Reports() {
                     setSummaryYear(next.getFullYear());
                   }}
                   disabled={summaryMode === 'custom'}
-                  sx={{ bgcolor: '#f1f5f9', '&:hover': { bgcolor: '#e2e8f0' } }}
+                  sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'divider' } }}
                 >
                   <ChevronRightIcon />
                 </IconButton>
@@ -1414,9 +1424,9 @@ function Reports() {
                   onClick={() => setSummaryMode('month')}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: summaryMode === 'month' ? '#0ea5e9' : '#f1f5f9',
+                    bgcolor: summaryMode === 'month' ? '#0ea5e9' : 'action.hover',
                     color: summaryMode === 'month' ? 'white' : 'text.primary',
-                    '&:hover': { bgcolor: summaryMode === 'month' ? '#0284c7' : '#e2e8f0' },
+                    '&:hover': { bgcolor: summaryMode === 'month' ? '#0284c7' : 'divider' },
                   }}
                 />
                 <Chip
@@ -1425,9 +1435,9 @@ function Reports() {
                   onClick={() => setSummaryMode('custom')}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: summaryMode === 'custom' ? '#0ea5e9' : '#f1f5f9',
+                    bgcolor: summaryMode === 'custom' ? '#0ea5e9' : 'action.hover',
                     color: summaryMode === 'custom' ? 'white' : 'text.primary',
-                    '&:hover': { bgcolor: summaryMode === 'custom' ? '#0284c7' : '#e2e8f0' },
+                    '&:hover': { bgcolor: summaryMode === 'custom' ? '#0284c7' : 'divider' },
                   }}
                 />
               </Stack>
@@ -1592,7 +1602,7 @@ function Reports() {
             <Grid size={{ xs: 12, md: 6 }}>
               <Card sx={{ borderRadius: 3 }}>
                 <CardContent sx={{ p: 0 }}>
-                  <Box sx={{ p: 2, borderBottom: '1px solid #e2e8f0' }}>
+                  <Box sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
                     <Typography variant="subtitle1" fontWeight={700}>
                       Procedure Breakdown
                     </Typography>
@@ -1607,18 +1617,20 @@ function Reports() {
                         <Table size="small">
                           <TableHead>
                             <TableRow>
-                              <TableCell sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}>
+                              <TableCell
+                                sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
+                              >
                                 Procedure
                               </TableCell>
                               <TableCell
                                 align="center"
-                                sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}
+                                sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
                               >
                                 Count
                               </TableCell>
                               <TableCell
                                 align="right"
-                                sx={{ fontWeight: 700, fontSize: 11, color: '#64748b' }}
+                                sx={{ fontWeight: 700, fontSize: 11, color: 'text.secondary' }}
                               >
                                 Revenue
                               </TableCell>
@@ -1710,7 +1722,7 @@ function Reports() {
           {/* Collection by Date Table */}
           <Card sx={{ borderRadius: 3 }}>
             <CardContent sx={{ p: 0 }}>
-              <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+              <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
                 <Typography variant="subtitle1" fontWeight={700}>
                   Collections by Date
                 </Typography>

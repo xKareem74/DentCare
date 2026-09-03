@@ -811,7 +811,9 @@ function Settings() {
                     '&:hover': { bgcolor: colors.neutral[50] },
                   }}
                 >
-                  <ListItemIcon sx={{ minWidth: 34, color: '#64748b' }}>{item.icon}</ListItemIcon>
+                  <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary' }}>
+                    {item.icon}
+                  </ListItemIcon>
                   <ListItemText
                     primary={item.label}
                     primaryTypographyProps={{
@@ -873,7 +875,7 @@ function Settings() {
                     <motion.div variants={itemVariants}>
                       <Card sx={{ borderRadius: 3, height: '100%' }}>
                         <CardContent sx={{ p: 0 }}>
-                          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+                          <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
                             <Stack direction="row" spacing={1.5} alignItems="center">
                               <Box
                                 sx={{
@@ -988,7 +990,7 @@ function Settings() {
                     <motion.div variants={itemVariants}>
                       <Card sx={{ borderRadius: 3, height: '100%' }}>
                         <CardContent sx={{ p: 0 }}>
-                          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+                          <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
                             <Stack direction="row" spacing={1.5} alignItems="center">
                               <Box
                                 sx={{
@@ -1146,7 +1148,7 @@ function Settings() {
                                 </Stack>
                               </Box>
 
-                              <Divider sx={{ '&::before, &::after': { borderColor: '#e2e8f0' } }}>
+                              <Divider sx={{ '&::before, &::after': { borderColor: 'divider' } }}>
                                 <Typography variant="caption" color="text.secondary">
                                   or
                                 </Typography>
@@ -1243,11 +1245,12 @@ function Settings() {
                                 alignItems="center"
                                 sx={{
                                   p: 2,
-                                  bgcolor: mode === 'dark' ? 'rgba(139, 92, 246, 0.1)' : '#f8fafc',
+                                  bgcolor:
+                                    mode === 'dark' ? 'rgba(139, 92, 246, 0.1)' : 'action.hover',
                                   borderRadius: 2,
                                   border: '1px solid',
                                   borderColor:
-                                    mode === 'dark' ? 'rgba(139, 92, 246, 0.3)' : '#e2e8f0',
+                                    mode === 'dark' ? 'rgba(139, 92, 246, 0.3)' : 'divider',
                                 }}
                               >
                                 <Stack direction="row" spacing={2} alignItems="center">
@@ -1256,7 +1259,7 @@ function Settings() {
                                       width: 40,
                                       height: 40,
                                       borderRadius: 2,
-                                      bgcolor: mode === 'dark' ? '#1e293b' : '#f1f5f9',
+                                      bgcolor: mode === 'dark' ? 'text.primary' : 'action.hover',
                                       display: 'flex',
                                       alignItems: 'center',
                                       justifyContent: 'center',
@@ -1364,11 +1367,13 @@ function Settings() {
                                             px: 1,
                                             py: 0.25,
                                             bgcolor:
-                                              mode === 'dark' ? 'rgba(255,255,255,0.1)' : '#f1f5f9',
+                                              mode === 'dark'
+                                                ? 'rgba(255,255,255,0.1)'
+                                                : 'action.hover',
                                             borderRadius: 1,
                                             border: '1px solid',
                                             borderColor:
-                                              mode === 'dark' ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
+                                              mode === 'dark' ? 'rgba(255,255,255,0.2)' : 'divider',
                                             fontSize: 11,
                                             fontWeight: 600,
                                             fontFamily: 'monospace',
@@ -1461,11 +1466,12 @@ function Settings() {
                               <Box
                                 sx={{
                                   p: 1.5,
-                                  bgcolor: mode === 'dark' ? 'rgba(255,255,255,0.05)' : '#f8fafc',
+                                  bgcolor:
+                                    mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'action.hover',
                                   borderRadius: 2,
                                   border: '1px solid',
                                   borderColor:
-                                    mode === 'dark' ? 'rgba(255,255,255,0.1)' : '#e2e8f0',
+                                    mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'divider',
                                 }}
                               >
                                 <Stack direction="row" spacing={1} alignItems="flex-start">
@@ -1782,7 +1788,7 @@ function Settings() {
                     p: 3,
                     borderRadius: 3,
                     border: `1px solid ${colors.neutral[200]}`,
-                    bgcolor: 'white',
+                    bgcolor: 'background.paper',
                   }}
                 >
                   <Stack spacing={3}>

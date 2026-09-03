@@ -13,7 +13,7 @@ import {
   isSameDay,
   isToday,
   addMonths,
-  subMonths
+  subMonths,
 } from 'date-fns';
 import { motion } from 'framer-motion';
 
@@ -37,11 +37,11 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
   const getStatusColor = (dateStr) => {
     const dayAppointments = appointments.filter((apt) => apt.appointment_date === dateStr);
     if (dayAppointments.length === 0) return null;
-    
+
     const hasScheduled = dayAppointments.some((apt) => apt.status === 'scheduled');
     const hasCompleted = dayAppointments.some((apt) => apt.status === 'completed');
     const hasCancelled = dayAppointments.some((apt) => apt.status === 'cancelled');
-    
+
     if (hasScheduled) return '#8b5cf6';
     if (hasCompleted) return '#10b981';
     if (hasCancelled) return '#f43f5e';
@@ -52,11 +52,11 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
     <Box>
       {/* Header with month navigation */}
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2.5 }}>
-        <IconButton 
+        <IconButton
           onClick={() => onMonthChange(subMonths(currentMonth, 1))}
-          sx={{ 
-            bgcolor: '#f8fafc', 
-            '&:hover': { bgcolor: '#f1f5f9' }
+          sx={{
+            bgcolor: 'background.default',
+            '&:hover': { bgcolor: 'action.hover' },
           }}
         >
           <ChevronLeftIcon />
@@ -64,11 +64,11 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
         <Typography variant="h6" fontWeight={700} sx={{ letterSpacing: '-0.01em' }}>
           {format(currentMonth, 'MMMM yyyy')}
         </Typography>
-        <IconButton 
+        <IconButton
           onClick={() => onMonthChange(addMonths(currentMonth, 1))}
-          sx={{ 
-            bgcolor: '#f8fafc', 
-            '&:hover': { bgcolor: '#f1f5f9' }
+          sx={{
+            bgcolor: 'background.default',
+            '&:hover': { bgcolor: 'action.hover' },
           }}
         >
           <ChevronRightIcon />
@@ -81,7 +81,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
           display: 'grid',
           gridTemplateColumns: 'repeat(7, 1fr)',
           gap: 0.5,
-          mb: 1
+          mb: 1,
         }}
       >
         {dayNames.map((day) => (
@@ -91,10 +91,10 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
               textAlign: 'center',
               py: 1,
               fontWeight: 700,
-              color: '#94a3b8',
+              color: 'text.disabled',
               fontSize: 11,
               textTransform: 'uppercase',
-              letterSpacing: 0.5
+              letterSpacing: 0.5,
             }}
           >
             {day}
@@ -107,7 +107,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
         sx={{
           display: 'grid',
           gridTemplateColumns: 'repeat(7, 1fr)',
-          gap: 0.5
+          gap: 0.5,
         }}
       >
         {days.map((day, index) => {
@@ -140,26 +140,22 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
                   backgroundColor: isSelected
                     ? '#8b5cf6'
                     : todayDate
-                    ? '#f5f3ff'
-                    : 'transparent',
-                  color: isSelected
-                    ? 'white'
-                    : !isCurrentMonth
-                    ? '#cbd5e1'
-                    : '#1e293b',
+                      ? 'action.selected'
+                      : 'transparent',
+                  color: isSelected ? 'white' : !isCurrentMonth ? 'text.disabled' : 'text.primary',
                   border: todayDate && !isSelected ? '2px solid #8b5cf6' : '2px solid transparent',
                   '&:hover': {
-                    backgroundColor: isSelected ? '#7c3aed' : '#f8fafc',
+                    backgroundColor: isSelected ? '#7c3aed' : 'action.hover',
                     transform: 'scale(1.08)',
-                    boxShadow: isSelected ? '0 4px 12px rgba(139, 92, 246, 0.4)' : 'none'
-                  }
+                    boxShadow: isSelected ? '0 4px 12px rgba(139, 92, 246, 0.4)' : 'none',
+                  },
                 }}
               >
                 <Typography
                   variant="body2"
                   sx={{
                     fontWeight: todayDate || isSelected ? 700 : 500,
-                    fontSize: 13
+                    fontSize: 13,
                   }}
                 >
                   {format(day, 'd')}
@@ -169,7 +165,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
                     sx={{
                       display: 'flex',
                       gap: 0.3,
-                      mt: 0.4
+                      mt: 0.4,
                     }}
                   >
                     {count <= 3 ? (
@@ -180,7 +176,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
                             width: 5,
                             height: 5,
                             borderRadius: '50%',
-                            backgroundColor: isSelected ? 'rgba(255,255,255,0.8)' : statusColor
+                            backgroundColor: isSelected ? 'rgba(255,255,255,0.8)' : statusColor,
                           }}
                         />
                       ))
@@ -193,7 +189,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
                           color: isSelected ? 'rgba(255,255,255,0.9)' : statusColor,
                           bgcolor: isSelected ? 'transparent' : `${statusColor}20`,
                           px: 0.5,
-                          borderRadius: 0.5
+                          borderRadius: 0.5,
                         }}
                       >
                         {count}
@@ -208,18 +204,29 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
       </Box>
 
       {/* Legend */}
-      <Stack direction="row" spacing={3} sx={{ mt: 2.5, pt: 2, borderTop: '1px solid #f1f5f9' }} justifyContent="center">
+      <Stack
+        direction="row"
+        spacing={3}
+        sx={{ mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
+        justifyContent="center"
+      >
         <Stack direction="row" spacing={0.75} alignItems="center">
           <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#8b5cf6' }} />
-          <Typography variant="caption" sx={{ color: '#64748b', fontSize: 11 }}>Scheduled</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11 }}>
+            Scheduled
+          </Typography>
         </Stack>
         <Stack direction="row" spacing={0.75} alignItems="center">
           <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#10b981' }} />
-          <Typography variant="caption" sx={{ color: '#64748b', fontSize: 11 }}>Completed</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11 }}>
+            Completed
+          </Typography>
         </Stack>
         <Stack direction="row" spacing={0.75} alignItems="center">
           <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#f43f5e' }} />
-          <Typography variant="caption" sx={{ color: '#64748b', fontSize: 11 }}>Cancelled</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11 }}>
+            Cancelled
+          </Typography>
         </Stack>
       </Stack>
     </Box>

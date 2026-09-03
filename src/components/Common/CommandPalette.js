@@ -562,7 +562,7 @@ function CommandPalette({ open, onClose }) {
           sx={{
             '& .MuiOutlinedInput-root': {
               borderRadius: 3,
-              bgcolor: '#fff',
+              bgcolor: 'background.paper',
               fontSize: 14,
               fontWeight: 500,
               border: `1.5px solid ${colors.neutral[200]}`,

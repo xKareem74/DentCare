@@ -66,7 +66,9 @@ function ExpenseChart({ data = [] }) {
                     })}
                   </Typography>
                 </Stack>
-                <Box sx={{ position: 'relative', height: 8, bgcolor: '#f1f5f9', borderRadius: 1 }}>
+                <Box
+                  sx={{ position: 'relative', height: 8, bgcolor: 'action.hover', borderRadius: 1 }}
+                >
                   <Box
                     sx={{
                       position: 'absolute',

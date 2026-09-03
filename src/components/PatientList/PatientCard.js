@@ -92,7 +92,7 @@ function PatientCard({
           boxShadow: isSelected
             ? '0 0 0 3px rgba(99,102,241,0.15), 0 12px 24px -8px rgba(0,0,0,0.12)'
             : '0 12px 24px -8px rgba(0, 0, 0, 0.12)',
-          borderColor: isSelected ? '#6366f1' : '#e2e8f0',
+          borderColor: isSelected ? '#6366f1' : 'divider',
           '& .patient-select-checkbox': { opacity: 1 },
         },
       }}
@@ -117,7 +117,7 @@ function PatientCard({
           <Checkbox
             checked={!!isSelected}
             size="small"
-            sx={{ p: 0.25, bgcolor: 'white', borderRadius: 1, boxShadow: 1 }}
+            sx={{ p: 0.25, bgcolor: 'background.paper', borderRadius: 1, boxShadow: 1 }}
           />
         </Box>
       )}
@@ -156,7 +156,7 @@ function PatientCard({
                 sx={{
                   lineHeight: 1.3,
                   fontWeight: 700,
-                  color: '#1e293b',
+                  color: 'text.primary',
                 }}
                 noWrap
               >
@@ -184,7 +184,7 @@ function PatientCard({
               size="small"
               onClick={handleMenuClick}
               sx={{
-                color: '#94a3b8',
+                color: 'text.disabled',
                 transition: 'all 0.2s',
                 '&:hover': { color: avatarColor.bg, bgcolor: `${avatarColor.bg}15` },
               }}
@@ -236,7 +236,7 @@ function PatientCard({
               </MenuItem>
               <MenuItem onClick={handleAction(onPrint)} sx={{ py: 1.25 }}>
                 <ListItemIcon>
-                  <PrintIcon fontSize="small" sx={{ color: '#64748b' }} />
+                  <PrintIcon fontSize="small" sx={{ color: 'text.secondary' }} />
                 </ListItemIcon>
                 <ListItemText>Print Summary</ListItemText>
               </MenuItem>
@@ -274,9 +274,9 @@ function PatientCard({
                 sx={{
                   height: 24,
                   fontSize: 11,
-                  borderColor: '#e2e8f0',
-                  color: '#64748b',
-                  '& .MuiChip-icon': { color: '#94a3b8' },
+                  borderColor: 'divider',
+                  color: 'text.secondary',
+                  '& .MuiChip-icon': { color: 'text.disabled' },
                 }}
               />
             )}
@@ -289,10 +289,10 @@ function PatientCard({
                 sx={{
                   height: 24,
                   fontSize: 11,
-                  borderColor: '#e2e8f0',
-                  color: '#64748b',
+                  borderColor: 'divider',
+                  color: 'text.secondary',
                   maxWidth: 160,
-                  '& .MuiChip-icon': { color: '#94a3b8' },
+                  '& .MuiChip-icon': { color: 'text.disabled' },
                   '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' },
                 }}
               />
@@ -330,8 +330,8 @@ function PatientCard({
                       height: 22,
                       fontSize: 10,
                       fontWeight: 600,
-                      bgcolor: '#f1f5f9',
-                      color: '#64748b',
+                      bgcolor: 'action.hover',
+                      color: 'text.secondary',
                     }}
                   />
                 )}

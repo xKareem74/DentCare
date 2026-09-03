@@ -513,7 +513,7 @@ const theme = createTheme({
         root: {
           fontSize: '1rem',
           '&.MuiOutlinedInput-root': {
-            backgroundColor: '#ffffff',
+            backgroundColor: 'background.paper',
           },
         },
         input: {

@@ -296,9 +296,9 @@ function Appointments() {
             fontSize: 12,
             fontWeight: 600,
             textTransform: 'none',
-            bgcolor: apt.confirmed ? '#eff6ff' : '#f8fafc',
-            color: apt.confirmed ? '#2563eb' : '#94a3b8',
-            '&:hover': { bgcolor: apt.confirmed ? '#dbeafe' : '#f1f5f9' },
+            bgcolor: apt.confirmed ? '#eff6ff' : 'action.hover',
+            color: apt.confirmed ? '#2563eb' : 'text.disabled',
+            '&:hover': { bgcolor: apt.confirmed ? '#dbeafe' : 'action.hover' },
           }}
         >
           {apt.confirmed ? 'Confirmed' : 'Unconfirmed'}
@@ -415,10 +415,10 @@ function Appointments() {
           py: 0.5,
           fontSize: 12,
           fontWeight: 600,
-          bgcolor: '#f1f5f9',
-          color: '#475569',
+          bgcolor: 'action.hover',
+          color: 'text.secondary',
           textTransform: 'none',
-          '&:hover': { bgcolor: '#e2e8f0' },
+          '&:hover': { bgcolor: 'divider' },
         }}
       >
         Edit
@@ -588,8 +588,9 @@ function Appointments() {
             display: 'inline-flex',
             p: 0.5,
             borderRadius: 2,
-            bgcolor: '#f1f5f9',
-            border: '1px solid #e2e8f0',
+            bgcolor: 'action.hover',
+            border: '1px solid',
+            borderColor: 'divider',
           }}
         >
           {viewButtons.map((btn) => (
@@ -604,10 +605,10 @@ function Appointments() {
                 borderRadius: 1.5,
                 fontWeight: 600,
                 fontSize: 13,
-                color: view === btn.key ? 'white' : '#64748b',
+                color: view === btn.key ? 'white' : 'text.secondary',
                 bgcolor: view === btn.key ? '#8b5cf6' : 'transparent',
                 '&:hover': {
-                  bgcolor: view === btn.key ? '#7c3aed' : '#e2e8f0',
+                  bgcolor: view === btn.key ? '#7c3aed' : 'divider',
                 },
               }}
             >
@@ -650,7 +651,7 @@ function Appointments() {
           <Grid size={{ xs: 12, md: 5 }}>
             <Card sx={{ borderRadius: 3, height: '100%' }}>
               <CardContent sx={{ p: 0 }}>
-                <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+                <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
                   <Typography variant="subtitle1" fontWeight={700}>
                     {format(parseISO(selectedDate), 'EEEE, MMMM d')}
                   </Typography>
@@ -666,7 +667,7 @@ function Appointments() {
                         width: 64,
                         height: 64,
                         borderRadius: '50%',
-                        bgcolor: '#f8fafc',
+                        bgcolor: 'background.default',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -674,7 +675,7 @@ function Appointments() {
                         mb: 1.5,
                       }}
                     >
-                      <EventIcon sx={{ fontSize: 32, color: '#cbd5e1' }} />
+                      <EventIcon sx={{ fontSize: 32, color: 'text.disabled' }} />
                     </Box>
                     <Typography color="text.secondary" sx={{ fontSize: 14, fontWeight: 500 }}>
                       No appointments for this date
@@ -700,14 +701,15 @@ function Appointments() {
                             sx={{
                               p: 1.75,
                               borderRadius: 2.5,
-                              border: '1px solid #f1f5f9',
+                              border: '1px solid',
+                              borderColor: 'divider',
                               borderLeft: `3px solid ${procColor}`,
                               cursor: 'pointer',
                               transition: 'all 0.2s ease',
-                              bgcolor: 'white',
+                              bgcolor: 'background.paper',
                               '&:hover': {
-                                borderColor: '#e2e8f0',
-                                bgcolor: '#fafafa',
+                                borderColor: 'divider',
+                                bgcolor: 'background.default',
                                 boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
                                 transform: 'translateX(2px)',
                               },
@@ -756,7 +758,7 @@ function Appointments() {
                                     alignItems="center"
                                     sx={{ mt: 0.25 }}
                                   >
-                                    <AccessTimeIcon sx={{ fontSize: 12, color: '#94a3b8' }} />
+                                    <AccessTimeIcon sx={{ fontSize: 12, color: 'text.disabled' }} />
                                     <Typography
                                       variant="caption"
                                       color="text.secondary"
@@ -768,7 +770,7 @@ function Appointments() {
                                     {apt.duration && (
                                       <Typography
                                         variant="caption"
-                                        sx={{ fontSize: 10, color: '#94a3b8' }}
+                                        sx={{ fontSize: 10, color: 'text.disabled' }}
                                       >
                                         • {apt.duration}min
                                       </Typography>
@@ -974,10 +976,10 @@ function Appointments() {
                   py: 0.75,
                   fontWeight: 600,
                   fontSize: 13,
-                  bgcolor: agendaFilter === f.key ? '#8b5cf6' : '#f1f5f9',
-                  color: agendaFilter === f.key ? 'white' : '#64748b',
+                  bgcolor: agendaFilter === f.key ? '#8b5cf6' : 'action.hover',
+                  color: agendaFilter === f.key ? 'white' : 'text.secondary',
                   textTransform: 'none',
-                  '&:hover': { bgcolor: agendaFilter === f.key ? '#7c3aed' : '#e2e8f0' },
+                  '&:hover': { bgcolor: agendaFilter === f.key ? '#7c3aed' : 'divider' },
                 }}
               >
                 {f.label}
@@ -989,7 +991,7 @@ function Appointments() {
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 size="small"
-                sx={{ width: 170, '& .MuiOutlinedInput-root': { bgcolor: 'white' } }}
+                sx={{ width: 170, '& .MuiOutlinedInput-root': { bgcolor: 'background.paper' } }}
               />
             )}
           </Stack>
@@ -1002,9 +1004,9 @@ function Appointments() {
                 p: 2,
                 mb: 2,
                 borderRadius: 3,
-                bgcolor: agendaFilter === 'today' ? '#f0f9ff' : '#f8fafc',
+                bgcolor: agendaFilter === 'today' ? '#f0f9ff' : 'action.hover',
                 border: '1px solid',
-                borderColor: agendaFilter === 'today' ? '#bae6fd' : '#e2e8f0',
+                borderColor: agendaFilter === 'today' ? '#bae6fd' : 'divider',
               }}
             >
               <Typography variant="h6" fontWeight={700}>
@@ -1025,9 +1027,15 @@ function Appointments() {
           {filteredAppointments.length === 0 ? (
             <Paper
               elevation={0}
-              sx={{ p: 6, textAlign: 'center', borderRadius: 3, border: '1px solid #e2e8f0' }}
+              sx={{
+                p: 6,
+                textAlign: 'center',
+                borderRadius: 3,
+                border: '1px solid',
+                borderColor: 'divider',
+              }}
             >
-              <EventIcon sx={{ fontSize: 56, color: '#e2e8f0', mb: 2 }} />
+              <EventIcon sx={{ fontSize: 56, color: 'divider', mb: 2 }} />
               <Typography color="text.secondary">No appointments found</Typography>
               <Button
                 variant="contained"
@@ -1182,8 +1190,8 @@ function Appointments() {
                                     fontWeight: 600,
                                     height: 22,
                                     fontSize: 11,
-                                    bgcolor: apt.confirmed ? '#eff6ff' : '#f8fafc',
-                                    color: apt.confirmed ? '#2563eb' : '#94a3b8',
+                                    bgcolor: apt.confirmed ? '#eff6ff' : 'action.hover',
+                                    color: apt.confirmed ? '#2563eb' : 'text.disabled',
                                     '& .MuiChip-icon': { color: 'inherit' },
                                   }}
                                 />
@@ -1212,7 +1220,7 @@ function Appointments() {
                         {apt.notes && (
                           <Typography
                             variant="body2"
-                            sx={{ mt: 1.5, pl: 9, color: '#64748b', fontStyle: 'italic' }}
+                            sx={{ mt: 1.5, pl: 9, color: 'text.secondary', fontStyle: 'italic' }}
                           >
                             {apt.notes}
                           </Typography>

@@ -26,11 +26,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { INSTRUCTION_TEMPLATES, TEMPLATE_ICONS } from '../../data/instructionTemplates';
 import { shareToWhatsApp } from '../../utils/pdfUtils';
-import {
-  printInstruction,
-  downloadInstructionPDF,
-  buildWhatsAppMessage,
-} from './InstructionPrint';
+import { printInstruction, downloadInstructionPDF, buildWhatsAppMessage } from './InstructionPrint';
 
 export default function InstructionIssueDialog({
   open,
@@ -68,7 +64,10 @@ export default function InstructionIssueDialog({
     setWhatsappPhone(patient?.phone || '');
   };
 
-  const getOptions = () => ({ siteNote: siteNote.trim() || undefined, customNote: customNote.trim() || undefined });
+  const getOptions = () => ({
+    siteNote: siteNote.trim() || undefined,
+    customNote: customNote.trim() || undefined,
+  });
 
   // Build a combined saved note that includes the site note prefix so re-prints work
   const buildSavedNote = () => {
@@ -156,7 +155,7 @@ export default function InstructionIssueDialog({
                     sx={{
                       p: 2,
                       borderRadius: 2.5,
-                      border: `2px solid ${isSuggested ? tpl.color : '#e2e8f0'}`,
+                      border: `2px solid ${isSuggested ? tpl.color : 'divider'}`,
                       cursor: 'pointer',
                       transition: 'all 0.15s',
                       bgcolor: isSuggested ? `${tpl.color}08` : 'white',
@@ -174,9 +173,14 @@ export default function InstructionIssueDialog({
                         label="Suggested"
                         size="small"
                         sx={{
-                          position: 'absolute', top: 8, right: 8,
-                          height: 18, fontSize: 9, fontWeight: 700,
-                          bgcolor: tpl.color, color: 'white',
+                          position: 'absolute',
+                          top: 8,
+                          right: 8,
+                          height: 18,
+                          fontSize: 9,
+                          fontWeight: 700,
+                          bgcolor: tpl.color,
+                          color: 'white',
                         }}
                       />
                     )}
@@ -189,14 +193,22 @@ export default function InstructionIssueDialog({
                     <Typography
                       variant="caption"
                       color="text.secondary"
-                      sx={{ fontFamily: "'Tahoma','Arial Unicode MS',sans-serif", display: 'block', mt: 0.5 }}
+                      sx={{
+                        fontFamily: "'Tahoma','Arial Unicode MS',sans-serif",
+                        display: 'block',
+                        mt: 0.5,
+                      }}
                     >
                       {tpl.nameAr}
                     </Typography>
                     <Box
                       sx={{
-                        mt: 1.5, height: 3, borderRadius: 2,
-                        bgcolor: tpl.color, opacity: 0.6, width: 32,
+                        mt: 1.5,
+                        height: 3,
+                        borderRadius: 2,
+                        bgcolor: tpl.color,
+                        opacity: 0.6,
+                        width: 32,
                       }}
                     />
                   </Paper>
@@ -211,19 +223,29 @@ export default function InstructionIssueDialog({
           <Stack spacing={2.5}>
             {/* Language selector */}
             <Box>
-              <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}>
+              <Typography
+                variant="caption"
+                fontWeight={700}
+                color="text.secondary"
+                sx={{ textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}
+              >
                 Language / اللغة
               </Typography>
               <ToggleButtonGroup
                 value={language}
                 exclusive
-                onChange={(_, val) => { if (val) setLanguage(val); }}
+                onChange={(_, val) => {
+                  if (val) setLanguage(val);
+                }}
                 size="small"
               >
                 <ToggleButton value="en" sx={{ px: 2.5, fontWeight: 600 }}>
                   🇬🇧 English
                 </ToggleButton>
-                <ToggleButton value="ar" sx={{ px: 2.5, fontWeight: 600, fontFamily: "'Tahoma',sans-serif" }}>
+                <ToggleButton
+                  value="ar"
+                  sx={{ px: 2.5, fontWeight: 600, fontFamily: "'Tahoma',sans-serif" }}
+                >
                   🇸🇦 عربي
                 </ToggleButton>
                 <ToggleButton value="both" sx={{ px: 2.5, fontWeight: 600 }}>
@@ -256,7 +278,12 @@ export default function InstructionIssueDialog({
 
             {/* Distribution actions */}
             <Box>
-              <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5, mb: 1.5, display: 'block' }}>
+              <Typography
+                variant="caption"
+                fontWeight={700}
+                color="text.secondary"
+                sx={{ textTransform: 'uppercase', letterSpacing: 0.5, mb: 1.5, display: 'block' }}
+              >
                 Distribute
               </Typography>
               <Stack spacing={1.5}>
@@ -296,7 +323,9 @@ export default function InstructionIssueDialog({
                     InputProps={{
                       startAdornment: (
                         <Box component="span" sx={{ color: '#25D366', mr: 0.5, fontSize: 16 }}>
-                          <WhatsAppIcon sx={{ fontSize: 16, verticalAlign: 'middle', color: '#25D366' }} />
+                          <WhatsAppIcon
+                            sx={{ fontSize: 16, verticalAlign: 'middle', color: '#25D366' }}
+                          />
                         </Box>
                       ),
                     }}
@@ -307,9 +336,13 @@ export default function InstructionIssueDialog({
                     onClick={handleWhatsApp}
                     disabled={!whatsappPhone.trim()}
                     sx={{
-                      borderRadius: 2, textTransform: 'none', fontWeight: 600, flexShrink: 0,
-                      bgcolor: '#25D366', '&:hover': { bgcolor: '#128C7E' },
-                      '&.Mui-disabled': { bgcolor: '#e2e8f0' },
+                      borderRadius: 2,
+                      textTransform: 'none',
+                      fontWeight: 600,
+                      flexShrink: 0,
+                      bgcolor: '#25D366',
+                      '&:hover': { bgcolor: '#128C7E' },
+                      '&.Mui-disabled': { bgcolor: 'divider' },
                     }}
                   >
                     Send via WhatsApp
@@ -319,7 +352,11 @@ export default function InstructionIssueDialog({
             </Box>
 
             {alert && (
-              <Alert severity={alert.severity} onClose={() => setAlert(null)} sx={{ borderRadius: 2 }}>
+              <Alert
+                severity={alert.severity}
+                onClose={() => setAlert(null)}
+                sx={{ borderRadius: 2 }}
+              >
                 {alert.message}
               </Alert>
             )}
@@ -327,7 +364,8 @@ export default function InstructionIssueDialog({
             {/* Preview summary */}
             <Box
               sx={{
-                p: 2, borderRadius: 2,
+                p: 2,
+                borderRadius: 2,
                 border: `1px solid ${selectedTemplate.color}30`,
                 bgcolor: `${selectedTemplate.color}06`,
               }}
@@ -335,8 +373,14 @@ export default function InstructionIssueDialog({
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
                 <Typography fontSize={20}>{TEMPLATE_ICONS[selectedTemplate.id] || '📄'}</Typography>
                 <Box>
-                  <Typography variant="body2" fontWeight={700}>{selectedTemplate.name}</Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "'Tahoma',sans-serif" }}>
+                  <Typography variant="body2" fontWeight={700}>
+                    {selectedTemplate.name}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ fontFamily: "'Tahoma',sans-serif" }}
+                  >
                     {selectedTemplate.nameAr}
                   </Typography>
                 </Box>
@@ -348,7 +392,8 @@ export default function InstructionIssueDialog({
                     label={language === 'ar' ? sec.titleAr : sec.title}
                     size="small"
                     sx={{
-                      height: 20, fontSize: 10,
+                      height: 20,
+                      fontSize: 10,
                       fontFamily: language === 'ar' ? "'Tahoma',sans-serif" : undefined,
                     }}
                   />
@@ -361,7 +406,11 @@ export default function InstructionIssueDialog({
 
       {step === 2 && (
         <DialogActions sx={{ p: 2, justifyContent: 'space-between' }}>
-          <Button onClick={() => setStep(1)} startIcon={<ArrowBackIcon />} sx={{ textTransform: 'none' }}>
+          <Button
+            onClick={() => setStep(1)}
+            startIcon={<ArrowBackIcon />}
+            sx={{ textTransform: 'none' }}
+          >
             Back
           </Button>
           <Button

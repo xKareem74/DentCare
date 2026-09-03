@@ -11,7 +11,7 @@ import {
   MenuItem,
   Select,
   Stack,
-  Typography
+  Typography,
 } from '@mui/material';
 import BackupIcon from '@mui/icons-material/Backup';
 import RestoreIcon from '@mui/icons-material/Restore';
@@ -31,12 +31,12 @@ const REMINDER_OPTIONS = [
   { value: 1, label: 'Daily' },
   { value: 7, label: 'Weekly' },
   { value: 14, label: 'Every 2 weeks' },
-  { value: 30, label: 'Monthly' }
+  { value: 30, label: 'Monthly' },
 ];
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
 export function BackupCard({ onMessage }: BackupCardProps) {
@@ -48,7 +48,7 @@ export function BackupCard({ onMessage }: BackupCardProps) {
     handleBackup,
     handleRestoreClick,
     handleFileSelect,
-    handleBackupReminderChange
+    handleBackupReminderChange,
   } = useBackupManagement();
 
   const onBackupClick = async () => {
@@ -67,21 +67,25 @@ export function BackupCard({ onMessage }: BackupCardProps) {
     <motion.div variants={itemVariants}>
       <Card sx={{ borderRadius: 3, height: '100%' }}>
         <CardContent sx={{ p: 0 }}>
-          <Box sx={{ p: 2.5, borderBottom: '1px solid #e2e8f0' }}>
+          <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" spacing={1.5} alignItems="center">
-              <Box sx={{
-                width: 36,
-                height: 36,
-                borderRadius: 2,
-                background: gradients.secondary,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <Box
+                sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 2,
+                  background: gradients.secondary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <StorageIcon sx={{ color: 'white', fontSize: 18 }} />
               </Box>
               <Box>
-                <Typography variant="subtitle1" fontWeight={700}>Data Backup</Typography>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Data Backup
+                </Typography>
                 <Typography variant="caption" color="text.secondary">
                   Export and restore your data
                 </Typography>
@@ -94,14 +98,16 @@ export function BackupCard({ onMessage }: BackupCardProps) {
               {lastBackup && (
                 <Alert severity="info" sx={{ borderRadius: 2, py: 0.5 }} icon={false}>
                   <Typography variant="body2">
-                    <strong>Last backup:</strong> {format(parseISO(lastBackup), 'MMM d, yyyy h:mm a')}
+                    <strong>Last backup:</strong>{' '}
+                    {format(parseISO(lastBackup), 'MMM d, yyyy h:mm a')}
                   </Typography>
                 </Alert>
               )}
               {lastRestore && (
                 <Alert severity="success" sx={{ borderRadius: 2, py: 0.5 }} icon={false}>
                   <Typography variant="body2">
-                    <strong>Last restore:</strong> {format(parseISO(lastRestore), 'MMM d, yyyy h:mm a')}
+                    <strong>Last restore:</strong>{' '}
+                    {format(parseISO(lastRestore), 'MMM d, yyyy h:mm a')}
                   </Typography>
                 </Alert>
               )}
@@ -115,14 +121,16 @@ export function BackupCard({ onMessage }: BackupCardProps) {
                 fullWidth
                 sx={{
                   background: gradients.secondary,
-                  '&:hover': { background: gradients.secondary }
+                  '&:hover': { background: gradients.secondary },
                 }}
               >
                 Download Backup
               </Button>
 
-              <Divider sx={{ '&::before, &::after': { borderColor: '#e2e8f0' } }}>
-                <Typography variant="caption" color="text.secondary">or</Typography>
+              <Divider sx={{ '&::before, &::after': { borderColor: 'divider' } }}>
+                <Typography variant="caption" color="text.secondary">
+                  or
+                </Typography>
               </Divider>
 
               <Button
@@ -152,7 +160,7 @@ export function BackupCard({ onMessage }: BackupCardProps) {
                     label="Remind me"
                     onChange={(e) => handleBackupReminderChange(e.target.value as number)}
                   >
-                    {REMINDER_OPTIONS.map(option => (
+                    {REMINDER_OPTIONS.map((option) => (
                       <MenuItem key={option.value} value={option.value}>
                         {option.label}
                       </MenuItem>
@@ -161,8 +169,13 @@ export function BackupCard({ onMessage }: BackupCardProps) {
                 </FormControl>
               </Stack>
 
-              <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.5, mt: 2, display: 'block' }}>
-                Backup includes all patients, appointments, billing records, treatment plans, prescriptions, and dental charts.
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ lineHeight: 1.5, mt: 2, display: 'block' }}
+              >
+                Backup includes all patients, appointments, billing records, treatment plans,
+                prescriptions, and dental charts.
               </Typography>
             </Stack>
           </Box>

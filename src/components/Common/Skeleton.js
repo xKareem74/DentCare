@@ -51,7 +51,7 @@ export function ListItemSkeleton({ count = 3 }) {
           sx={{
             p: 2,
             borderRadius: 2,
-            bgcolor: 'background.paper'
+            bgcolor: 'background.paper',
           }}
         >
           <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -74,7 +74,11 @@ export function ListItemSkeleton({ count = 3 }) {
 export function TableSkeleton({ rows = 5, columns = 4 }) {
   return (
     <Box>
-      <Stack direction="row" spacing={2} sx={{ mb: 2, p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ mb: 2, p: 2, bgcolor: 'background.default', borderRadius: 2 }}
+      >
         {Array.from({ length: columns }).map((_, index) => (
           <MuiSkeleton key={index} variant="text" width={`${100 / columns}%`} height={24} />
         ))}
@@ -84,7 +88,7 @@ export function TableSkeleton({ rows = 5, columns = 4 }) {
           key={rowIndex}
           direction="row"
           spacing={2}
-          sx={{ p: 2, borderBottom: '1px solid #f1f5f9' }}
+          sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}
         >
           {Array.from({ length: columns }).map((_, colIndex) => (
             <MuiSkeleton key={colIndex} variant="text" width={`${100 / columns}%`} height={20} />
@@ -102,7 +106,7 @@ export function CardGridSkeleton({ count = 6 }) {
       sx={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-        gap: 3
+        gap: 3,
       }}
     >
       {Array.from({ length: count }).map((_, index) => (
@@ -123,7 +127,7 @@ export function PageSkeleton() {
           display: 'grid',
           gridTemplateColumns: 'repeat(4, 1fr)',
           gap: 3,
-          mb: 4
+          mb: 4,
         }}
       >
         <StatCardSkeleton />
@@ -160,8 +164,9 @@ export function AppointmentSkeleton({ count = 3 }) {
           sx={{
             p: 2,
             borderRadius: 2,
-            border: '1px solid #e2e8f0',
-            bgcolor: 'white'
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
           }}
         >
           <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -204,11 +209,7 @@ export function CalendarSkeleton() {
       {/* Calendar cells */}
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 0.5 }}>
         {Array.from({ length: 35 }).map((_, i) => (
-          <MuiSkeleton
-            key={i}
-            variant="rounded"
-            sx={{ aspectRatio: '1', borderRadius: 2 }}
-          />
+          <MuiSkeleton key={i} variant="rounded" sx={{ aspectRatio: '1', borderRadius: 2 }} />
         ))}
       </Box>
     </Box>
@@ -226,7 +227,7 @@ export function TimelineSkeleton({ count = 4 }) {
             display: 'flex',
             gap: 2,
             position: 'relative',
-            pl: 4
+            pl: 4,
           }}
         >
           {/* Timeline connector */}
@@ -237,9 +238,9 @@ export function TimelineSkeleton({ count = 4 }) {
               top: 0,
               bottom: 0,
               width: 2,
-              bgcolor: '#e2e8f0',
+              bgcolor: 'divider',
               ...(index === 0 && { top: 20 }),
-              ...(index === count - 1 && { bottom: '50%' })
+              ...(index === count - 1 && { bottom: '50%' }),
             }}
           />
           {/* Dot */}
@@ -250,7 +251,7 @@ export function TimelineSkeleton({ count = 4 }) {
             sx={{ position: 'absolute', left: 0, top: 10 }}
           />
           {/* Content */}
-          <Box sx={{ flex: 1, bgcolor: '#f8fafc', borderRadius: 2, p: 2 }}>
+          <Box sx={{ flex: 1, bgcolor: 'background.default', borderRadius: 2, p: 2 }}>
             <MuiSkeleton variant="text" width={80} height={16} sx={{ mb: 1 }} />
             <MuiSkeleton variant="text" width="80%" height={20} sx={{ mb: 0.5 }} />
             <MuiSkeleton variant="text" width="60%" height={16} />
@@ -267,12 +268,24 @@ export function DentalChartSkeleton() {
     <Box>
       <Stack direction="row" spacing={1} justifyContent="center" sx={{ mb: 2 }}>
         {Array.from({ length: 16 }).map((_, i) => (
-          <MuiSkeleton key={i} variant="rounded" width={35} height={50} sx={{ borderRadius: 1.5 }} />
+          <MuiSkeleton
+            key={i}
+            variant="rounded"
+            width={35}
+            height={50}
+            sx={{ borderRadius: 1.5 }}
+          />
         ))}
       </Stack>
       <Stack direction="row" spacing={1} justifyContent="center">
         {Array.from({ length: 16 }).map((_, i) => (
-          <MuiSkeleton key={i} variant="rounded" width={35} height={50} sx={{ borderRadius: 1.5 }} />
+          <MuiSkeleton
+            key={i}
+            variant="rounded"
+            width={35}
+            height={50}
+            sx={{ borderRadius: 1.5 }}
+          />
         ))}
       </Stack>
     </Box>
@@ -290,5 +303,5 @@ export default {
   Appointment: AppointmentSkeleton,
   Calendar: CalendarSkeleton,
   Timeline: TimelineSkeleton,
-  DentalChart: DentalChartSkeleton
+  DentalChart: DentalChartSkeleton,
 };

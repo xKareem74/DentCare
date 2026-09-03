@@ -431,7 +431,7 @@ function GlobalBilling() {
           <Tabs
             value={tab}
             onChange={(_, v) => setTab(v)}
-            sx={{ px: 2, borderBottom: '1px solid #e2e8f0', minHeight: 48 }}
+            sx={{ px: 2, borderBottom: '1px solid', borderColor: 'divider', minHeight: 48 }}
           >
             <Tab
               icon={<ReceiptLongIcon sx={{ fontSize: 18 }} />}
@@ -638,7 +638,7 @@ function GlobalBilling() {
                 <TableContainer>
                   <Table size="small">
                     <TableHead>
-                      <TableRow sx={{ bgcolor: '#f8fafc' }}>
+                      <TableRow sx={{ bgcolor: 'background.default' }}>
                         <TableCell padding="checkbox">
                           <Checkbox
                             size="small"
@@ -651,7 +651,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -661,7 +661,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -671,7 +671,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -681,7 +681,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -692,7 +692,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -703,7 +703,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -714,7 +714,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -724,7 +724,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -735,7 +735,7 @@ function GlobalBilling() {
                           sx={{
                             fontWeight: 700,
                             fontSize: 11,
-                            color: '#64748b',
+                            color: 'text.secondary',
                             textTransform: 'uppercase',
                           }}
                         >
@@ -748,7 +748,7 @@ function GlobalBilling() {
                         <TableRow>
                           <TableCell colSpan={10} align="center">
                             <Box sx={{ py: 6 }}>
-                              <ReceiptLongIcon sx={{ fontSize: 48, color: '#e2e8f0', mb: 1 }} />
+                              <ReceiptLongIcon sx={{ fontSize: 48, color: 'divider', mb: 1 }} />
                               <Typography color="text.secondary">No billing items found</Typography>
                             </Box>
                           </TableCell>
@@ -774,7 +774,7 @@ function GlobalBilling() {
                                 borderLeft: overdue ? '3px solid #be123c' : '3px solid transparent',
                                 bgcolor: selectedIds.has(item.id) ? '#f5f3ff' : undefined,
                                 '&:hover': {
-                                  bgcolor: selectedIds.has(item.id) ? '#ede9fe' : '#fafafa',
+                                  bgcolor: selectedIds.has(item.id) ? '#ede9fe' : 'action.hover',
                                 },
                               }}
                             >
@@ -823,7 +823,12 @@ function GlobalBilling() {
                                   <Chip
                                     label={item.category}
                                     size="small"
-                                    sx={{ mt: 0.25, height: 16, fontSize: 9, bgcolor: '#f1f5f9' }}
+                                    sx={{
+                                      mt: 0.25,
+                                      height: 16,
+                                      fontSize: 9,
+                                      bgcolor: 'action.hover',
+                                    }}
                                   />
                                 )}
                                 {item.notes && (
@@ -970,7 +975,7 @@ function GlobalBilling() {
               <DialogTitle sx={{ fontWeight: 700 }}>Record Payment</DialogTitle>
               <DialogContent>
                 <Stack spacing={2.5} sx={{ mt: 1, minWidth: 320 }}>
-                  <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>
+                  <Box sx={{ p: 2, bgcolor: 'background.default', borderRadius: 2 }}>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                       Patient
                     </Typography>
@@ -984,7 +989,7 @@ function GlobalBilling() {
                     )}
                   </Box>
                   <Stack direction="row" spacing={2}>
-                    <Box sx={{ p: 2, bgcolor: '#f1f5f9', borderRadius: 2, flex: 1 }}>
+                    <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2, flex: 1 }}>
                       <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                         Total
                       </Typography>

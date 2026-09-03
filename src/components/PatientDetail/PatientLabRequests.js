@@ -12,7 +12,7 @@ import {
   Select,
   Stack,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -26,7 +26,7 @@ import {
   addLabRequest,
   updateLabRequest,
   deleteLabRequest,
-  getLabsAsync
+  getLabsAsync,
 } from '../../services/database';
 import LabRequestEditor from '../LabRequests/LabRequestEditor';
 import { printLabRequest } from '../LabRequests/LabRequestPrint';
@@ -35,12 +35,12 @@ import EmptyState from '../Common/EmptyState';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
 const statusConfig = {
-  pending: { label: 'Pending', color: '#64748b', bg: '#f1f5f9' },
+  pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
   sent: { label: 'Sent', color: '#3b82f6', bg: '#dbeafe' },
   in_progress: { label: 'In Progress', color: '#f59e0b', bg: '#fef3c7' },
   ready: { label: 'Ready', color: '#8b5cf6', bg: '#ede9fe' },
   received: { label: 'Received', color: '#10b981', bg: '#d1fae5' },
-  delivered: { label: 'Delivered', color: '#059669', bg: '#a7f3d0' }
+  delivered: { label: 'Delivered', color: '#059669', bg: '#a7f3d0' },
 };
 
 function PatientLabRequests({ patientId, patientName }) {
@@ -54,7 +54,7 @@ function PatientLabRequests({ patientId, patientName }) {
   const loadData = async () => {
     const [requestsData, labsData] = await Promise.all([
       getLabRequestsAsync(patientId),
-      getLabsAsync()
+      getLabsAsync(),
     ]);
     setRequests(requestsData);
     setLabs(labsData);
@@ -125,7 +125,13 @@ function PatientLabRequests({ patientId, patientName }) {
   };
 
   // Create a fake patients array with just this patient for the editor
-  const patients = [{ id: patientId, first_name: patientName?.split(' ')[0] || '', last_name: patientName?.split(' ').slice(1).join(' ') || '' }];
+  const patients = [
+    {
+      id: patientId,
+      first_name: patientName?.split(' ')[0] || '',
+      last_name: patientName?.split(' ').slice(1).join(' ') || '',
+    },
+  ];
 
   return (
     <Box>
@@ -186,11 +192,13 @@ function PatientLabRequests({ patientId, patientName }) {
                                   color: status.color,
                                   fontWeight: 500,
                                   fontSize: '0.75rem',
-                                  '& .MuiSelect-select': { py: 0.25, px: 1 }
+                                  '& .MuiSelect-select': { py: 0.25, px: 1 },
                                 }}
                               >
                                 {Object.entries(statusConfig).map(([key, config]) => (
-                                  <MenuItem key={key} value={key}>{config.label}</MenuItem>
+                                  <MenuItem key={key} value={key}>
+                                    {config.label}
+                                  </MenuItem>
                                 ))}
                               </Select>
                             </FormControl>
@@ -229,7 +237,10 @@ function PatientLabRequests({ patientId, patientName }) {
                           </Stack>
 
                           {request.special_instructions && (
-                            <Typography variant="body2" sx={{ mt: 1, fontStyle: 'italic', color: 'text.secondary' }}>
+                            <Typography
+                              variant="body2"
+                              sx={{ mt: 1, fontStyle: 'italic', color: 'text.secondary' }}
+                            >
                               {request.special_instructions}
                             </Typography>
                           )}
@@ -244,7 +255,11 @@ function PatientLabRequests({ patientId, patientName }) {
                           <IconButton size="small" onClick={() => handleEdit(request)}>
                             <EditIcon fontSize="small" />
                           </IconButton>
-                          <IconButton size="small" color="error" onClick={() => handleDelete(request)}>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() => handleDelete(request)}
+                          >
                             <DeleteIcon fontSize="small" />
                           </IconButton>
                         </Stack>
@@ -261,7 +276,10 @@ function PatientLabRequests({ patientId, patientName }) {
       {/* Editor Dialog */}
       <LabRequestEditor
         open={editorOpen}
-        onClose={() => { setEditorOpen(false); setEditingRequest(null); }}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingRequest(null);
+        }}
         onSave={handleSave}
         request={editingRequest}
         labs={labs}
