@@ -38,6 +38,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { gradients } from '../../theme';
 import {
   getAllPendingRemindersAsync,
+  getPatientsDueForRecallAsync,
+  createRecallRemindersAsync,
   addPatientReminder,
   updateReminderStatus,
   updateReminder,
@@ -51,6 +53,7 @@ const REMINDER_TYPES = [
   { value: 'call', label: 'Call Patient', icon: '📞', color: '#3b82f6' },
   { value: 'appointment', label: 'Schedule Appt.', icon: '📅', color: '#8b5cf6' },
   { value: 'checkup', label: 'Follow-Up Check', icon: '🔍', color: '#10b981' },
+  { value: 'recall', label: 'Recall / Check-up', icon: '🔁', color: '#0ea5e9' },
   { value: 'xray', label: 'Request X-Ray', icon: '🩻', color: '#f59e0b' },
   { value: 'prescription', label: 'Check Prescription', icon: '💊', color: '#ec4899' },
   { value: 'other', label: 'Other', icon: '📋', color: 'text.secondary' },
@@ -108,6 +111,8 @@ export default function RemindersPage() {
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [showFilters, setShowFilters] = useState(false);
+  const [recallDue, setRecallDue] = useState([]);
+  const [creatingRecalls, setCreatingRecalls] = useState(false);
 
   const today = localTodayStr();
 
@@ -123,10 +128,38 @@ export default function RemindersPage() {
     }
   }, [statusFilter]);
 
+  const loadRecalls = useCallback(async () => {
+    setRecallDue((await getPatientsDueForRecallAsync()) || []);
+  }, []);
+
   useEffect(() => {
     loadReminders();
+    loadRecalls();
     getPatientsAsync().then(setPatients);
-  }, [loadReminders]);
+  }, [loadReminders, loadRecalls]);
+
+  // Turn the due list into reminders. Idempotent on the database side, so
+  // pressing it twice is harmless.
+  const handleCreateRecalls = async () => {
+    setCreatingRecalls(true);
+    try {
+      const result = await createRecallRemindersAsync();
+      await Promise.all([loadReminders(), loadRecalls()]);
+      setSnackbar({
+        open: true,
+        severity: 'success',
+        message:
+          result.created > 0
+            ? `${result.created} recall reminder${result.created === 1 ? '' : 's'} created` +
+              (result.skipped > 0 ? ` (${result.skipped} already had one)` : '')
+            : 'Everyone due already has a recall reminder',
+      });
+    } catch {
+      setSnackbar({ open: true, severity: 'error', message: 'Could not create recall reminders' });
+    } finally {
+      setCreatingRecalls(false);
+    }
+  };
 
   const openAdd = () => {
     setEditingId(null);
@@ -267,6 +300,39 @@ export default function RemindersPage() {
             </Button>
           </Stack>
         </Stack>
+
+        {/* Recall: patients whose check-up is due and who have nothing booked */}
+        {recallDue.length > 0 && (
+          <Alert
+            severity="info"
+            variant="outlined"
+            sx={{ borderRadius: 2, mb: 2, alignItems: 'center' }}
+            action={
+              <Button
+                size="small"
+                variant="contained"
+                disabled={creatingRecalls}
+                onClick={handleCreateRecalls}
+                sx={{ textTransform: 'none', borderRadius: 2, whiteSpace: 'nowrap' }}
+              >
+                Create reminders
+              </Button>
+            }
+          >
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+              {recallDue.length} patient{recallDue.length === 1 ? ' is' : 's are'} due for a
+              check-up
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Last seen long enough ago to be due, with nothing booked since.{' '}
+              {recallDue
+                .slice(0, 3)
+                .map((p) => `${p.first_name} ${p.last_name}`)
+                .join(', ')}
+              {recallDue.length > 3 ? ` and ${recallDue.length - 3} more` : ''}.
+            </Typography>
+          </Alert>
+        )}
 
         {/* Summary chips */}
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>

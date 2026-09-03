@@ -882,6 +882,30 @@ export const getWaitingRoomAsync = async (date = null) => {
   return [];
 };
 
+export const getPatientsDueForRecallAsync = async (asOf = null) => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      const rows = await window.electronAPI.database.getPatientsDueForRecall?.(asOf);
+      if (rows) return rows;
+    } catch (e) {
+      reportReadFailure('getPatientsDueForRecall', e);
+    }
+  }
+  return [];
+};
+
+export const createRecallRemindersAsync = async (asOf = null) => {
+  if (!hasIPC || ipcDbAvailable === false) return { created: 0, skipped: 0, due: 0 };
+  try {
+    const result = await window.electronAPI.database.createRecallReminders(asOf);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('createRecallReminders', e);
+    throw e;
+  }
+};
+
 export const getAppointmentsBySeriesAsync = async (seriesId) => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {

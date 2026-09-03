@@ -429,6 +429,63 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   db.updateAppointment(wrApt, { status: 'cancelled' });
   check('a cancelled booking leaves the room', inRoom(), undefined);
 
+  console.log('\n--- recall finds the patients who drifted away ---');
+  const monthsAgo = (n) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - n);
+    return d.toISOString().slice(0, 10);
+  };
+  const daysAhead = (n) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const lapsed = db.addPatient({ first_name: 'Lapsed', last_name: 'Patient', last_visit: monthsAgo(8) });
+  const recent = db.addPatient({ first_name: 'Recent', last_name: 'Patient', last_visit: monthsAgo(2) });
+  const never = db.addPatient({ first_name: 'Never', last_name: 'Seen' });
+  // Between the two intervals under test: not due at 6 months, due at 3.
+  const middling = db.addPatient({ first_name: 'Four', last_name: 'Months', last_visit: monthsAgo(4) });
+  const booked = db.addPatient({ first_name: 'Already', last_name: 'Booked', last_visit: monthsAgo(9) });
+  const longGap = db.addPatient({
+    first_name: 'Long',
+    last_name: 'Interval',
+    last_visit: monthsAgo(8),
+    recall_interval_months: 12
+  });
+
+  db.addAppointment({
+    patient_id: booked,
+    appointment_date: daysAhead(10),
+    appointment_time: '11:00',
+    duration: 30,
+    type: 'Checkup'
+  });
+
+  const dueIds = () => db.getPatientsDueForRecall().map((p) => p.id);
+  check('a patient overdue by the default interval is due', dueIds().includes(lapsed), true);
+  check('a recent visit is not', dueIds().includes(recent), false);
+  check('a patient never seen is not', dueIds().includes(never), false);
+  check('a patient with an appointment booked is not', dueIds().includes(booked), false);
+  check('a longer personal interval is respected', dueIds().includes(longGap), false);
+  check('four months out is not due on a six-month interval', dueIds().includes(middling), false);
+
+  db.setSetting('default_recall_months', '3');
+  check('lowering the clinic default widens the list', db.getPatientsDueForRecall().map((p) => p.id).includes(middling), true);
+  check('  ...but still not past a personal interval', db.getPatientsDueForRecall().map((p) => p.id).includes(longGap), false);
+  db.setSetting('default_recall_months', '6');
+
+  const firstRun = db.createRecallReminders();
+  check('creating reminders covers everyone due', firstRun.created, firstRun.due);
+  check('  ...and the patient now has a pending recall', db.getPatientReminders(lapsed).some((r) => r.type === 'recall' && r.status === 'pending'), true);
+
+  const secondRun = db.createRecallReminders();
+  check('running again creates nothing new', secondRun.created, 0);
+  check('  ...it skips them instead', secondRun.skipped, secondRun.due);
+
+  db.archivePatient(lapsed);
+  check('an archived patient drops off the list', db.getPatientsDueForRecall().map((p) => p.id).includes(lapsed), false);
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);

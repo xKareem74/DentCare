@@ -114,6 +114,10 @@ const DB_METHODS = {
   // desk marks people in, so any signed-in user may.
   getWaitingRoom: R,
   setAppointmentArrival: W,
+  // Recall: seeing who has drifted away, and turning that into reminders, is
+  // front-desk work like any other reminder.
+  getPatientsDueForRecall: R,
+  createRecallReminders: W,
   updateAppointmentSeries: W,
   deleteAppointmentSeries: W,
 

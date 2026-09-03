@@ -626,6 +626,13 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patients ADD COLUMN medical_alerts TEXT').run();
   }
 
+  // How often this patient should be called back. NULL means "use the clinic
+  // default", so changing the default later moves everyone who never had a
+  // specific interval set.
+  if (!columnExists('patients', 'recall_interval_months')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN recall_interval_months INTEGER').run();
+  }
+
   // Arrival tracking. A booking used to jump straight from 'scheduled' to
   // 'completed', so nothing on screen answered "who is in the waiting room,
   // and how long have they been there?".
@@ -1819,6 +1826,93 @@ function deletePatientInstruction(id) {
 
 // ─── Patient Reminders ───────────────────────────────────────────────────────
 
+// Six months is the usual hygiene interval; the clinic can change it in
+// Settings, and any individual patient can override it.
+const DEFAULT_RECALL_MONTHS = 6;
+
+function clinicRecallMonths() {
+  const raw = getSetting('default_recall_months');
+  const months = Number(raw);
+  return Number.isFinite(months) && months > 0 ? months : DEFAULT_RECALL_MONTHS;
+}
+
+/**
+ * Patients whose next check-up is due and who have nothing booked.
+ *
+ * This is the question a recall system exists to answer: who has drifted away
+ * without anyone noticing? A patient with a future appointment is not drifting,
+ * so they are excluded however overdue their last visit looks — otherwise the
+ * list fills with people who are already coming in on Thursday.
+ *
+ * Interval is per-patient where set, clinic default otherwise. The date maths
+ * runs in SQL so the whole list comes back in one pass.
+ */
+function getPatientsDueForRecall(asOf) {
+  const today = asOf || new Date().toISOString().slice(0, 10);
+  const fallback = clinicRecallMonths();
+
+  return db
+    .prepare(
+      `SELECT patients.*,
+              COALESCE(patients.recall_interval_months, ?) AS recall_months,
+              DATE(patients.last_visit,
+                   '+' || COALESCE(patients.recall_interval_months, ?) || ' months') AS recall_due_date
+       FROM patients
+       WHERE patients.archived_at IS NULL
+         AND patients.last_visit IS NOT NULL
+         AND patients.last_visit != ''
+         AND DATE(patients.last_visit,
+                  '+' || COALESCE(patients.recall_interval_months, ?) || ' months') <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM appointments
+           WHERE appointments.patient_id = patients.id
+             AND appointments.appointment_date >= ?
+             AND appointments.status NOT IN ('cancelled', 'no-show')
+         )
+       ORDER BY recall_due_date`
+    )
+    .all(fallback, fallback, fallback, today, today);
+}
+
+/**
+ * Turn that list into reminders the front desk actually works through.
+ *
+ * Idempotent: a patient who already has a pending recall reminder is skipped,
+ * so this can run on every launch without piling up duplicates.
+ */
+function createRecallReminders(asOf, createdBy) {
+  const today = asOf || new Date().toISOString().slice(0, 10);
+  const due = getPatientsDueForRecall(today);
+
+  const hasPending = db.prepare(
+    `SELECT 1 FROM patient_reminders
+     WHERE patient_id = ? AND type = 'recall' AND status = 'pending' LIMIT 1`
+  );
+
+  return db.transaction(() => {
+    let created = 0;
+    let skipped = 0;
+    for (const patient of due) {
+      if (hasPending.get(patient.id)) {
+        skipped += 1;
+        continue;
+      }
+      addPatientReminder(patient.id, {
+        type: 'recall',
+        title: `Due for check-up (every ${patient.recall_months} months)`,
+        // Overdue recalls are dated today rather than in the past, so they sit
+        // at the top of a list sorted by due date instead of below live work.
+        due_date: patient.recall_due_date > today ? patient.recall_due_date : today,
+        priority: 'normal',
+        notes: `Last visit ${patient.last_visit}.`,
+        created_by: createdBy || null
+      });
+      created += 1;
+    }
+    return { created, skipped, due: due.length };
+  })();
+}
+
 function getPatientReminders(patientId) {
   return db.prepare(
     `SELECT pr.*, p.first_name, p.last_name, p.patient_code
@@ -2990,6 +3084,8 @@ module.exports = {
   toggleAppointmentConfirmed,
   setAppointmentArrival,
   getWaitingRoom,
+  getPatientsDueForRecall,
+  createRecallReminders,
   deleteAppointment,
   getAppointmentsBySeries,
   updateAppointmentSeries,

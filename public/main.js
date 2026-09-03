@@ -614,6 +614,16 @@ handleWrite('db-set-appointment-arrival', (event, id, stage) => {
   return dbModule.setAppointmentArrival(id, stage);
 });
 
+handleRead('db-get-patients-due-for-recall', (event, asOf) => {
+  if (!dbModule) return [];
+  return dbModule.getPatientsDueForRecall(asOf);
+});
+
+handleWrite('db-create-recall-reminders', (event, asOf) => {
+  if (!dbModule) return { created: 0, skipped: 0, due: 0 };
+  return dbModule.createRecallReminders(asOf, currentSessionUserId);
+});
+
 handleRead('db-get-waiting-room', (event, date) => {
   if (!dbModule) return [];
   return dbModule.getWaitingRoom(date);

@@ -178,6 +178,7 @@ function Settings() {
     { value: 60, label: '1 hour' },
   ];
   const [sessionTimeout, setSessionTimeout] = useState(30);
+  const [recallMonths, setRecallMonths] = useState(6);
   const [rememberedDevices, setRememberedDevices] = useState([]);
 
   const loadRememberedDevices = async () => {
@@ -288,13 +289,15 @@ function Settings() {
       try {
         const ipc = window.electronAPI?.database;
         if (!ipc) return;
-        const [timeoutVal, reminderVal] = await Promise.all([
+        const [timeoutVal, reminderVal, recallVal] = await Promise.all([
           ipc.getSetting('session_timeout_minutes'),
           ipc.getSetting('backup_reminder_days'),
+          ipc.getSetting('default_recall_months'),
         ]);
         if (timeoutVal !== null && timeoutVal !== undefined) setSessionTimeout(Number(timeoutVal));
         if (reminderVal !== null && reminderVal !== undefined)
           setBackupReminderDays(Number(reminderVal));
+        if (recallVal !== null && recallVal !== undefined) setRecallMonths(Number(recallVal));
       } catch {
         /* keep defaults */
       }
@@ -319,6 +322,17 @@ function Settings() {
       /* ignore */
     }
     setSavingTimeout(false);
+  };
+
+  // Patients without their own interval follow this one, so changing it here
+  // moves everyone who was never given a specific schedule.
+  const handleRecallMonthsChange = async (months) => {
+    setRecallMonths(months);
+    try {
+      await window.electronAPI?.database?.setSetting?.('default_recall_months', String(months));
+    } catch {
+      /* the select shows the attempted value; next load re-reads the stored one */
+    }
   };
 
   const handleSecurityPasswordChange = async (e) => {
@@ -1230,6 +1244,45 @@ function Settings() {
                               </Typography>
                             </Stack>
                           </Box>
+                        </CardContent>
+                      </Card>
+                    </motion.div>
+                  </Grid>
+
+                  {/* Recall interval */}
+                  <Grid size={{ xs: 12, md: 6 }}>
+                    <motion.div variants={itemVariants}>
+                      <Card elevation={0} sx={{ height: '100%', borderRadius: 3 }}>
+                        <CardContent>
+                          <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>
+                            Recall Interval
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                            How long after a visit a patient is due for a check-up. Patients with
+                            their own interval set are unaffected.
+                          </Typography>
+                          <FormControl size="small" sx={{ minWidth: 200 }}>
+                            <InputLabel>Due after</InputLabel>
+                            <Select
+                              value={recallMonths}
+                              label="Due after"
+                              onChange={(e) => handleRecallMonthsChange(Number(e.target.value))}
+                            >
+                              {[3, 4, 6, 9, 12, 18, 24].map((m) => (
+                                <MenuItem key={m} value={m}>
+                                  {m} months
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ lineHeight: 1.5, mt: 2, display: 'block' }}
+                          >
+                            Patients who pass this mark with nothing booked appear on the Reminders
+                            page, where they can be turned into follow-up reminders in one click.
+                          </Typography>
                         </CardContent>
                       </Card>
                     </motion.div>

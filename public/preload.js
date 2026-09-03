@@ -211,6 +211,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAppointmentsByPatient: (patientId) => ipcRenderer.invoke('db-get-appointments-by-patient', patientId),
     setAppointmentArrival: (id, stage) => ipcRenderer.invoke('db-set-appointment-arrival', id, stage),
     getWaitingRoom: (date) => ipcRenderer.invoke('db-get-waiting-room', date),
+    getPatientsDueForRecall: (asOf) => ipcRenderer.invoke('db-get-patients-due-for-recall', asOf),
+    createRecallReminders: (asOf) => ipcRenderer.invoke('db-create-recall-reminders', asOf),
     addAppointment: (appointment) => ipcRenderer.invoke('db-add-appointment', appointment),
     addAppointmentSeries: (appointments) => ipcRenderer.invoke('db-add-appointment-series', appointments),
     updateAppointment: (id, updates) => ipcRenderer.invoke('db-update-appointment', id, updates),
