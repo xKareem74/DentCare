@@ -605,6 +605,20 @@ handleRead('db-get-appointments', (event, date) => {
   return dbModule.getAppointments(date);
 });
 
+handleWrite('db-set-appointment-arrival', (event, id, stage) => {
+  if (!dbModule) return null;
+  if (!validateId(id)) throw new Error('Invalid appointment ID');
+  if (stage !== null && stage !== 'waiting' && stage !== 'seated') {
+    throw new Error('Invalid arrival stage');
+  }
+  return dbModule.setAppointmentArrival(id, stage);
+});
+
+handleRead('db-get-waiting-room', (event, date) => {
+  if (!dbModule) return [];
+  return dbModule.getWaitingRoom(date);
+});
+
 handleRead('db-get-appointments-by-patient', (event, patientId) => {
   if (!dbModule) return [];
   return dbModule.getAppointmentsByPatient(patientId);

@@ -21,6 +21,7 @@ const LabRequests = lazy(() => import('./components/LabRequests/LabRequests'));
 const Reports = lazy(() => import('./components/Reports/Reports'));
 const Settings = lazy(() => import('./components/Settings/Settings'));
 const RemindersPage = lazy(() => import('./components/Reminders/RemindersPage'));
+const WaitingRoom = lazy(() => import('./components/WaitingRoom/WaitingRoom'));
 
 function ProtectedRoutes() {
   const location = useLocation();
@@ -35,6 +36,7 @@ function ProtectedRoutes() {
           <AnimatePresence mode="wait">
             <Routes location={location} key={location.pathname}>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/waiting-room" element={<WaitingRoom />} />
               <Route path="/patients" element={<PatientList />} />
               <Route path="/patients/:patientId" element={<PatientDetail />} />
               <Route path="/appointments" element={<Appointments />} />

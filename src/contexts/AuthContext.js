@@ -15,6 +15,7 @@ export { ROLE_PERMISSIONS };
 export const ROLE_NAV_ACCESS = {
   admin: [
     '/',
+    '/waiting-room',
     '/patients',
     '/appointments',
     '/billing',
@@ -27,6 +28,7 @@ export const ROLE_NAV_ACCESS = {
   ],
   provider: [
     '/',
+    '/waiting-room',
     '/patients',
     '/appointments',
     '/billing',
@@ -37,6 +39,7 @@ export const ROLE_NAV_ACCESS = {
   ],
   receptionist: [
     '/',
+    '/waiting-room',
     '/patients',
     '/appointments',
     '/billing',

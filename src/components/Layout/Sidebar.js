@@ -16,6 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
+import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import EventIcon from '@mui/icons-material/Event';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -33,13 +34,23 @@ import { gradients, colors } from '../../theme';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth, ROLE_NAV_ACCESS } from '../../contexts/AuthContext';
 import { useState, useEffect } from 'react';
-import { getPendingReminderCountAsync, reportReadFailure } from '../../services/database';
+import {
+  getPendingReminderCountAsync,
+  getWaitingRoomAsync,
+  reportReadFailure,
+} from '../../services/database';
 
 const drawerWidth = 240;
 const miniDrawerWidth = 72;
 
 const ALL_NAV_ITEMS = [
   { label: 'Dashboard', icon: <DashboardIcon />, path: '/' },
+  {
+    label: 'Waiting Room',
+    icon: <MeetingRoomIcon />,
+    path: '/waiting-room',
+    badgeKey: 'waiting',
+  },
   { label: 'Patients', icon: <PeopleAltIcon />, path: '/patients' },
   { label: 'Appointments', icon: <EventIcon />, path: '/appointments' },
   { label: 'Billing', icon: <ReceiptLongIcon />, path: '/billing' },
@@ -73,17 +84,33 @@ function Sidebar({
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [reminderBadge, setReminderBadge] = useState(0);
+  const [waitingBadge, setWaitingBadge] = useState(0);
 
   useEffect(() => {
-    getPendingReminderCountAsync()
-      .then((c) => setReminderBadge(c || 0))
-      .catch((e) => reportReadFailure('getPendingReminderCount', e));
-    const id = setInterval(() => {
+    const refresh = () => {
       getPendingReminderCountAsync()
         .then((c) => setReminderBadge(c || 0))
         .catch((e) => reportReadFailure('getPendingReminderCount', e));
-    }, 60_000);
-    return () => clearInterval(id);
+      // How many people are sitting in the waiting room right now. Checked on
+      // the same beat as reminders, and again on any write, so the badge does
+      // not lag a check-in by a minute.
+      getWaitingRoomAsync()
+        .then((rows) =>
+          setWaitingBadge(
+            (rows || []).filter((r) => r.checked_in_at && !r.seated_at && r.status !== 'completed')
+              .length
+          )
+        )
+        .catch((e) => reportReadFailure('getWaitingRoom', e));
+    };
+
+    refresh();
+    const id = setInterval(refresh, 60_000);
+    window.addEventListener('db-changed', refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('db-changed', refresh);
+    };
   }, []);
 
   const role = user?.role || 'receptionist';
@@ -279,7 +306,11 @@ function Sidebar({
               item={{
                 ...item,
                 badge:
-                  item.badgeKey === 'reminders' && reminderBadge > 0 ? reminderBadge : undefined,
+                  item.badgeKey === 'reminders' && reminderBadge > 0
+                    ? reminderBadge
+                    : item.badgeKey === 'waiting' && waitingBadge > 0
+                      ? waitingBadge
+                      : undefined,
               }}
               showLabel={!collapsed || isMobile}
             />

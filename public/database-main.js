@@ -626,6 +626,16 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patients ADD COLUMN medical_alerts TEXT').run();
   }
 
+  // Arrival tracking. A booking used to jump straight from 'scheduled' to
+  // 'completed', so nothing on screen answered "who is in the waiting room,
+  // and how long have they been there?".
+  if (!columnExists('appointments', 'checked_in_at')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN checked_in_at TEXT').run();
+  }
+  if (!columnExists('appointments', 'seated_at')) {
+    db.prepare('ALTER TABLE appointments ADD COLUMN seated_at TEXT').run();
+  }
+
   // Add series_id column to appointments for recurring appointments
   if (!columnExists('appointments', 'series_id')) {
     db.prepare('ALTER TABLE appointments ADD COLUMN series_id TEXT').run();
@@ -1542,6 +1552,60 @@ function updateAppointment(id, updates) {
 
 function toggleAppointmentConfirmed(id, confirmed) {
   db.prepare('UPDATE appointments SET confirmed = ? WHERE id = ?').run(confirmed ? 1 : 0, toNumber(id));
+}
+
+/**
+ * Move a booking through the front-desk states: expected -> waiting -> in
+ * chair. Deliberately not part of updateAppointment, which runs a transaction
+ * and a slot-conflict re-check; marking someone as arrived moves no slot.
+ *
+ * Passing null for a stage clears it, which is how a mistaken check-in is
+ * undone. Seating someone who was never checked in stamps both, since they
+ * plainly did arrive.
+ */
+function setAppointmentArrival(id, stage) {
+  const appointmentId = toNumber(id);
+  const now = new Date().toISOString();
+
+  if (stage === 'waiting') {
+    db.prepare(
+      'UPDATE appointments SET checked_in_at = ?, seated_at = NULL WHERE id = ?'
+    ).run(now, appointmentId);
+  } else if (stage === 'seated') {
+    db.prepare(
+      `UPDATE appointments
+       SET seated_at = ?, checked_in_at = COALESCE(checked_in_at, ?)
+       WHERE id = ?`
+    ).run(now, now, appointmentId);
+  } else {
+    db.prepare(
+      'UPDATE appointments SET checked_in_at = NULL, seated_at = NULL WHERE id = ?'
+    ).run(appointmentId);
+  }
+  return db.prepare('SELECT * FROM appointments WHERE id = ?').get(appointmentId);
+}
+
+/**
+ * Today's list for the waiting-room screen, patient details joined in so the
+ * caller does not have to fetch every patient to render a name and a phone.
+ */
+function getWaitingRoom(date) {
+  const day = date || new Date().toISOString().slice(0, 10);
+  return db
+    .prepare(
+      `SELECT appointments.*,
+              patients.first_name, patients.last_name, patients.phone,
+              patients.patient_code, patients.avatar_path,
+              patients.allergies, patients.medical_alerts,
+              providers.name AS provider_name
+       FROM appointments
+       LEFT JOIN patients ON patients.id = appointments.patient_id
+       LEFT JOIN providers ON providers.id = appointments.provider_id
+       WHERE appointments.appointment_date = ?
+         AND appointments.status NOT IN ('cancelled', 'no-show')
+       ORDER BY appointments.appointment_time`
+    )
+    .all(day);
 }
 
 function deleteAppointment(id) {
@@ -2924,6 +2988,8 @@ module.exports = {
   addAppointmentSeries,
   updateAppointment,
   toggleAppointmentConfirmed,
+  setAppointmentArrival,
+  getWaitingRoom,
   deleteAppointment,
   getAppointmentsBySeries,
   updateAppointmentSeries,

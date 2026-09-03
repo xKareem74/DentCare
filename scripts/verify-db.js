@@ -391,6 +391,44 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('  ...the patient is gone', db.getPatientById(keepMe), null);
   check('  ...their billing is gone', db.getBillingItems(keepMe).length, 0);
 
+  console.log('\n--- the waiting room knows who has arrived ---');
+  const today = new Date().toISOString().slice(0, 10);
+  const wrPatient = db.addPatient({
+    first_name: 'Walk',
+    last_name: 'In',
+    allergies: 'Penicillin'
+  });
+  const wrApt = db.addAppointment({
+    patient_id: wrPatient,
+    appointment_date: today,
+    appointment_time: '14:00',
+    duration: 30,
+    type: 'Checkup'
+  });
+
+  const inRoom = () => db.getWaitingRoom(today).find((r) => r.id === wrApt);
+  check('a new booking starts as expected', !!inRoom() && !inRoom().checked_in_at, true);
+  check('  ...with the patient joined in', inRoom().last_name, 'In');
+  check('  ...and their allergies, for the alert chip', inRoom().allergies, 'Penicillin');
+
+  db.setAppointmentArrival(wrApt, 'waiting');
+  check('checking in stamps an arrival time', !!inRoom().checked_in_at, true);
+  check('  ...but not a seating time', inRoom().seated_at, null);
+
+  db.setAppointmentArrival(wrApt, 'seated');
+  check('seating stamps a seating time', !!inRoom().seated_at, true);
+  check('  ...and keeps the original arrival time', !!inRoom().checked_in_at, true);
+
+  db.setAppointmentArrival(wrApt, null);
+  check('undoing clears both stamps', !inRoom().checked_in_at && !inRoom().seated_at, true);
+
+  // Someone who walks straight to the chair plainly did arrive.
+  db.setAppointmentArrival(wrApt, 'seated');
+  check('seating without checking in backfills the arrival', !!inRoom().checked_in_at, true);
+
+  db.updateAppointment(wrApt, { status: 'cancelled' });
+  check('a cancelled booking leaves the room', inRoom(), undefined);
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);

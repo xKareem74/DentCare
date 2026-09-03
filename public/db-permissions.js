@@ -110,6 +110,10 @@ const DB_METHODS = {
   updateAppointment: W,
   deleteAppointment: W,
   toggleAppointmentConfirmed: W,
+  // Front-desk arrival tracking. Same reasoning as booking: whoever is on the
+  // desk marks people in, so any signed-in user may.
+  getWaitingRoom: R,
+  setAppointmentArrival: W,
   updateAppointmentSeries: W,
   deleteAppointmentSeries: W,
 

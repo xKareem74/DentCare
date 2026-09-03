@@ -858,6 +858,30 @@ export const toggleAppointmentConfirmedAsync = async (id, confirmed) => {
   }
 };
 
+export const setAppointmentArrivalAsync = async (id, stage) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const row = await window.electronAPI.database.setAppointmentArrival(toNumber(id), stage);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return row;
+  } catch (e) {
+    reportWriteFailure('setAppointmentArrival', e);
+    throw e;
+  }
+};
+
+export const getWaitingRoomAsync = async (date = null) => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      const rows = await window.electronAPI.database.getWaitingRoom?.(date);
+      if (rows) return rows;
+    } catch (e) {
+      reportReadFailure('getWaitingRoom', e);
+    }
+  }
+  return [];
+};
+
 export const getAppointmentsBySeriesAsync = async (seriesId) => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {
