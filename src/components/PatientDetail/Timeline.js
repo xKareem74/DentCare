@@ -30,7 +30,7 @@ import FilterListIcon from '@mui/icons-material/FilterList';
 import TimelineIcon from '@mui/icons-material/Timeline';
 
 import {
-  getAppointmentsByPatient,
+  getAppointmentsByPatientAsync,
   getTreatmentPlansAsync,
   getBillingItemsAsync,
   getPrescriptionsAsync,
@@ -328,7 +328,7 @@ function Timeline({ patientId }) {
     try {
       const [appointments, treatments, billing, prescriptions, notes, images, labRequests] =
         await Promise.all([
-          Promise.resolve(getAppointmentsByPatient(patientId)),
+          getAppointmentsByPatientAsync(patientId),
           getTreatmentPlansAsync(patientId),
           getBillingItemsAsync(patientId),
           getPrescriptionsAsync(patientId),

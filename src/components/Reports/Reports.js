@@ -57,7 +57,7 @@ import {
 import { motion } from 'framer-motion';
 import { gradients, colors, animations } from '../../theme';
 import {
-  getPatientCount,
+  getPatientCountAsync,
   getAppointmentsAsync,
   getAllBillingItemsAsync,
   getPatientsAsync,
@@ -256,7 +256,7 @@ function Reports() {
       .slice(0, 30);
 
     setData({
-      patientCount: getPatientCount(),
+      patientCount: await getPatientCountAsync(),
       appointmentStats,
       billingStats: { totalOutstanding, paidThisMonth: totalRevenue, totalRevenue },
       treatmentStats,

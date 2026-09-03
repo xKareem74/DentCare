@@ -67,7 +67,6 @@ import {
   getDentalChartAsync,
   upsertDentalChart,
   getProcedureTemplatesAsync,
-  getProcedureTemplateByCode,
   getPatientByIdAsync,
 } from '../../services/database';
 import { getPriceForProcedure } from '../Settings/PriceListManagement';
@@ -440,6 +439,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   const [activeStep, setActiveStep] = useState(0);
   const [teethPicker, setTeethPicker] = useState({ open: false, target: null });
   const [procedures, setProcedures] = useState([]);
+
+  // The component already holds every procedure template in state, so looking
+  // one up does not need a database round trip.
+  const templateForCode = (code) => procedures.find((p) => p.code === code) || null;
   const [autoSort, setAutoSort] = useState(false);
 
   // DnD sensors
@@ -594,7 +597,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
           if (!plan.teeth) return false;
           const planTeeth = plan.teeth.split(',').map((t) => t.trim());
           if (!planTeeth.includes(toothNum)) return false;
-          const tmpl = getProcedureTemplateByCode(plan.procedure_code);
+          const tmpl = templateForCode(plan.procedure_code);
           return getChartCondition(plan.procedure_code, tmpl?.chart_condition) === condition;
         });
 
@@ -630,7 +633,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       updateTreatmentPlan(stepDialog.step.id, stepData);
 
       if (stepForm.teeth) {
-        const editTemplate = getProcedureTemplateByCode(stepForm.procedure_code);
+        const editTemplate = templateForCode(stepForm.procedure_code);
         const editCondition = getChartCondition(
           stepForm.procedure_code,
           editTemplate?.chart_condition
@@ -642,7 +645,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     } else {
       addTreatmentPlan(patientId, stepData);
 
-      const stepTemplate = getProcedureTemplateByCode(stepForm.procedure_code);
+      const stepTemplate = templateForCode(stepForm.procedure_code);
       const chartCondition = getChartCondition(
         stepForm.procedure_code,
         stepTemplate?.chart_condition
@@ -686,7 +689,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       });
     }
 
-    const procTemplate = getProcedureTemplateByCode(procedureForm.procedure_code);
+    const procTemplate = templateForCode(procedureForm.procedure_code);
     const chartCondition = getChartCondition(
       procedureForm.procedure_code,
       procTemplate?.chart_condition
@@ -727,7 +730,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       });
     }
 
-    const completedTemplate = getProcedureTemplateByCode(step.procedure_code);
+    const completedTemplate = templateForCode(step.procedure_code);
     const chartCondition = getChartCondition(
       step.procedure_code,
       completedTemplate?.chart_condition
@@ -779,7 +782,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     }
 
     // Update chart condition for completed teeth
-    const completedTemplate = getProcedureTemplateByCode(step.procedure_code);
+    const completedTemplate = templateForCode(step.procedure_code);
     const chartCondition = getChartCondition(
       step.procedure_code,
       completedTemplate?.chart_condition

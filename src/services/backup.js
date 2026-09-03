@@ -16,7 +16,7 @@ import {
   upsertDentalChart,
   getProcedureTemplatesAsync,
   addProcedureTemplate,
-  getProcedureTemplateByCode,
+  getProcedureTemplateByCodeAsync,
 } from './database';
 
 // Export all data to a JSON object
@@ -335,7 +335,7 @@ export const restoreBackup = async (backup, mode = 'merge') => {
   if (data.procedureTemplates && Array.isArray(data.procedureTemplates)) {
     for (const proc of data.procedureTemplates) {
       // Check if procedure with same code already exists
-      const existing = getProcedureTemplateByCode(proc.code);
+      const existing = await getProcedureTemplateByCodeAsync(proc.code);
       if (existing) {
         results.procedureTemplates.skipped++;
       } else {

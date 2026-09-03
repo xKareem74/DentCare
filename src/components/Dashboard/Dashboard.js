@@ -41,8 +41,8 @@ import { format, parseISO, isValid, isToday, startOfWeek, endOfWeek } from 'date
 import { motion } from 'framer-motion';
 import { gradients, colors, animations } from '../../theme';
 import {
-  getTodayAppointmentCount,
-  getPendingBillingTotal,
+  getTodayAppointmentCountAsync,
+  getPendingBillingTotalAsync,
   getAppointmentsAsync,
   getPatientsAsync,
   getLowStockItemsAsync,
@@ -135,8 +135,8 @@ function Dashboard() {
     const todayApts = await getAppointmentsAsync(todayStr);
 
     setStats({
-      todayAppointments: getTodayAppointmentCount(),
-      pendingBilling: getPendingBillingTotal(),
+      todayAppointments: await getTodayAppointmentCountAsync(),
+      pendingBilling: await getPendingBillingTotalAsync(),
       upcomingAppointments: todayApts,
       completedToday,
       weeklyRevenue,

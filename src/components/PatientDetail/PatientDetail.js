@@ -40,7 +40,7 @@ import { motion } from 'framer-motion';
 import {
   getPatientByIdAsync,
   archivePatient,
-  getAppointmentsByPatient,
+  getAppointmentsByPatientAsync,
   getPendingReminderCountAsync,
   reportReadFailure,
 } from '../../services/database';
@@ -150,20 +150,23 @@ function PatientDetail() {
     (async () => {
       const p = await loadPatient();
       loadAvatar(p);
+
+      // Auto-suggest an instruction based on the most recent completed
+      // appointment in the last 7 days.
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const cutoff = sevenDaysAgo.toISOString().split('T')[0];
+      const apts = (await getAppointmentsByPatientAsync(patientId)) || [];
+      const recent = apts
+        .filter((a) => a.status === 'completed' && a.appointment_date >= cutoff && a.procedure_code)
+        .sort((a, b) => b.appointment_date.localeCompare(a.appointment_date));
+      if (recent.length > 0) {
+        const category = getCategoryFromProcedureCode(recent[0].procedure_code);
+        const tpl = getTemplateForProcedureCategory(category);
+        setSuggestedInstructionId(tpl?.id || null);
+      }
     })();
-    // Auto-suggest instruction based on most recent completed appointment in last 7 days
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    const cutoff = sevenDaysAgo.toISOString().split('T')[0];
-    const apts = getAppointmentsByPatient(patientId) || [];
-    const recent = apts
-      .filter((a) => a.status === 'completed' && a.appointment_date >= cutoff && a.procedure_code)
-      .sort((a, b) => b.appointment_date.localeCompare(a.appointment_date));
-    if (recent.length > 0) {
-      const category = getCategoryFromProcedureCode(recent[0].procedure_code);
-      const tpl = getTemplateForProcedureCategory(category);
-      setSuggestedInstructionId(tpl?.id || null);
-    }
+
     getPendingReminderCountAsync()
       .then((count) => setPendingReminderCount(count || 0))
       .catch((e) => reportReadFailure('getPendingReminderCount', e));
