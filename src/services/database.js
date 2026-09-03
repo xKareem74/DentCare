@@ -1013,15 +1013,6 @@ export const deleteBillingItem = (id) => {
   window.dispatchEvent(new CustomEvent('db-changed'));
 };
 
-export const getBillingBalance = (id) => {
-  const billingId = toNumber(id);
-  const item = memoryStore.billing.find((entry) => entry.id === billingId);
-  if (item) {
-    return parseFloat(item.amount || 0) - parseFloat(item.paid_amount || 0);
-  }
-  return 0;
-};
-
 // ============================================
 // Patient Images Functions
 // ============================================
@@ -1682,12 +1673,6 @@ export const getUpcomingAppointments = (limit = 5) => {
     .slice(0, limit);
 };
 
-export const getRecentPatients = (limit = 5) => {
-  return [...memoryStore.patients]
-    .sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || ''))
-    .slice(0, limit);
-};
-
 export const getAllBillingItems = () => {
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -1730,46 +1715,6 @@ export const getAllBillingItemsAsync = async () => {
       };
     })
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-};
-
-export const getBillingStats = () => {
-  const now = new Date();
-  const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-
-  // Calculate total outstanding as (amount - paid_amount) for unpaid items
-  const totalOutstanding = memoryStore.billing
-    .filter((item) => item.status !== 'paid')
-    .reduce((sum, item) => {
-      const amount = parseFloat(item.amount || 0);
-      const paidAmount = parseFloat(item.paid_amount || 0);
-      return sum + (amount - paidAmount);
-    }, 0);
-
-  // Calculate paid this month - should sum paid_amount, not amount
-  const paidThisMonth = memoryStore.billing
-    .filter((item) => item.created_at >= startOfMonth)
-    .reduce((sum, item) => sum + parseFloat(item.paid_amount || 0), 0);
-
-  return { totalOutstanding, paidThisMonth };
-};
-
-export const getAppointmentStats = () => {
-  const total = memoryStore.appointments.length;
-  const completed = memoryStore.appointments.filter((apt) => apt.status === 'completed').length;
-  const cancelled = memoryStore.appointments.filter((apt) => apt.status === 'cancelled').length;
-  return { total, completed, cancelled };
-};
-
-export const getTreatmentStats = () => {
-  const procedures = {};
-  memoryStore.treatment_plans.forEach((plan) => {
-    const name = plan.procedure_name || 'Unknown';
-    procedures[name] = (procedures[name] || 0) + 1;
-  });
-  return Object.entries(procedures)
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 5);
 };
 
 // ============================================
