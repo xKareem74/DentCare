@@ -1,4 +1,3 @@
-/* eslint-disable no-undef */
 /**
  * Database service for renderer process
  * Uses IPC to communicate with main process for SQLite operations
@@ -237,6 +236,53 @@ export const reportReadFailure = (operation, error) => {
   logFailure(operation, message);
 };
 
+// ============================================
+// IPC availability
+// ============================================
+//
+// These three were declared alongside the renderer's in-memory shadow store.
+// When the shadow store was deleted (ARCH-1) they went with it, but the 129
+// call sites that guard on them stayed — so every function in this file threw
+// `ReferenceError: ipcDbAvailable is not defined` on its first line. Nothing
+// caught it: the file carried an `eslint-disable no-undef` header, and every
+// test that touches this module replaces it with `jest.mock`.
+
+// Whether this renderer can reach the database at all. In browser mode the
+// HTTP shim above installs `window.electronAPI` before this runs, so the same
+// check covers both modes.
+const hasIPC = typeof window !== 'undefined' && window.electronAPI?.database;
+
+// null = not yet checked. The guards below read `!== false`, so an unfinished
+// check behaves as available rather than blocking the first render.
+let ipcDbAvailable = null;
+
+// Ids arrive from SQLite as numbers but from form state and route params as
+// strings; every call that takes an id normalises through this.
+const toNumber = (value) => {
+  if (typeof value === 'string') {
+    const parsed = parseInt(value, 10);
+    return Number.isNaN(parsed) ? value : parsed;
+  }
+  return value;
+};
+
+const initDbCheck = async () => {
+  if (ipcDbAvailable !== null) return ipcDbAvailable;
+  if (!hasIPC) {
+    ipcDbAvailable = false;
+    return false;
+  }
+  try {
+    ipcDbAvailable = await window.electronAPI.database.isAvailable();
+  } catch {
+    ipcDbAvailable = false;
+  }
+  return ipcDbAvailable;
+};
+
+// Start the check immediately.
+initDbCheck();
+
 export const archivePatient = async (id) => {
   if (!hasIPC || ipcDbAvailable === false) return { archived: false };
   try {
@@ -296,21 +342,6 @@ export const getDatabasePathAsync = async () => {
 // Patient Functions
 // ============================================
 
-// Helper to generate code from patient list
-const generateCodeFromPatients = (patients) => {
-  let maxNum = 0;
-  patients.forEach((patient) => {
-    if (patient.patient_code) {
-      const match = patient.patient_code.match(/PT-(\d+)/);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > maxNum) maxNum = num;
-      }
-    }
-  });
-  return `PT-${String(maxNum + 1).padStart(4, '0')}`;
-};
-
 export const generatePatientCodeAsync = async () => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {
@@ -361,12 +392,13 @@ export const addPatientAsync = async (patient) => {
       if (id) {
         return id;
       }
-    } catch {
-      // Fall through to memory store
+    } catch (e) {
+      reportWriteFailure('addPatient', e);
+      throw e;
     }
   }
 
-  return id;
+  throw new Error('Patient could not be saved: the database is unavailable.');
 };
 
 export const updatePatient = (id, updates) => {
@@ -494,7 +526,6 @@ export const getAllTreatmentPlansAsync = async () => {
 
 export const addTreatmentPlan = (patientId, plan) => {
   const id = toNumber(patientId);
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -551,7 +582,6 @@ export const getAllPrescriptionsAsync = async () => {
 
 export const addPrescription = (patientId, prescription) => {
   const id = toNumber(patientId);
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -607,6 +637,7 @@ export const addBillingItem = (patientId, item) => {
 export const addBillingItemAsync = async (patientId, item) => {
   const id = toNumber(patientId);
 
+  let newId = null;
   if (hasIPC && ipcDbAvailable !== false) {
     newId = await window.electronAPI.database.addBillingItem(id, item);
   }
@@ -679,10 +710,6 @@ export const updateBillingItemAsync = async (id, updates) => {
 
   if (hasIPC && ipcDbAvailable !== false) {
     await window.electronAPI.database.updateBillingItem(billingId, updates);
-  }
-
-  if (item) {
-    Object.assign(item, updates);
   }
 
   window.dispatchEvent(new CustomEvent('db-changed'));
@@ -783,11 +810,12 @@ export const addAppointmentAsync = async (appointment) => {
         return id;
       }
     } catch (e) {
-      // Silent fail
+      reportWriteFailure('addAppointment', e);
+      throw e;
     }
   }
 
-  return id;
+  throw new Error('Appointment could not be saved: the database is unavailable.');
 };
 
 export const updateAppointment = (id, updates) => {
@@ -828,8 +856,6 @@ export const toggleAppointmentConfirmedAsync = async (id, confirmed) => {
       /* silent */
     }
   }
-  // Update in memory store
-  if (apt) apt.confirmed = confirmed ? 1 : 0;
 };
 
 export const getAppointmentsBySeriesAsync = async (seriesId) => {
@@ -925,7 +951,6 @@ export const getPatientNotesAsync = async (patientId) => {
 
 export const addPatientNote = (patientId, note) => {
   const id = toNumber(patientId);
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -971,7 +996,6 @@ export const getPatientInstructionsAsync = async (patientId) => {
 
 export const addPatientInstruction = (patientId, record) => {
   const id = toNumber(patientId);
-  const issuedAt = new Date().toISOString();
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
       .addPatientInstruction(id, record)
@@ -1024,7 +1048,6 @@ export const getPendingReminderCountAsync = async () => {
 };
 
 export const addPatientReminder = (patientId, reminder) => {
-  const createdAt = new Date().toISOString();
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
       .addPatientReminder(patientId, reminder)
@@ -1059,17 +1082,15 @@ export const deleteReminder = (id) => {
   }
 };
 
-export const getUpcomingAppointments = (limit = 5) => {
-  const _d = new Date();
-  const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
+export const getUpcomingAppointments = async (limit = 5) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
-      .getUpcomingAppointments(limit)
-      .then((appointments) => {
-        // Optionally update memory store
-      })
-      .catch((e) => reportReadFailure('getUpcomingAppointments', e));
+    try {
+      return (await window.electronAPI.database.getUpcomingAppointments(limit)) || [];
+    } catch (e) {
+      reportReadFailure('getUpcomingAppointments', e);
+    }
   }
+  return [];
 };
 
 export const getAllBillingItemsAsync = async () => {
@@ -1112,7 +1133,6 @@ export const getProcedureTemplatesAsync = async () => {
 };
 
 export const addProcedureTemplate = (template) => {
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -1151,26 +1171,16 @@ export const deleteBuiltInProcedureTemplates = async () => {
   }
 };
 
+// The main process owns the "only seed an empty table" check, so this just
+// forwards. It used to run its own count against the renderer's shadow store.
 export const seedProcedureTemplates = (procedures) => {
-  const count = getProcedureTemplateCount();
-  if (count > 0) return false;
-
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
       .seedProcedureTemplates(procedures)
       .catch((e) => reportWriteFailure('seedProcedureTemplates', e));
+    return true;
   }
-
-  procedures.forEach((proc) => {
-    addProcedureTemplate({
-      code: proc.code,
-      name: proc.name,
-      category: proc.category,
-      cost: proc.cost,
-      is_custom: 0,
-    });
-  });
-  return true;
+  return false;
 };
 
 // ============================================
@@ -1238,7 +1248,6 @@ export const getInventoryItemByIdAsync = async (id) => {
 };
 
 export const addInventoryItem = (item) => {
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -1350,7 +1359,6 @@ export const getExpenseByIdAsync = async (id) => {
 };
 
 export const addExpense = (expense) => {
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -1383,16 +1391,7 @@ export const getExpenseSummaryAsync = async (dateRange = null) => {
       // Silent fail
     }
   }
-  // Calculate from memory store
-  const summary = {};
-  expenses.forEach((exp) => {
-    if (!summary[exp.category]) {
-      summary[exp.category] = { category: exp.category, total: 0, count: 0 };
-    }
-    summary[exp.category].total += exp.amount || 0;
-    summary[exp.category].count++;
-  });
-  return Object.values(summary).sort((a, b) => b.total - a.total);
+  return [];
 };
 
 export const getTotalExpensesAsync = async (dateRange = null) => {
@@ -1436,7 +1435,6 @@ export const getLabByIdAsync = async (id) => {
 };
 
 export const addLab = (lab) => {
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database.addLab(lab).catch((e) => reportWriteFailure('addLab', e));
@@ -1464,10 +1462,7 @@ export const getLabRequestsAsync = async (patientId = null) => {
       // Silent fail
     }
   }
-  if (patientId) {
-    return allRequests.filter((r) => r.patient_id === toNumber(patientId));
-  }
-  return allRequests;
+  return [];
 };
 
 export const getLabRequestByIdAsync = async (id) => {
@@ -1482,7 +1477,6 @@ export const getLabRequestByIdAsync = async (id) => {
 };
 
 export const addLabRequest = (request) => {
-  const createdAt = new Date().toISOString();
 
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
@@ -1530,8 +1524,6 @@ export const getPendingLabRequestCountAsync = async () => {
 };
 
 export const getCompletedAppointmentsTodayAsync = async () => {
-  const _d = new Date();
-  const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
   if (hasIPC && ipcDbAvailable !== false) {
     try {
       return (await window.electronAPI.database.getCompletedAppointmentsToday?.()) || 0;
@@ -1540,6 +1532,64 @@ export const getCompletedAppointmentsTodayAsync = async () => {
     }
   }
   return 0;
+};
+
+export const getTodayAppointmentCountAsync = async () => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      return (await window.electronAPI.database.getTodayAppointmentCount?.()) || 0;
+    } catch (e) {
+      reportReadFailure('getTodayAppointmentCount', e);
+    }
+  }
+  return 0;
+};
+
+export const getPendingBillingTotalAsync = async () => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      return (await window.electronAPI.database.getPendingBillingTotal?.()) || 0;
+    } catch (e) {
+      reportReadFailure('getPendingBillingTotal', e);
+    }
+  }
+  return 0;
+};
+
+export const getPatientCountAsync = async () => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      return (await window.electronAPI.database.getPatientCount?.()) || 0;
+    } catch (e) {
+      reportReadFailure('getPatientCount', e);
+    }
+  }
+  return 0;
+};
+
+export const getAppointmentsByPatientAsync = async (patientId) => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      const rows = await window.electronAPI.database.getAppointmentsByPatient?.(
+        toNumber(patientId)
+      );
+      if (rows) return rows;
+    } catch (e) {
+      reportReadFailure('getAppointmentsByPatient', e);
+    }
+  }
+  return [];
+};
+
+export const getProcedureTemplateByCodeAsync = async (code) => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      return (await window.electronAPI.database.getProcedureTemplateByCode?.(code)) || null;
+    } catch (e) {
+      reportReadFailure('getProcedureTemplateByCode', e);
+    }
+  }
+  return null;
 };
 
 export const getWeeklyRevenueAsync = async ({ start, end }) => {
@@ -1628,7 +1678,7 @@ export const getPaymentPlansAsync = async (patientId = null) => {
       // Silent fail
     }
   }
-  return patientId ? plans.filter((p) => p.patient_id === toNumber(patientId)) : plans;
+  return [];
 };
 
 export const addPaymentPlanAsync = async (plan) => {
@@ -1640,9 +1690,7 @@ export const addPaymentPlanAsync = async (plan) => {
     }
   }
 
-  const id = Date.now();
-  const newPlan = { ...plan, id, created_at: new Date().toISOString() };
-  return id;
+  return null;
 };
 
 export const updatePaymentPlanAsync = async (id, plan) => {
@@ -1654,9 +1702,6 @@ export const updatePaymentPlanAsync = async (id, plan) => {
     }
   }
 
-  if (existing) {
-    Object.assign(existing, plan);
-  }
 };
 
 export const deletePaymentPlanAsync = async (id) => {
@@ -1704,9 +1749,7 @@ export const addProviderAsync = async (provider) => {
     }
   }
 
-  const id = Date.now();
-  const newProvider = { ...provider, id, created_at: new Date().toISOString() };
-  return id;
+  return null;
 };
 
 export const updateProviderAsync = async (id, provider) => {
@@ -1718,9 +1761,6 @@ export const updateProviderAsync = async (id, provider) => {
     }
   }
 
-  if (existing) {
-    Object.assign(existing, provider);
-  }
 };
 
 export const deleteProviderAsync = async (id) => {

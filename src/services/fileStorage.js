@@ -1,4 +1,3 @@
-/* eslint-disable no-undef */
 
 /**
  * File storage service for patient images
@@ -7,9 +6,7 @@
 
 // Check if file system operations are available via electronAPI
 const isFileSystemAvailable = () => {
-  return typeof window !== 'undefined' &&
-         window.electronAPI?.fs &&
-         window.electronAPI?.path;
+  return typeof window !== 'undefined' && window.electronAPI?.fs && window.electronAPI?.path;
 };
 
 // Get the proper data directory (userData for packaged app)
@@ -38,7 +35,9 @@ export const savePatientImage = async (patientId, file, category) => {
   const dataDir = getDataDirectory();
 
   // Sanitize category to prevent directory traversal
-  const safeCategory = sanitizeFilename ? sanitizeFilename(category) : category.replace(/[/\\:\0.]/g, '_');
+  const safeCategory = sanitizeFilename
+    ? sanitizeFilename(category)
+    : category.replace(/[/\\:\0.]/g, '_');
 
   // Build the directory path safely
   const baseDir = path.join(dataDir, 'patients', String(patientId), 'images', safeCategory);
@@ -59,7 +58,7 @@ export const savePatientImage = async (patientId, file, category) => {
     return {
       file_name: file.name,
       file_path: targetPath,
-      category
+      category,
     };
   } catch {
     return null;
