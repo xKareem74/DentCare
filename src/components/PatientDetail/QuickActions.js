@@ -30,10 +30,10 @@ import HistoryIcon from '@mui/icons-material/History';
 import ScienceIcon from '@mui/icons-material/Science';
 import { format, addDays } from 'date-fns';
 import {
-  addAppointment,
+  addAppointmentAsync,
   addTreatmentPlan,
   addPrescription,
-  addBillingItem,
+  addBillingItemAsync,
   checkAppointmentConflict,
   getDentalChartAsync,
   addLabRequest,
@@ -221,7 +221,7 @@ function QuickActions({ patient, onActionComplete }) {
       return;
     }
 
-    addAppointment({
+    await addAppointmentAsync({
       patient_id: patient.id,
       appointment_date: appointmentForm.date,
       appointment_time: appointmentForm.time,
@@ -238,7 +238,7 @@ function QuickActions({ patient, onActionComplete }) {
   };
 
   // Procedure
-  const handleProcedureSubmit = () => {
+  const handleProcedureSubmit = async () => {
     addTreatmentPlan(patient.id, {
       ...procedureForm,
       type: 'procedure',
@@ -247,7 +247,7 @@ function QuickActions({ patient, onActionComplete }) {
 
     // Also add to billing
     if (procedureForm.cost) {
-      addBillingItem(patient.id, {
+      await addBillingItemAsync(patient.id, {
         description: `${procedureForm.procedure_code} - ${procedureForm.procedure_name}${procedureForm.teeth ? ` (Teeth: ${procedureForm.teeth})` : ''}`,
         amount: procedureForm.cost,
         status: 'pending',
@@ -287,8 +287,8 @@ function QuickActions({ patient, onActionComplete }) {
   };
 
   // Billing
-  const handleBillingSubmit = () => {
-    addBillingItem(patient.id, billingForm);
+  const handleBillingSubmit = async () => {
+    await addBillingItemAsync(patient.id, billingForm);
     handleClose();
     onActionComplete?.('billing', 'Billing item added');
   };

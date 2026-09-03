@@ -36,13 +36,12 @@ import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import { format, addDays, addWeeks, addMonths } from 'date-fns';
 import { useAuth } from '../../contexts/AuthContext';
 import {
-  addAppointment,
   updateAppointment,
   deleteAppointment,
   getPatientsAsync,
   getProvidersAsync,
   checkAppointmentConflict,
-  addBillingItem,
+  addBillingItemAsync,
   updatePatient,
   addAppointmentAsync,
   addAppointmentSeriesAsync,
@@ -358,7 +357,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
       // Create billing item if completing appointment with billing
       if (createBilling && form.status === 'completed' && billingAmount) {
         try {
-          await addBillingItem(form.patient_id, {
+          await addBillingItemAsync(form.patient_id, {
             description: form.procedure_name
               ? `${form.procedure_code} - ${form.procedure_name}`
               : `Appointment - ${form.type || 'General Visit'}`,

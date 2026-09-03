@@ -63,12 +63,12 @@ import {
   addTreatmentPlan,
   updateTreatmentPlan,
   deleteTreatmentPlan,
-  addBillingItem,
+  addBillingItemAsync,
   getDentalChartAsync,
   upsertDentalChart,
   getProcedureTemplatesAsync,
   getProcedureTemplateByCode,
-  getPatientById,
+  getPatientByIdAsync,
 } from '../../services/database';
 import { getPriceForProcedure } from '../Settings/PriceListManagement';
 import { getCategoryColor, getChartCondition } from '../../data/procedures';
@@ -679,7 +679,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
     // Also add to billing
     if (procedureForm.cost) {
-      addBillingItem(patientId, {
+      await addBillingItemAsync(patientId, {
         description: `${procedureForm.procedure_code} - ${procedureForm.procedure_name}${procedureForm.teeth ? ` (Teeth: ${procedureForm.teeth})` : ''}`,
         amount: procedureForm.cost,
         status: 'pending',
@@ -720,7 +720,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     updateTreatmentPlan(step.id, { ...step, status: 'completed' });
 
     if (step.cost) {
-      addBillingItem(patientId, {
+      await addBillingItemAsync(patientId, {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'}${step.teeth ? ` (Teeth: ${step.teeth})` : ''}`,
         amount: step.cost,
         status: 'pending',
@@ -771,7 +771,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
     // Add billing for completed teeth
     if (billingAmount > 0) {
-      addBillingItem(patientId, {
+      await addBillingItemAsync(patientId, {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'} (Teeth: ${teethToComplete.join(', ')})`,
         amount: billingAmount,
         status: 'pending',
@@ -1292,10 +1292,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               options={procedures}
               getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
               value={procedures.find((p) => p.code === stepForm.procedure_code) || null}
-              onChange={(event, newValue) => {
+              onChange={async (event, newValue) => {
                 if (newValue) {
                   // Check price list override for patient's tags
-                  const patient = getPatientById(patientId);
+                  const patient = await getPatientByIdAsync(patientId);
                   const patientTags = patient?.tags
                     ? typeof patient.tags === 'string'
                       ? JSON.parse(patient.tags || '[]')
@@ -1477,9 +1477,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               options={procedures}
               getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
               value={procedures.find((p) => p.code === procedureForm.procedure_code) || null}
-              onChange={(event, newValue) => {
+              onChange={async (event, newValue) => {
                 if (newValue) {
-                  const patient = getPatientById(patientId);
+                  const patient = await getPatientByIdAsync(patientId);
                   const patientTags = patient?.tags
                     ? typeof patient.tags === 'string'
                       ? JSON.parse(patient.tags || '[]')

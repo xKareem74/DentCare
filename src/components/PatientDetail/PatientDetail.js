@@ -38,7 +38,7 @@ import AssignmentIcon from '@mui/icons-material/Assignment';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import { motion } from 'framer-motion';
 import {
-  getPatientById,
+  getPatientByIdAsync,
   archivePatient,
   getAppointmentsByPatient,
   getPendingReminderCountAsync,
@@ -123,8 +123,11 @@ function PatientDetail() {
   const [noteTrigger, setNoteTrigger] = useState({ procedureCode: null, seq: 0 });
   const [pendingReminderCount, setPendingReminderCount] = useState(0);
 
-  const loadPatient = () => {
-    const p = getPatientById(patientId);
+  // Reads from the database rather than the renderer's in-memory copy, which
+  // only held rows the patient list happened to have loaded — so opening a
+  // patient directly could find nothing.
+  const loadPatient = async () => {
+    const p = await getPatientByIdAsync(patientId);
     setPatient(p);
     return p;
   };
@@ -144,8 +147,10 @@ function PatientDetail() {
   };
 
   useEffect(() => {
-    const p = loadPatient();
-    loadAvatar(p);
+    (async () => {
+      const p = await loadPatient();
+      loadAvatar(p);
+    })();
     // Auto-suggest instruction based on most recent completed appointment in last 7 days
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
@@ -169,7 +174,7 @@ function PatientDetail() {
       const dataUrl = await window.electronAPI?.avatar?.pick?.(patientId);
       if (dataUrl) {
         setAvatarDataUrl(dataUrl);
-        loadPatient(); // refresh patient record
+        await loadPatient(); // refresh patient record
         setSnackbar({ open: true, message: 'Photo updated', severity: 'success' });
       }
     } catch {
@@ -182,7 +187,7 @@ function PatientDetail() {
     try {
       await window.electronAPI?.avatar?.remove?.(patientId, patient?.avatar_path);
       setAvatarDataUrl(null);
-      loadPatient();
+      await loadPatient();
       setSnackbar({ open: true, message: 'Photo removed', severity: 'info' });
     } catch {
       /* silent */

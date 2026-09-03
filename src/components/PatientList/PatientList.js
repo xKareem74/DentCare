@@ -59,7 +59,7 @@ import {
   updatePatient,
   addTreatmentPlan,
   addPrescription,
-  addAppointment,
+  addAppointmentAsync,
   getProcedureTemplatesAsync,
 } from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
@@ -258,13 +258,13 @@ function PatientList() {
     setAppointmentDialog({ open: true, patient });
   };
 
-  const saveAppointment = () => {
+  const saveAppointment = async () => {
     if (
       appointmentDialog.patient &&
       appointmentForm.appointment_date &&
       appointmentForm.appointment_time
     ) {
-      addAppointment({
+      await addAppointmentAsync({
         patient_id: appointmentDialog.patient.id,
         ...appointmentForm,
       });

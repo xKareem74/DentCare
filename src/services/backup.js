@@ -4,7 +4,7 @@ import {
   getAllBillingItemsAsync,
   addPatientAsync,
   addAppointmentAsync,
-  addBillingItem,
+  addBillingItemAsync,
   addTreatmentPlan,
   addPrescription,
   addPatientImage,
@@ -16,7 +16,7 @@ import {
   upsertDentalChart,
   getProcedureTemplatesAsync,
   addProcedureTemplate,
-  getProcedureTemplateByCode
+  getProcedureTemplateByCode,
 } from './database';
 
 // Export all data to a JSON object
@@ -31,7 +31,7 @@ export const exportBackup = async () => {
     prescriptions,
     patientImages,
     dentalCharts,
-    allProcedures
+    allProcedures,
   ] = await Promise.all([
     getPatientsAsync(),
     getAppointmentsAsync(),
@@ -40,11 +40,11 @@ export const exportBackup = async () => {
     getAllPrescriptionsAsync(),
     getAllPatientImagesAsync(),
     getAllDentalChartsAsync(),
-    getProcedureTemplatesAsync()
+    getProcedureTemplatesAsync(),
   ]);
 
   // Get custom procedure templates (only custom ones, not built-in)
-  const procedureTemplates = allProcedures.filter(p => p.is_custom);
+  const procedureTemplates = allProcedures.filter((p) => p.is_custom);
 
   const backup = {
     version: 2,
@@ -57,8 +57,8 @@ export const exportBackup = async () => {
       prescriptions,
       patientImages,
       dentalCharts,
-      procedureTemplates
-    }
+      procedureTemplates,
+    },
   };
 
   return backup;
@@ -110,8 +110,8 @@ export const validateBackup = (backup) => {
       billing: backup.data.billing?.length || 0,
       treatmentPlans: backup.data.treatmentPlans?.length || 0,
       prescriptions: backup.data.prescriptions?.length || 0,
-      procedureTemplates: backup.data.procedureTemplates?.length || 0
-    }
+      procedureTemplates: backup.data.procedureTemplates?.length || 0,
+    },
   };
 };
 
@@ -153,7 +153,7 @@ export const restoreBackup = async (backup, mode = 'merge') => {
     prescriptions: { added: 0, skipped: 0 },
     dentalCharts: { added: 0, skipped: 0 },
     patientImages: { added: 0, skipped: 0 },
-    procedureTemplates: { added: 0, skipped: 0 }
+    procedureTemplates: { added: 0, skipped: 0 },
   };
 
   const { data } = backup;
@@ -167,9 +167,10 @@ export const restoreBackup = async (backup, mode = 'merge') => {
     for (const patient of data.patients) {
       // Check if patient already exists (by name and DOB)
       const existing = existingPatients.find(
-        (p) => p.first_name === patient.first_name &&
-               p.last_name === patient.last_name &&
-               p.dob === patient.dob
+        (p) =>
+          p.first_name === patient.first_name &&
+          p.last_name === patient.last_name &&
+          p.dob === patient.dob
       );
 
       if (existing) {
@@ -209,9 +210,10 @@ export const restoreBackup = async (backup, mode = 'merge') => {
 
       // Check for duplicate
       const duplicate = existingAppointments.find(
-        (a) => a.patient_id === newPatientId &&
-               a.appointment_date === apt.appointment_date &&
-               a.appointment_time === apt.appointment_time
+        (a) =>
+          a.patient_id === newPatientId &&
+          a.appointment_date === apt.appointment_date &&
+          a.appointment_time === apt.appointment_time
       );
 
       if (duplicate) {
@@ -239,7 +241,7 @@ export const restoreBackup = async (backup, mode = 'merge') => {
       }
       const { id, patient_id, ...billData } = bill;
       try {
-        addBillingItem(newPatientId, billData);
+        await addBillingItemAsync(newPatientId, billData);
         results.billing.added++;
       } catch (e) {
         // Silent - billing add error

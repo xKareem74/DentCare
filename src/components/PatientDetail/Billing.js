@@ -43,7 +43,7 @@ import {
   updateBillingItemAsync,
   recordPayment,
   updateBillingStatus,
-  getPatientById,
+  getPatientByIdAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
 import { gradients } from '../../theme';
@@ -148,17 +148,19 @@ function Billing({ patientId }) {
   }, [patientId]);
 
   useEffect(() => {
-    const p = getPatientById(patientId);
-    if (p?.insurer_name || p?.coverage_percent > 0) {
-      setPatientInsurance({
-        insurer_name: p.insurer_name,
-        policy_number: p.policy_number,
-        coverage_percent: p.coverage_percent || 0,
-      });
-    } else {
-      setPatientInsurance(null);
-    }
-    loadItems();
+    (async () => {
+      const p = await getPatientByIdAsync(patientId);
+      if (p?.insurer_name || p?.coverage_percent > 0) {
+        setPatientInsurance({
+          insurer_name: p.insurer_name,
+          policy_number: p.policy_number,
+          coverage_percent: p.coverage_percent || 0,
+        });
+      } else {
+        setPatientInsurance(null);
+      }
+      loadItems();
+    })();
   }, [patientId]);
 
   useEffect(() => {
@@ -209,8 +211,8 @@ function Billing({ patientId }) {
     setPaymentAmount('');
   };
 
-  const handlePrint = (item) => {
-    const patient = getPatientById(patientId);
+  const handlePrint = async (item) => {
+    const patient = await getPatientByIdAsync(patientId);
     printInvoice(patient, [item], clinicInfo);
   };
 
@@ -257,8 +259,8 @@ function Billing({ patientId }) {
                     startIcon={<DownloadIcon sx={{ fontSize: 16 }} />}
                     variant="outlined"
                     size="small"
-                    onClick={() => {
-                      const p = getPatientById(patientId);
+                    onClick={async () => {
+                      const p = await getPatientByIdAsync(patientId);
                       downloadInvoicePDF(p, items, clinicInfo);
                     }}
                   >
@@ -268,8 +270,8 @@ function Billing({ patientId }) {
                     startIcon={<ReceiptIcon sx={{ fontSize: 16 }} />}
                     variant="outlined"
                     size="small"
-                    onClick={() => {
-                      const p = getPatientById(patientId);
+                    onClick={async () => {
+                      const p = await getPatientByIdAsync(patientId);
                       printInvoice(p, items, clinicInfo);
                     }}
                   >
