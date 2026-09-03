@@ -569,6 +569,12 @@ function Dashboard() {
           const overdueList = pendingReminders.filter((r) => r.due_date < today);
           const todayList = pendingReminders.filter((r) => r.due_date === today);
           const displayList = [...overdueList, ...todayList].slice(0, 5);
+          // The card is guarded on there being any pending reminder at all,
+          // but it only ever lists the overdue and due-today ones. With
+          // nothing but future reminders on file it rendered a header and an
+          // empty body — a pale band across the dashboard that came and went
+          // as reminders aged into today.
+          if (displayList.length === 0) return null;
           const totalCount = pendingReminders.length;
           return (
             <motion.div variants={itemVariants}>
