@@ -298,7 +298,16 @@ function Sidebar({
       <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', mx: collapsed && !isMobile ? 1 : 2 }} />
 
       {/* Navigation */}
-      <Box sx={{ flex: 1, py: 1.5, px: collapsed && !isMobile ? 1 : 1.5 }}>
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          py: 1.5,
+          px: collapsed && !isMobile ? 1 : 1.5,
+        }}
+      >
         <List sx={{ p: 0 }}>
           {navItems.map((item) => (
             <NavItem
@@ -424,7 +433,12 @@ function Sidebar({
         ModalProps={{ keepMounted: true }}
         sx={{
           display: { xs: 'block', md: 'none' },
-          [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box', border: 'none' },
+          [`& .MuiDrawer-paper`]: {
+            width: drawerWidth,
+            boxSizing: 'border-box',
+            border: 'none',
+            background: gradients.sidebar,
+          },
         }}
       >
         {drawerContent}
@@ -446,6 +460,7 @@ function Sidebar({
           border: 'none',
           transition: 'width 0.3s ease',
           overflowX: 'hidden',
+          background: gradients.sidebar,
         },
       }}
     >
