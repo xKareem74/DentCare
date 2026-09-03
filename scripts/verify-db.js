@@ -365,6 +365,32 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('  ...and the bill reads as paid, not 0.01 short', settled.status, 'paid');
   check('  ...with nothing outstanding', db.getBillingBalance(pennies), 0);
 
+  console.log('\n--- archiving keeps the records (ARCH-4) ---');
+  const keepMe = db.addPatient({ first_name: 'Archie', last_name: 'Ved' });
+  const keepBill = db.addBillingItem(keepMe, { description: 'Filling', amount: 120 });
+  db.addAppointment({ patient_id: keepMe, appointment_date: '2031-05-05', appointment_time: '15:00', duration: 30, type: 'Checkup' });
+  const countBefore = db.getPatientCount();
+
+  check('archiving succeeds', db.archivePatient(keepMe).archived, true);
+  check('the patient leaves the list', db.getPatients().some((p) => p.id === keepMe), false);
+  check('  ...and the count', db.getPatientCount(), countBefore - 1);
+  check('  ...and duplicate checking', db.findDuplicatePatients('Archie', 'Ved', null).length, 0);
+  check('but the record is still reachable directly', db.getPatientById(keepMe).first_name, 'Archie');
+  check('their billing is untouched', db.getBillingItems(keepMe).length, 1);
+  check('their appointments are untouched', db.getAppointmentsByPatient(keepMe).length, 1);
+  check('and they appear in the archive', db.getArchivedPatients().some((p) => p.id === keepMe), true);
+
+  check('restoring succeeds', db.restorePatient(keepMe).restored, true);
+  check('  ...and they are back in the list', db.getPatients().some((p) => p.id === keepMe), true);
+  check('  ...and out of the archive', db.getArchivedPatients().some((p) => p.id === keepMe), false);
+
+  console.log('\n--- permanent deletion still works, and takes payments with it ---');
+  db.recordPayment(keepBill, { amount: 20, paid_at: '2031-05-06' });
+  check('payment recorded first', db.getPayments(keepBill).length, 1);
+  check('deleting permanently succeeds', db.deletePatient(keepMe).deleted, true);
+  check('  ...the patient is gone', db.getPatientById(keepMe), null);
+  check('  ...their billing is gone', db.getBillingItems(keepMe).length, 0);
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

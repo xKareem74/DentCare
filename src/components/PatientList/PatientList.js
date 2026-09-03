@@ -52,7 +52,10 @@ import PatientCard from './PatientCard';
 import {
   addPatientAsync,
   getPatientsAsync,
-  deletePatient,
+  archivePatient,
+  restorePatient,
+  getArchivedPatientsAsync,
+  deletePatientPermanently,
   updatePatient,
   addTreatmentPlan,
   addPrescription,
@@ -180,7 +183,10 @@ function PatientList() {
 
   const loadPatients = async () => {
     setLoading(true);
-    const patientsData = await getPatientsAsync();
+    // The archive is a separate query: archived patients are excluded from
+    // every ordinary list, so viewing them means asking for them.
+    const patientsData =
+      filter === 'archived' ? await getArchivedPatientsAsync() : await getPatientsAsync();
     const proceduresData = await getProcedureTemplatesAsync();
     setPatients(patientsData);
     setProcedures(proceduresData);
@@ -189,7 +195,7 @@ function PatientList() {
 
   useEffect(() => {
     loadPatients();
-  }, []);
+  }, [filter]);
 
   useDataSync(loadPatients);
 
@@ -198,13 +204,15 @@ function PatientList() {
     setDeleteDialog({ open: true, patient });
   };
 
-  const confirmDeletePatient = () => {
+  const confirmDeletePatient = async () => {
     if (deleteDialog.patient) {
-      deletePatient(deleteDialog.patient.id);
+      // Archives rather than deletes: the records stay, the patient leaves the
+      // working list. Restore from the Archived filter.
+      await archivePatient(deleteDialog.patient.id);
       loadPatients();
       setSnackbar({
         open: true,
-        message: `Patient ${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name} deleted`,
+        message: `${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name} archived. Their records are kept — find them under the Archived filter.`,
         severity: 'info',
       });
     }
@@ -540,13 +548,37 @@ function PatientList() {
     }
   };
 
-  const handleBulkDelete = () => {
+  const handleBulkDelete = async () => {
     const count = selectedIds.size;
-    selectedIds.forEach((id) => deletePatient(id));
+    // Awaited rather than fired off in a loop: the previous version reloaded
+    // the list before the writes had finished.
+    await Promise.all([...selectedIds].map((id) => archivePatient(id)));
     setSelectedIds(new Set());
     setBulkDeleteDialog(false);
     loadPatients();
-    setSnackbar({ open: true, message: `Deleted ${count} patients`, severity: 'info' });
+    setSnackbar({ open: true, message: `${count} patient(s) archived`, severity: 'info' });
+  };
+
+  const viewingArchive = filter === 'archived';
+
+  const handleRestore = async (patient) => {
+    await restorePatient(patient.id);
+    loadPatients();
+    setSnackbar({
+      open: true,
+      message: `${patient.first_name} ${patient.last_name} restored`,
+      severity: 'success',
+    });
+  };
+
+  const handleDeleteForever = async (patient) => {
+    await deletePatientPermanently(patient.id);
+    loadPatients();
+    setSnackbar({
+      open: true,
+      message: `${patient.first_name} ${patient.last_name} and all their records were permanently deleted`,
+      severity: 'info',
+    });
   };
 
   const handleBulkExportCSV = () => {
@@ -936,6 +968,7 @@ function PatientList() {
               <MenuItem value="with_balance">With Balance</MenuItem>
               <MenuItem value="recent">Recent Visits (30d)</MenuItem>
               <MenuItem value="no_recent">No Recent Visit</MenuItem>
+              <MenuItem value="archived">Archived</MenuItem>
             </Select>
           </FormControl>
           {allTags.length > 0 && (
@@ -1079,7 +1112,7 @@ function PatientList() {
                 }}
                 variant="outlined"
               >
-                Delete Selected
+                Archive Selected
               </Button>
             )}
             <IconButton
@@ -1108,7 +1141,13 @@ function PatientList() {
                   <PatientCard
                     patient={patient}
                     onClick={() => navigate(`/patients/${patient.id}`)}
-                    onDelete={canDeletePatient ? handleDeletePatient : null}
+                    // In the archive the card offers restore and permanent
+                    // removal instead of archiving something already archived.
+                    onRestore={viewingArchive && canDeletePatient ? handleRestore : null}
+                    onDeleteForever={
+                      viewingArchive && canDeletePatient ? handleDeleteForever : null
+                    }
+                    onDelete={!viewingArchive && canDeletePatient ? handleDeletePatient : null}
                     onAddProcedure={handleAddProcedure}
                     onAddPrescription={handleAddPrescription}
                     onAddAppointment={handleAddAppointment}
@@ -1301,14 +1340,14 @@ function PatientList() {
         open={deleteDialog.open}
         onClose={() => setDeleteDialog({ open: false, patient: null })}
         onConfirm={confirmDeletePatient}
-        title="Delete Patient"
+        title="Archive Patient"
         message={
           deleteDialog.patient
-            ? `Are you sure you want to delete ${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name}? This will also delete all associated records (appointments, prescriptions, treatment plans, etc.). This action cannot be undone.`
+            ? `Archive ${deleteDialog.patient.first_name} ${deleteDialog.patient.last_name}? They will be removed from your patient list, but their appointments, billing, notes and chart are all kept. You can restore them at any time from the Archived filter.`
             : ''
         }
-        confirmText="Delete"
-        variant="danger"
+        confirmText="Archive"
+        variant="warning"
       />
 
       {/* Bulk Tag Dialog */}
@@ -1375,9 +1414,9 @@ function PatientList() {
         open={bulkDeleteDialog}
         onClose={() => setBulkDeleteDialog(false)}
         onConfirm={handleBulkDelete}
-        title={`Delete ${selectedIds.size} Patients`}
-        message={`Are you sure you want to delete ${selectedIds.size} patients? All associated records (appointments, prescriptions, billing, etc.) will also be deleted. This action cannot be undone.`}
-        confirmText="Delete All"
+        title={`Archive ${selectedIds.size} Patients`}
+        message={`Archive ${selectedIds.size} patients? They will be removed from your patient list, but all of their records are kept and can be restored from the Archived filter.`}
+        confirmText="Archive All"
         variant="danger"
       />
 

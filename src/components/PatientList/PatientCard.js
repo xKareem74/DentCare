@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { clickable } from '../../utils/clickable';
+import RestoreIcon from '@mui/icons-material/Restore';
+import ArchiveIcon from '@mui/icons-material/Archive';
 import {
   Avatar,
   Box,
@@ -47,6 +49,8 @@ function PatientCard({
   patient,
   onClick,
   onDelete,
+  onRestore,
+  onDeleteForever,
   onAddProcedure,
   onAddPrescription,
   onAddAppointment,
@@ -242,12 +246,33 @@ function PatientCard({
                 <ListItemText>Print Summary</ListItemText>
               </MenuItem>
               <Divider sx={{ my: 0.5 }} />
-              <MenuItem onClick={handleAction(onDelete)} sx={{ py: 1.25, color: 'error.main' }}>
-                <ListItemIcon>
-                  <DeleteIcon fontSize="small" color="error" />
-                </ListItemIcon>
-                <ListItemText>Delete Patient</ListItemText>
-              </MenuItem>
+              {onRestore && (
+                <MenuItem onClick={handleAction(onRestore)} sx={{ py: 1.25 }}>
+                  <ListItemIcon>
+                    <RestoreIcon fontSize="small" sx={{ color: 'success.main' }} />
+                  </ListItemIcon>
+                  <ListItemText>Restore Patient</ListItemText>
+                </MenuItem>
+              )}
+              {onDelete && (
+                <MenuItem onClick={handleAction(onDelete)} sx={{ py: 1.25, color: 'warning.main' }}>
+                  <ListItemIcon>
+                    <ArchiveIcon fontSize="small" sx={{ color: 'warning.main' }} />
+                  </ListItemIcon>
+                  <ListItemText>Archive Patient</ListItemText>
+                </MenuItem>
+              )}
+              {onDeleteForever && (
+                <MenuItem
+                  onClick={handleAction(onDeleteForever)}
+                  sx={{ py: 1.25, color: 'error.main' }}
+                >
+                  <ListItemIcon>
+                    <DeleteIcon fontSize="small" color="error" />
+                  </ListItemIcon>
+                  <ListItemText>Delete Permanently</ListItemText>
+                </MenuItem>
+              )}
             </Menu>
           </Stack>
 

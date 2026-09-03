@@ -63,6 +63,11 @@ const DB_METHODS = {
   globalSearch: R,
   addPatient: W,
   updatePatient: W,
+  // Archiving is the ordinary "delete" action and needs the same permission.
+  // Permanent removal needs it too, and is only reachable from the archive.
+  archivePatient: permW('delete_patient'),
+  restorePatient: permW('delete_patient'),
+  getArchivedPatients: perm('delete_patient'),
   deletePatient: permW('delete_patient'),
 
   // --- clinical records --------------------------------------------------

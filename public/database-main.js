@@ -686,6 +686,12 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
 
+  // Archiving replaces deletion for patients: clinical and financial records
+  // should not vanish because somebody clicked the wrong row.
+  if (!columnExists('patients', 'archived_at')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN archived_at TEXT').run();
+  }
+
   // Migrate: give every already-paid bill a payment record, so the new
   // payments table is the whole truth rather than only covering what happens
   // from now on. The date is the best one available — when the work was done —
@@ -823,7 +829,7 @@ function generatePatientCode() {
 
 function findDuplicatePatients(firstName, lastName, phone) {
   const nameLower = `${firstName || ''} ${lastName || ''}`.trim().toLowerCase();
-  const candidates = db.prepare('SELECT * FROM patients').all();
+  const candidates = db.prepare('SELECT * FROM patients WHERE archived_at IS NULL').all();
   return candidates.filter((p) => {
     const pName = `${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase();
     const nameMatch = pName === nameLower;
@@ -840,6 +846,9 @@ function findDuplicatePatients(firstName, lastName, phone) {
 // read or written (see collectPatientFields).
 //
 // One grouped pass over billing rather than a correlated subquery per row.
+// Archived patients are hidden from every working list and search, but their
+// records — appointments, billing, notes, charts — are untouched and still
+// reachable by opening the patient directly.
 function getPatients() {
   return db
     .prepare(
@@ -849,6 +858,7 @@ function getPatients() {
          SELECT patient_id, SUM(${SQL_OUTSTANDING}) AS total
          FROM billing GROUP BY patient_id
        ) AS owed ON owed.patient_id = patients.id
+       WHERE patients.archived_at IS NULL
        ORDER BY patients.last_name`
     )
     .all();
@@ -862,7 +872,9 @@ function getPatientById(id) {
                FROM billing WHERE billing.patient_id = patients.id) AS outstanding_balance
        FROM patients WHERE patients.id = ?`
     )
-    .get(toNumber(id));
+    // null rather than undefined for a missing row, matching getUserById and
+    // the rest of the single-row readers.
+    .get(toNumber(id)) || null;
 }
 
 // Column lists are read from the live schema rather than hardcoded. The
@@ -957,14 +969,66 @@ function updatePatient(id, updates) {
   return result.changes;
 }
 
+/**
+ * Archive a patient.
+ *
+ * Deleting used to remove the patient and eleven tables of their history
+ * outright. For a clinical and financial record that is the wrong default: a
+ * mis-click should not destroy a treatment history, and money owed does not
+ * stop being owed because somebody tidied a list.
+ *
+ * Archiving hides them from every working list and search while leaving all of
+ * their records intact and still reachable by opening the patient directly.
+ * Permanent removal is still available, from the archive, as a separate act.
+ */
+function archivePatient(id) {
+  const patientId = toNumber(id);
+  const exists = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
+  if (!exists) return { archived: false, notFound: true };
+  db.prepare('UPDATE patients SET archived_at = ? WHERE id = ?')
+    .run(new Date().toISOString(), patientId);
+  return { archived: true };
+}
+
+function restorePatient(id) {
+  const patientId = toNumber(id);
+  const result = db
+    .prepare('UPDATE patients SET archived_at = NULL WHERE id = ?')
+    .run(patientId);
+  return { restored: result.changes > 0 };
+}
+
+function getArchivedPatients() {
+  return db
+    .prepare(
+      `SELECT patients.*, COALESCE(owed.total, 0) AS outstanding_balance
+       FROM patients
+       LEFT JOIN (
+         SELECT patient_id, SUM(${SQL_OUTSTANDING}) AS total
+         FROM billing GROUP BY patient_id
+       ) AS owed ON owed.patient_id = patients.id
+       WHERE patients.archived_at IS NOT NULL
+       ORDER BY patients.archived_at DESC`
+    )
+    .all();
+}
+
+/**
+ * Permanently remove a patient and everything belonging to them.
+ *
+ * Irreversible, and reachable only from the archive — the ordinary delete
+ * button archives instead. Rows are removed in dependency order because
+ * foreign keys are enforced.
+ */
 function deletePatient(id) {
   const patientId = toNumber(id);
   const exists = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
   if (!exists) return { deleted: false };
   db.transaction(() => {
-    // Deleted in dependency order, deepest first: payment_installments
-    // reference payment_plans, and payment_plans reference both patients and
-    // billing — so the plans have to go before the billing rows they point at.
+    db.prepare(
+      `DELETE FROM payments WHERE billing_id IN
+         (SELECT id FROM billing WHERE patient_id = ?)`
+    ).run(patientId);
     db.prepare(
       `DELETE FROM payment_installments WHERE plan_id IN
          (SELECT id FROM payment_plans WHERE patient_id = ?)`
@@ -1745,7 +1809,9 @@ function deleteReminder(id) {
 
 // Analytics
 function getPatientCount() {
-  return db.prepare('SELECT COUNT(*) as count FROM patients').get().count;
+  return db
+    .prepare('SELECT COUNT(*) as count FROM patients WHERE archived_at IS NULL')
+    .get().count;
 }
 
 function getTodayAppointmentCount() {
@@ -1770,7 +1836,12 @@ function getUpcomingAppointments(limit) {
 }
 
 function getRecentPatients(limit) {
-  return db.prepare('SELECT * FROM patients ORDER BY last_visit DESC LIMIT ?').all(limit || 5);
+  return db
+    .prepare(
+      `SELECT * FROM patients WHERE archived_at IS NULL
+       ORDER BY last_visit DESC LIMIT ?`
+    )
+    .all(limit || 5);
 }
 
 function getAllBillingItems() {
@@ -2720,6 +2791,9 @@ module.exports = {
   addPatient,
   updatePatient,
   deletePatient,
+  getArchivedPatients,
+  restorePatient,
+  archivePatient,
   getDentalChart,
   getAllDentalCharts,
   upsertDentalChart,

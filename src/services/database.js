@@ -498,6 +498,59 @@ export const updatePatient = (id, updates) => {
   }
 };
 
+/**
+ * Archive a patient: hidden from lists and search, records untouched.
+ * This is what the ordinary "delete" action does now.
+ */
+export const archivePatient = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return { archived: false };
+  try {
+    const result = await window.electronAPI.database.archivePatient(toNumber(id));
+    memoryStore.patients = memoryStore.patients.filter((p) => p.id !== toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('archivePatient', e);
+    throw e;
+  }
+};
+
+export const restorePatient = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return { restored: false };
+  try {
+    const result = await window.electronAPI.database.restorePatient(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('restorePatient', e);
+    throw e;
+  }
+};
+
+export const getArchivedPatientsAsync = async () => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getArchivedPatients();
+  } catch (e) {
+    reportReadFailure('getArchivedPatients', e);
+    return [];
+  }
+};
+
+/** Permanent, irreversible removal. Reachable only from the archive. */
+export const deletePatientPermanently = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return { deleted: false };
+  try {
+    const result = await window.electronAPI.database.deletePatient(toNumber(id));
+    memoryStore.patients = memoryStore.patients.filter((p) => p.id !== toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deletePatient', e);
+    throw e;
+  }
+};
+
 export const deletePatient = (id) => {
   const patientId = toNumber(id);
 

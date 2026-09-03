@@ -412,6 +412,23 @@ handleWrite('db-update-patient', (event, id, updates) => {
   return dbModule.updatePatient(id, updates);
 });
 
+handleWrite('db-archive-patient', (event, id) => {
+  if (!validateId(id)) throw new Error('Invalid patient ID');
+  if (!dbModule) return;
+  return dbModule.archivePatient(id);
+});
+
+handleWrite('db-restore-patient', (event, id) => {
+  if (!validateId(id)) throw new Error('Invalid patient ID');
+  if (!dbModule) return;
+  return dbModule.restorePatient(id);
+});
+
+handleRead('db-get-archived-patients', () => {
+  if (!dbModule) return [];
+  return dbModule.getArchivedPatients();
+});
+
 handleWrite('db-delete-patient', (event, id) => {
   if (!validateId(id)) throw new Error('Invalid patient ID');
   if (!dbModule) return;

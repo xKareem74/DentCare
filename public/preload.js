@@ -160,6 +160,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getPatientById: (id) => ipcRenderer.invoke('db-get-patient-by-id', id),
     addPatient: (patient) => ipcRenderer.invoke('db-add-patient', patient),
     updatePatient: (id, updates) => ipcRenderer.invoke('db-update-patient', id, updates),
+    archivePatient: (id) => ipcRenderer.invoke('db-archive-patient', id),
+    restorePatient: (id) => ipcRenderer.invoke('db-restore-patient', id),
+    getArchivedPatients: () => ipcRenderer.invoke('db-get-archived-patients'),
     deletePatient: (id) => ipcRenderer.invoke('db-delete-patient', id),
     
     // Dental Charts

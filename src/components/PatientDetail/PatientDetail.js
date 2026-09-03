@@ -39,7 +39,7 @@ import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import { motion } from 'framer-motion';
 import {
   getPatientById,
-  deletePatient,
+  archivePatient,
   getAppointmentsByPatient,
   getPendingReminderCountAsync,
   reportReadFailure,
@@ -189,8 +189,9 @@ function PatientDetail() {
     }
   };
 
-  const handleDelete = () => {
-    deletePatient(patientId);
+  const handleDelete = async () => {
+    // Archives rather than deletes; the records are kept.
+    await archivePatient(patientId);
     navigate('/patients');
   };
 
@@ -538,7 +539,7 @@ function PatientDetail() {
                 />
               )}
               {canDeletePatient && (
-                <Tooltip title="Delete Patient" arrow>
+                <Tooltip title="Archive Patient" arrow>
                   <IconButton
                     onClick={() => setDeleteDialogOpen(true)}
                     sx={{
@@ -722,10 +723,10 @@ function PatientDetail() {
         open={deleteDialogOpen}
         onClose={() => setDeleteDialogOpen(false)}
         onConfirm={handleDelete}
-        title="Delete Patient"
-        message={`Are you sure you want to delete ${patientName}? This will permanently remove all their records including appointments, billing, treatment plans, prescriptions, and images. This action cannot be undone.`}
-        confirmText="Delete Patient"
-        variant="danger"
+        title="Archive Patient"
+        message={`Archive ${patientName}? They will be removed from your patient list, but their appointments, billing, treatment plans, prescriptions and images are all kept. You can restore them at any time from the Archived filter.`}
+        confirmText="Archive"
+        variant="warning"
       />
 
       {/* Snackbar */}
