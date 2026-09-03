@@ -18,6 +18,7 @@ import {
   Typography,
 } from '@mui/material';
 import { format, addDays } from 'date-fns';
+import PatientPicker from '../Common/PatientPicker';
 
 const requestTypes = [
   'Crown',
@@ -176,27 +177,17 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <Autocomplete
-                options={patients}
-                getOptionLabel={(option) =>
-                  typeof option === 'object' ? `${option.first_name} ${option.last_name}` : ''
-                }
-                value={selectedPatient}
-                onChange={(e, newValue) => {
-                  setSelectedPatient(newValue);
-                  setForm({ ...form, patient_id: newValue?.id || '' });
+              <PatientPicker
+                patients={patients}
+                value={form.patient_id}
+                onChange={(id, patient) => {
+                  setSelectedPatient(patient);
+                  setForm({ ...form, patient_id: id });
                   if (errors.patient_id) setErrors({ ...errors, patient_id: null });
                 }}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="Patient"
-                    required
-                    error={!!errors.patient_id}
-                    helperText={errors.patient_id}
-                    placeholder="Select patient..."
-                  />
-                )}
+                required
+                error={!!errors.patient_id}
+                helperText={errors.patient_id || undefined}
                 disabled={!!request}
               />
             </Grid>

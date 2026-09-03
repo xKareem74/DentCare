@@ -35,6 +35,7 @@ import { format, parseISO, isValid, isToday, addDays } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import PatientPicker from '../Common/PatientPicker';
 import { gradients } from '../../theme';
 import {
   getAllPendingRemindersAsync,
@@ -682,22 +683,13 @@ export default function RemindersPage() {
           <Stack spacing={2.5}>
             {/* Patient picker — only when adding new */}
             {!editingId && (
-              <TextField
-                select
-                label="Patient"
-                size="small"
-                fullWidth
+              <PatientPicker
+                patients={patients}
                 value={form.patient_id}
-                onChange={(e) => setForm((f) => ({ ...f, patient_id: e.target.value }))}
+                onChange={(id) => setForm((f) => ({ ...f, patient_id: id }))}
                 required
-              >
-                {patients.map((p) => (
-                  <MenuItem key={p.id} value={p.id}>
-                    {p.first_name} {p.last_name}
-                    {p.patient_code ? ` (${p.patient_code})` : ''}
-                  </MenuItem>
-                ))}
-              </TextField>
+                autoFocus
+              />
             )}
 
             {/* Type */}

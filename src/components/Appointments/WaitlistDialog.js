@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Chip,
@@ -25,6 +24,7 @@ import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import PhoneIcon from '@mui/icons-material/Phone';
 import CloseIcon from '@mui/icons-material/Close';
 import { format, parseISO, isValid } from 'date-fns';
+import PatientPicker from '../Common/PatientPicker';
 import {
   addToWaitlistAsync,
   deleteWaitlistEntryAsync,
@@ -183,16 +183,11 @@ function WaitlistDialog({ open, onClose, patients = [], offeredSlot = null, onBo
               sx={{ p: 2, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
             >
               <Stack spacing={2}>
-                <Autocomplete
-                  options={patients}
-                  getOptionLabel={(p) => `${p.first_name} ${p.last_name}`}
-                  value={patients.find((p) => p.id === form.patient_id) || null}
-                  onChange={(event, value) =>
-                    setForm((f) => ({ ...f, patient_id: value ? value.id : null }))
-                  }
-                  renderInput={(params) => (
-                    <TextField {...params} label="Patient" size="small" autoFocus />
-                  )}
+                <PatientPicker
+                  patients={patients}
+                  value={form.patient_id}
+                  onChange={(id) => setForm((f) => ({ ...f, patient_id: id || null }))}
+                  autoFocus
                 />
                 <TextField
                   label="What for"
