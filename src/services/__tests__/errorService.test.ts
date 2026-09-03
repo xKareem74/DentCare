@@ -7,9 +7,9 @@ import {
   withErrorHandling,
   withSyncErrorHandling,
   getUserFriendlyMessage,
-  isErrorCode
+  isErrorCode,
 } from '../errorService';
-import type { AppError, ErrorCode } from '../../types/errors';
+import type { AppError } from '../../types/errors';
 
 // Mock the logger to avoid console output during tests
 jest.mock('../logger', () => ({
@@ -17,8 +17,8 @@ jest.mock('../logger', () => ({
     error: jest.fn(),
     warn: jest.fn(),
     info: jest.fn(),
-    debug: jest.fn()
-  }
+    debug: jest.fn(),
+  },
 }));
 
 describe('errorService', () => {
@@ -137,7 +137,7 @@ describe('errorService', () => {
       const appError: AppError = {
         code: 'DB_FETCH_ERROR',
         message: 'Failed to fetch data from database',
-        timestamp: new Date()
+        timestamp: new Date(),
       };
 
       expect(getUserFriendlyMessage(appError)).toBe('Failed to fetch data from database');
@@ -160,7 +160,7 @@ describe('errorService', () => {
       const error: AppError = {
         code: 'DB_FETCH_ERROR',
         message: 'Test',
-        timestamp: new Date()
+        timestamp: new Date(),
       };
 
       expect(isErrorCode(error, 'DB_FETCH_ERROR')).toBe(true);
@@ -170,7 +170,7 @@ describe('errorService', () => {
       const error: AppError = {
         code: 'DB_FETCH_ERROR',
         message: 'Test',
-        timestamp: new Date()
+        timestamp: new Date(),
       };
 
       expect(isErrorCode(error, 'DB_INSERT_ERROR')).toBe(false);

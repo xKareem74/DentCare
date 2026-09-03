@@ -184,12 +184,16 @@ const generateLabRequestHTML = (request, clinicInfo = {}) => {
             <div class="field-label">Laboratory</div>
             <div class="field-value large">${request.lab_name || '—'}</div>
           </div>
-          ${request.lab_phone ? `
+          ${
+            request.lab_phone
+              ? `
             <div class="field">
               <div class="field-label">Lab Phone</div>
               <div class="field-value">${request.lab_phone}</div>
             </div>
-          ` : ''}
+          `
+              : ''
+          }
         </div>
       </div>
 
@@ -206,12 +210,16 @@ const generateLabRequestHTML = (request, clinicInfo = {}) => {
           </div>
         </div>
 
-        ${request.teeth ? `
+        ${
+          request.teeth
+            ? `
           <div class="teeth-diagram">
             <div class="field-label">Teeth Numbers</div>
             <div class="teeth-numbers">${request.teeth}</div>
           </div>
-        ` : ''}
+        `
+            : ''
+        }
 
         <div class="grid" style="margin-top: 15px;">
           <div class="field">
@@ -299,7 +307,7 @@ export const printLabRequest = (request, clinicInfo = {}) => {
 export const downloadLabRequestPDF = async (request, clinicInfo = {}) => {
   const html = generateLabRequestHTML(request, clinicInfo);
   const filename = `Lab_Request_${request.patient_name?.replace(/\s+/g, '_') || 'Patient'}_${format(new Date(), 'yyyyMMdd')}.pdf`;
-  
+
   try {
     await downloadPDF(html, filename);
     return true;
@@ -313,11 +321,11 @@ export const downloadLabRequestPDF = async (request, clinicInfo = {}) => {
 export const shareLabRequestToWhatsApp = async (request, clinicInfo = {}) => {
   const html = generateLabRequestHTML(request, clinicInfo);
   const filename = `Lab_Request_${request.patient_name?.replace(/\s+/g, '_') || 'Patient'}_${format(new Date(), 'yyyyMMdd')}.pdf`;
-  
+
   try {
     // First download the PDF
     await downloadPDF(html, filename);
-    
+
     // Then open WhatsApp with message
     const message = `Lab Request for ${request.patient_name || 'Patient'}
 Type: ${request.request_type || 'N/A'}
@@ -327,7 +335,7 @@ Material: ${request.material || 'N/A'}
 Due Date: ${formatDate(request.due_date)}
 
 (PDF saved as: ${filename})`;
-    
+
     shareToWhatsApp(message);
     return true;
   } catch (error) {

@@ -22,8 +22,9 @@ export function useKeyboardShortcuts() {
     (event) => {
       // Don't trigger shortcuts when typing in inputs
       const tagName = event.target.tagName.toLowerCase();
-      const isInput = tagName === 'input' || tagName === 'textarea' || event.target.isContentEditable;
-      
+      const isInput =
+        tagName === 'input' || tagName === 'textarea' || event.target.isContentEditable;
+
       // Allow Escape even in inputs
       if (event.key === 'Escape') {
         // Escape is handled by individual dialogs
@@ -51,7 +52,7 @@ export function useKeyboardShortcuts() {
             // Dispatch a custom event that the PatientList can listen for
             window.dispatchEvent(new CustomEvent('openNewPatient'));
             break;
-            
+
           case 'a':
             if (event.shiftKey) {
               // Ctrl+Shift+A: New Appointment
@@ -60,31 +61,31 @@ export function useKeyboardShortcuts() {
               window.dispatchEvent(new CustomEvent('openNewAppointment'));
             }
             break;
-            
+
           case 'd':
             // Ctrl+D: Go to Dashboard
             event.preventDefault();
             navigate('/');
             break;
-            
+
           case 'b':
             // Ctrl+B: Go to Billing
             event.preventDefault();
             navigate('/billing');
             break;
-            
+
           case 'r':
             // Ctrl+R: Go to Reports (prevent browser refresh)
             event.preventDefault();
             navigate('/reports');
             break;
-            
+
           case ',':
             // Ctrl+,: Go to Settings
             event.preventDefault();
             navigate('/settings');
             break;
-            
+
           default:
             break;
         }
@@ -101,7 +102,7 @@ export function useKeyboardShortcuts() {
   }, [handleKeyDown]);
 
   return {
-    currentPath: location.pathname
+    currentPath: location.pathname,
   };
 }
 

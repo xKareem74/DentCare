@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   CardContent,
-  Checkbox,
   Chip,
   Collapse,
   Dialog,
@@ -15,7 +14,6 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  FormControlLabel,
   Grid,
   IconButton,
   LinearProgress,
@@ -70,7 +68,7 @@ import {
   getPatientByIdAsync,
 } from '../../services/database';
 import { getPriceForProcedure } from '../Settings/PriceListManagement';
-import { getCategoryColor, getChartCondition } from '../../data/procedures';
+import { getChartCondition } from '../../data/procedures';
 import { downloadPDF } from '../../utils/pdfUtils';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';

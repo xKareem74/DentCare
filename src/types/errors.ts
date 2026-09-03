@@ -117,13 +117,17 @@ export function isAppError(value: unknown): value is AppError {
 /**
  * Type guard to check if a result is successful
  */
-export function isSuccess<T>(result: DatabaseResult<T>): result is DatabaseResult<T> & { success: true; data: T } {
+export function isSuccess<T>(
+  result: DatabaseResult<T>
+): result is DatabaseResult<T> & { success: true; data: T } {
   return result.success === true && result.data !== undefined;
 }
 
 /**
  * Type guard to check if a result is a failure
  */
-export function isFailure<T>(result: DatabaseResult<T>): result is DatabaseResult<T> & { success: false; error: AppError } {
+export function isFailure<T>(
+  result: DatabaseResult<T>
+): result is DatabaseResult<T> & { success: false; error: AppError } {
   return result.success === false && result.error !== undefined;
 }

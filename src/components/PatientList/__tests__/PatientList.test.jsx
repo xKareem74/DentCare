@@ -45,9 +45,42 @@ jest.mock('framer-motion', () => ({
 const { getPatientsAsync } = require('../../../services/database');
 
 const mockPatients = [
-  { id: 1, first_name: 'Alice', last_name: 'Smith', patient_code: 'PT-001', phone: '555-0001', email: 'alice@test.com', dob: '1990-01-01', last_visit: '2024-01-15', balance: 0, tags: [] },
-  { id: 2, first_name: 'Bob', last_name: 'Jones', patient_code: 'PT-002', phone: '555-0002', email: 'bob@test.com', dob: '1985-06-20', last_visit: '2024-02-10', balance: 150, tags: [] },
-  { id: 3, first_name: 'Carol', last_name: 'White', patient_code: 'PT-003', phone: '555-0003', email: 'carol@test.com', dob: '1975-11-30', last_visit: null, balance: 0, tags: [] },
+  {
+    id: 1,
+    first_name: 'Alice',
+    last_name: 'Smith',
+    patient_code: 'PT-001',
+    phone: '555-0001',
+    email: 'alice@test.com',
+    dob: '1990-01-01',
+    last_visit: '2024-01-15',
+    balance: 0,
+    tags: [],
+  },
+  {
+    id: 2,
+    first_name: 'Bob',
+    last_name: 'Jones',
+    patient_code: 'PT-002',
+    phone: '555-0002',
+    email: 'bob@test.com',
+    dob: '1985-06-20',
+    last_visit: '2024-02-10',
+    balance: 150,
+    tags: [],
+  },
+  {
+    id: 3,
+    first_name: 'Carol',
+    last_name: 'White',
+    patient_code: 'PT-003',
+    phone: '555-0003',
+    email: 'carol@test.com',
+    dob: '1975-11-30',
+    last_visit: null,
+    balance: 0,
+    tags: [],
+  },
 ];
 
 function renderPatientList() {

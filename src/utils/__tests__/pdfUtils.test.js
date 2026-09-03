@@ -18,9 +18,7 @@ const mockDoc = {
   output: jest.fn(() => new Blob([], { type: 'application/pdf' })),
 };
 
-jest.mock('jspdf', () =>
-  jest.fn().mockImplementation(() => mockDoc)
-);
+jest.mock('jspdf', () => jest.fn().mockImplementation(() => mockDoc));
 
 const mockPatient = {
   id: 1,
@@ -32,9 +30,30 @@ const mockPatient = {
 };
 
 const mockItems = [
-  { id: 1, description: 'Cleaning', amount: '150.00', paid_amount: '150.00', status: 'paid', created_at: '2024-01-15T10:00:00Z' },
-  { id: 2, description: 'X-Ray', amount: '75.00', paid_amount: '0', status: 'unpaid', created_at: '2024-01-15T10:00:00Z' },
-  { id: 3, description: 'Filling', amount: '200.00', paid_amount: '100.00', status: 'partial', created_at: '2024-01-16T10:00:00Z' },
+  {
+    id: 1,
+    description: 'Cleaning',
+    amount: '150.00',
+    paid_amount: '150.00',
+    status: 'paid',
+    created_at: '2024-01-15T10:00:00Z',
+  },
+  {
+    id: 2,
+    description: 'X-Ray',
+    amount: '75.00',
+    paid_amount: '0',
+    status: 'unpaid',
+    created_at: '2024-01-15T10:00:00Z',
+  },
+  {
+    id: 3,
+    description: 'Filling',
+    amount: '200.00',
+    paid_amount: '100.00',
+    status: 'partial',
+    created_at: '2024-01-16T10:00:00Z',
+  },
 ];
 
 const mockClinicInfo = {
@@ -99,7 +118,7 @@ describe('downloadInvoicePDF', () => {
     expect(filename).toMatch(/\.pdf$/);
   });
 
-  it('filename contains today\'s date', () => {
+  it("filename contains today's date", () => {
     downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
     const filename = mockDoc.save.mock.calls[0][0];
     const today = new Date().toISOString().split('T')[0];

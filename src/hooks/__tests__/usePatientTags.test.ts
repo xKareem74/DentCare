@@ -55,7 +55,7 @@ describe('usePatientTags', () => {
       expect(success).toBe(false);
     });
 
-    expect(result.current.tags.filter(t => t === 'DuplicateTag').length).toBe(1);
+    expect(result.current.tags.filter((t) => t === 'DuplicateTag').length).toBe(1);
   });
 
   it('should delete a tag', () => {

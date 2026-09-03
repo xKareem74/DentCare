@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Alert,
   Autocomplete,
@@ -14,7 +14,6 @@ import {
   Divider,
   FormControl,
   FormControlLabel,
-  FormHelperText,
   InputLabel,
   MenuItem,
   Radio,
@@ -33,11 +32,9 @@ import EventIcon from '@mui/icons-material/Event';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import NotesIcon from '@mui/icons-material/Notes';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import { format, addDays, addWeeks, addMonths } from 'date-fns';
+import { format, addWeeks, addMonths } from 'date-fns';
 import { useAuth } from '../../contexts/AuthContext';
 import {
-  updateAppointment,
-  deleteAppointment,
   getPatientsAsync,
   getProvidersAsync,
   checkAppointmentConflict,
@@ -52,7 +49,7 @@ import {
   updateAppointmentSeriesAsync,
   deleteAppointmentSeriesAsync,
 } from '../../services/database';
-import { validateRequired, validateDate, validateTime } from '../../utils/validation';
+import { validateRequired } from '../../utils/validation';
 import { procedureCategories } from '../../data/procedures';
 import { useDataSync } from '../../hooks/useDataSync';
 import TimeSlotGrid, { getTimeLabel } from '../Common/TimeSlotGrid';

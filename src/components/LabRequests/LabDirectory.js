@@ -12,7 +12,7 @@ import {
   IconButton,
   Stack,
   TextField,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -22,12 +22,7 @@ import EmailIcon from '@mui/icons-material/Email';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
 import BusinessIcon from '@mui/icons-material/Business';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  getLabsAsync,
-  addLab,
-  updateLab,
-  deleteLab
-} from '../../services/database';
+import { getLabsAsync, addLab, updateLab, deleteLab } from '../../services/database';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 
@@ -37,7 +32,7 @@ const initialForm = {
   phone: '',
   email: '',
   address: '',
-  notes: ''
+  notes: '',
 };
 
 function LabDirectory({ open, onClose, onLabsChange }) {
@@ -74,7 +69,7 @@ function LabDirectory({ open, onClose, onLabsChange }) {
       phone: lab.phone || '',
       email: lab.email || '',
       address: lab.address || '',
-      notes: lab.notes || ''
+      notes: lab.notes || '',
     });
     setErrors({});
     setEditorOpen(true);
@@ -158,7 +153,11 @@ function LabDirectory({ open, onClose, onLabsChange }) {
                     >
                       <Card sx={{ borderRadius: 2 }}>
                         <CardContent>
-                          <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                          <Stack
+                            direction="row"
+                            justifyContent="space-between"
+                            alignItems="flex-start"
+                          >
                             <Box sx={{ flex: 1 }}>
                               <Typography variant="subtitle1" fontWeight={600}>
                                 {lab.name}
@@ -173,7 +172,11 @@ function LabDirectory({ open, onClose, onLabsChange }) {
                               <IconButton size="small" onClick={() => handleEdit(lab)}>
                                 <EditIcon fontSize="small" />
                               </IconButton>
-                              <IconButton size="small" color="error" onClick={() => handleDelete(lab)}>
+                              <IconButton
+                                size="small"
+                                color="error"
+                                onClick={() => handleDelete(lab)}
+                              >
                                 <DeleteIcon fontSize="small" />
                               </IconButton>
                             </Stack>

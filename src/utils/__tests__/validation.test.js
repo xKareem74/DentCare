@@ -229,10 +229,7 @@ describe('validateForm', () => {
 
   it('stops at the first failing rule per field', () => {
     const secondRule = jest.fn().mockReturnValue(null);
-    validateForm(
-      { name: '' },
-      { name: [(v) => validateRequired(v), secondRule] }
-    );
+    validateForm({ name: '' }, { name: [(v) => validateRequired(v), secondRule] });
     // Second rule should not be called because first already failed
     expect(secondRule).not.toHaveBeenCalled();
   });

@@ -26,7 +26,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import { motion } from 'framer-motion';
 import AddIcon from '@mui/icons-material/Add';
@@ -49,33 +49,33 @@ const roleConfig = {
     label: 'Administrator',
     color: 'error',
     icon: AdminPanelSettingsIcon,
-    description: 'Full access to all features'
+    description: 'Full access to all features',
   },
   provider: {
     label: 'Provider',
     color: 'primary',
     icon: MedicalServicesIcon,
-    description: 'Patients, treatments, appointments, billing, reports'
+    description: 'Patients, treatments, appointments, billing, reports',
   },
   receptionist: {
     label: 'Receptionist',
     color: 'secondary',
     icon: BadgeIcon,
-    description: 'Patients, appointments, billing view, lab requests'
-  }
+    description: 'Patients, appointments, billing view, lab requests',
+  },
 };
 
 const containerVariants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.02, delayChildren: 0.02 }
-  }
+    transition: { staggerChildren: 0.02, delayChildren: 0.02 },
+  },
 };
 
 const itemVariants = {
   hidden: { opacity: 0, y: 8 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.15, ease: [0.25, 0.1, 0.25, 1] } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.15, ease: [0.25, 0.1, 0.25, 1] } },
 };
 
 function UserDialog({ open, onClose, user = null, onSave }) {
@@ -85,7 +85,7 @@ function UserDialog({ open, onClose, user = null, onSave }) {
     confirmPassword: '',
     name: '',
     email: '',
-    role: 'receptionist'
+    role: 'receptionist',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
@@ -101,7 +101,7 @@ function UserDialog({ open, onClose, user = null, onSave }) {
         confirmPassword: '',
         name: user.name || '',
         email: user.email || '',
-        role: user.role || 'receptionist'
+        role: user.role || 'receptionist',
       });
     } else {
       setFormData({
@@ -110,7 +110,7 @@ function UserDialog({ open, onClose, user = null, onSave }) {
         confirmPassword: '',
         name: '',
         email: '',
-        role: 'staff'
+        role: 'staff',
       });
     }
     setErrors({});
@@ -155,7 +155,7 @@ function UserDialog({ open, onClose, user = null, onSave }) {
       username: formData.username.trim(),
       name: formData.name.trim(),
       email: formData.email.trim(),
-      role: formData.role
+      role: formData.role,
     };
 
     if (formData.password) {
@@ -259,7 +259,7 @@ function UserDialog({ open, onClose, user = null, onSave }) {
                     {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
                   </IconButton>
                 </InputAdornment>
-              )
+              ),
             }}
           />
 
@@ -286,7 +286,7 @@ function UserDialog({ open, onClose, user = null, onSave }) {
           disabled={loading}
           sx={{ background: gradients.primary }}
         >
-          {loading ? 'Saving...' : (isEditing ? 'Save Changes' : 'Add User')}
+          {loading ? 'Saving...' : isEditing ? 'Save Changes' : 'Add User'}
         </Button>
       </DialogActions>
     </Dialog>
@@ -294,7 +294,15 @@ function UserDialog({ open, onClose, user = null, onSave }) {
 }
 
 function UserManagement() {
-  const { user: currentUser, users, addUser, updateUser, deleteUser, loadUsers, hasPermission } = useAuth();
+  const {
+    user: currentUser,
+    users,
+    addUser,
+    updateUser,
+    deleteUser,
+    loadUsers,
+    hasPermission,
+  } = useAuth();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -362,7 +370,7 @@ function UserManagement() {
   const getInitials = (name) => {
     return name
       .split(' ')
-      .map(n => n[0])
+      .map((n) => n[0])
       .join('')
       .toUpperCase()
       .slice(0, 2);
@@ -374,7 +382,7 @@ function UserManagement() {
       colors.secondary.main,
       colors.accent.main,
       colors.success.main,
-      colors.warning.main
+      colors.warning.main,
     ];
     const index = name.charCodeAt(0) % avatarColors.length;
     return avatarColors[index];
@@ -439,7 +447,7 @@ function UserManagement() {
                       key={user.id}
                       sx={{
                         '&:hover': { bgcolor: colors.neutral[50] },
-                        ...(isCurrentUser && { bgcolor: colors.primary[50] })
+                        ...(isCurrentUser && { bgcolor: colors.primary[50] }),
                       }}
                     >
                       <TableCell>
@@ -449,7 +457,7 @@ function UserManagement() {
                               bgcolor: getAvatarColor(user.name || user.username),
                               width: 40,
                               height: 40,
-                              fontWeight: 600
+                              fontWeight: 600,
                             }}
                           >
                             {getInitials(user.name || user.username)}
@@ -466,7 +474,7 @@ function UserManagement() {
                                     height: 20,
                                     fontSize: 10,
                                     bgcolor: colors.primary[100],
-                                    color: colors.primary.dark
+                                    color: colors.primary.dark,
                                   }}
                                 />
                               )}
@@ -501,10 +509,7 @@ function UserManagement() {
                       <TableCell align="right">
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                           <Tooltip title="Edit">
-                            <IconButton
-                              size="small"
-                              onClick={() => handleEditUser(user)}
-                            >
+                            <IconButton size="small" onClick={() => handleEditUser(user)}>
                               <EditIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
@@ -528,9 +533,7 @@ function UserManagement() {
                 {users.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} align="center" sx={{ py: 6 }}>
-                      <Typography color="text.secondary">
-                        No users found
-                      </Typography>
+                      <Typography color="text.secondary">No users found</Typography>
                     </TableCell>
                   </TableRow>
                 )}

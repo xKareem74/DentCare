@@ -53,7 +53,6 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
-import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import { format, parseISO, isValid } from 'date-fns';

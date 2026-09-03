@@ -1,16 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { currencySymbol } from '../../utils/currency';
-import {
-  Avatar,
-  Box,
-  Card,
-  Chip,
-  CircularProgress,
-  IconButton,
-  Stack,
-  Tooltip,
-  Typography,
-} from '@mui/material';
+import { Box, Card, Chip, CircularProgress, Stack, Typography } from '@mui/material';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, parseISO, isValid } from 'date-fns';
 
@@ -38,7 +28,7 @@ import {
   getPatientImagesAsync,
   getLabRequestsAsync,
 } from '../../services/database';
-import { colors, gradients } from '../../theme';
+import { colors } from '../../theme';
 import EmptyState from '../Common/EmptyState';
 
 // Timeline event types configuration

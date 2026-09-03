@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { TextEncoder, TextDecoder } from 'util';
-global.TextEncoder = TextEncoder as typeof global.TextEncoder;
-(global as typeof globalThis & { TextDecoder: typeof TextDecoder }).TextDecoder = TextDecoder;
+global.TextEncoder = TextEncoder as unknown as typeof global.TextEncoder;
+global.TextDecoder = TextDecoder as unknown as typeof global.TextDecoder;
 
 // Mock window.electronAPI for renderer process tests
 Object.defineProperty(window, 'electronAPI', {

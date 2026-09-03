@@ -9,7 +9,7 @@ import {
   Stack,
   Tooltip,
   Typography,
-  useTheme
+  useTheme,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
@@ -44,7 +44,7 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
       settings: 'Settings',
       inventory: 'Inventory',
       expenses: 'Expenses',
-      'lab-requests': 'Lab Requests'
+      'lab-requests': 'Lab Requests',
     };
 
     if (routeLabels[paths[0]]) {
@@ -70,7 +70,7 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
       '/settings': 'Settings',
       '/inventory': 'Inventory',
       '/expenses': 'Expenses',
-      '/lab-requests': 'Lab Requests'
+      '/lab-requests': 'Lab Requests',
     };
 
     if (titles[location.pathname]) {
@@ -98,7 +98,7 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
         py: 2,
         position: 'sticky',
         top: 0,
-        zIndex: 100
+        zIndex: 100,
       }}
     >
       <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -114,8 +114,10 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                 mr: 1,
                 color: theme.palette.text.primary,
                 '&:hover': {
-                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(99, 102, 241, 0.08)'
-                }
+                  backgroundColor: isDark
+                    ? 'rgba(255, 255, 255, 0.08)'
+                    : 'rgba(99, 102, 241, 0.08)',
+                },
               }}
             >
               <MenuIcon />
@@ -140,7 +142,7 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                     sx={{
                       fontSize: 12,
                       fontWeight: 600,
-                      color: colors.primary.main
+                      color: colors.primary.main,
                     }}
                   >
                     {crumb.label}
@@ -159,7 +161,7 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                       gap: 0.5,
                       fontSize: 12,
                       transition: 'color 0.2s ease',
-                      '&:hover': { color: colors.primary.main }
+                      '&:hover': { color: colors.primary.main },
                     }}
                   >
                     {index === 0 && <HomeIcon sx={{ fontSize: 14 }} />}
@@ -177,7 +179,7 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                 background: isDark ? 'none' : gradients.primary,
                 backgroundClip: isDark ? 'unset' : 'text',
                 WebkitBackgroundClip: isDark ? 'unset' : 'text',
-                WebkitTextFillColor: isDark ? 'inherit' : 'transparent'
+                WebkitTextFillColor: isDark ? 'inherit' : 'transparent',
               }}
             >
               {getPageTitle()}
@@ -214,24 +216,33 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                   '& .search-icon-box': {
                     bgcolor: `${colors.primary.main}12`,
                     color: colors.primary.main,
-                  }
-                }
+                  },
+                },
               }}
             >
-              <Box className="search-icon-box" sx={{
-                width: 28, height: 28, borderRadius: 1.5,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                bgcolor: isDark ? 'rgba(71, 85, 105, 0.6)' : colors.neutral[100],
-                transition: 'all 0.2s ease',
-              }}>
-                <SearchIcon sx={{ color: isDark ? colors.neutral[400] : colors.neutral[400], fontSize: 16 }} />
+              <Box
+                className="search-icon-box"
+                sx={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 1.5,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  bgcolor: isDark ? 'rgba(71, 85, 105, 0.6)' : colors.neutral[100],
+                  transition: 'all 0.2s ease',
+                }}
+              >
+                <SearchIcon
+                  sx={{ color: isDark ? colors.neutral[400] : colors.neutral[400], fontSize: 16 }}
+                />
               </Box>
               <Typography
                 sx={{
                   flex: 1,
                   fontSize: 13,
                   fontWeight: 500,
-                  color: colors.neutral[400]
+                  color: colors.neutral[400],
                 }}
               >
                 Search anything...
@@ -279,8 +290,8 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                 transition: 'all 0.2s ease',
                 '&:hover': {
                   backgroundColor: isDark ? 'rgba(51, 65, 85, 0.8)' : colors.neutral[100],
-                  borderColor: colors.primary.main
-                }
+                  borderColor: colors.primary.main,
+                },
               }}
             >
               <SearchIcon sx={{ color: colors.neutral[500], fontSize: 20 }} />
@@ -301,9 +312,9 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                   backgroundColor: isDark ? 'rgba(51, 65, 85, 0.8)' : colors.neutral[100],
                   borderColor: colors.primary.main,
                   '& .MuiSvgIcon-root': {
-                    color: colors.primary.main
-                  }
-                }
+                    color: colors.primary.main,
+                  },
+                },
               }}
             >
               <Badge
@@ -313,11 +324,13 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                   '& .MuiBadge-badge': {
                     background: gradients.error,
                     border: '2px solid',
-                    borderColor: isDark ? colors.neutral[800] : '#fff'
-                  }
+                    borderColor: isDark ? colors.neutral[800] : '#fff',
+                  },
                 }}
               >
-                <NotificationsNoneIcon sx={{ color: colors.neutral[500], fontSize: 20, transition: 'color 0.2s ease' }} />
+                <NotificationsNoneIcon
+                  sx={{ color: colors.neutral[500], fontSize: 20, transition: 'color 0.2s ease' }}
+                />
               </Badge>
             </IconButton>
           </Tooltip>
@@ -338,11 +351,16 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
                 transition: 'all 0.2s ease',
                 '&:hover': {
                   transform: 'scale(1.05)',
-                  boxShadow: '0 4px 12px rgba(99, 102, 241, 0.4)'
-                }
+                  boxShadow: '0 4px 12px rgba(99, 102, 241, 0.4)',
+                },
               }}
             >
-              {user?.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'DC'}
+              {user?.name
+                ?.split(' ')
+                .map((n) => n[0])
+                .join('')
+                .toUpperCase()
+                .slice(0, 2) || 'DC'}
             </Avatar>
           </Tooltip>
         </Stack>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { clickable } from '../../utils/clickable';
 import { Box, Card, CardContent, Typography, Stack } from '@mui/material';
 import { motion } from 'framer-motion';

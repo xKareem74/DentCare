@@ -5,7 +5,7 @@ import { getTheme } from '../theme';
 const ThemeContext = createContext({
   mode: 'light',
   toggleTheme: () => {},
-  setMode: () => {}
+  setMode: () => {},
 });
 
 export const useThemeMode = () => useContext(ThemeContext);
@@ -32,16 +32,14 @@ export function ThemeProvider({ children }) {
     () => ({
       mode,
       toggleTheme,
-      setMode
+      setMode,
     }),
     [mode]
   );
 
   return (
     <ThemeContext.Provider value={contextValue}>
-      <MUIThemeProvider theme={theme}>
-        {children}
-      </MUIThemeProvider>
+      <MUIThemeProvider theme={theme}>{children}</MUIThemeProvider>
     </ThemeContext.Provider>
   );
 }

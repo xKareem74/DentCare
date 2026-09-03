@@ -32,7 +32,6 @@ import DownloadIcon from '@mui/icons-material/Download';
 import PrintIcon from '@mui/icons-material/Print';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import CallSplitIcon from '@mui/icons-material/CallSplit';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { format, parseISO, isValid } from 'date-fns';
 import { motion } from 'framer-motion';
@@ -42,7 +41,6 @@ import {
   getBillingItemsAsync,
   updateBillingItemAsync,
   recordPayment,
-  updateBillingStatus,
   getPatientByIdAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';

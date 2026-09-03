@@ -62,7 +62,12 @@ function sendToMain(level: string, message: string): void {
 /**
  * Core logging function
  */
-function log(level: ErrorSeverity, message: string, context?: Record<string, unknown>, error?: Error): void {
+function log(
+  level: ErrorSeverity,
+  message: string,
+  context?: Record<string, unknown>,
+  error?: Error
+): void {
   // Check if we should log this level
   if (LOG_LEVELS[level] < LOG_LEVELS[currentLogLevel]) {
     return;
@@ -204,7 +209,10 @@ declare global {
       getDataPath?: () => string;
       reminders?: {
         getSettings?: () => Promise<{ enabled: boolean; reminderMinutes: number }>;
-        setSettings?: (settings: { enabled: boolean; reminderMinutes: number }) => Promise<{ enabled: boolean; reminderMinutes: number }>;
+        setSettings?: (settings: {
+          enabled: boolean;
+          reminderMinutes: number;
+        }) => Promise<{ enabled: boolean; reminderMinutes: number }>;
         testNotification?: () => Promise<{ success: boolean; message: string }>;
       };
     };

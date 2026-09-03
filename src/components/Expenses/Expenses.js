@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { currencySymbol } from '../../utils/currency';
 import {
   Box,
@@ -48,7 +48,7 @@ import { useDataSync } from '../../hooks/useDataSync';
 import ExpenseChart from './ExpenseChart';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
-import { gradients, colors, animations } from '../../theme';
+import { animations } from '../../theme';
 
 const datePresets = [
   { label: 'Today', value: 'today' },

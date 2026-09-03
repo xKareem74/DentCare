@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   Button,
   Card,
   CardContent,
-  Chip,
   FormControl,
   Grid,
   IconButton,
@@ -55,7 +54,7 @@ import {
 } from './LabRequestPrint';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
-import { gradients, colors, animations } from '../../theme';
+import { animations } from '../../theme';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
 const statusConfig = {

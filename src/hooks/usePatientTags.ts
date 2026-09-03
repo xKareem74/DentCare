@@ -26,18 +26,21 @@ export function usePatientTags(): UsePatientTagsReturn {
     return false;
   }, [newTag, tags]);
 
-  const deleteTag = useCallback((tagToDelete: string): void => {
-    const updatedTags = tags.filter(tag => tag !== tagToDelete);
-    setTags(updatedTags);
-    localStorage.setItem('customPatientTags', JSON.stringify(updatedTags));
-  }, [tags]);
+  const deleteTag = useCallback(
+    (tagToDelete: string): void => {
+      const updatedTags = tags.filter((tag) => tag !== tagToDelete);
+      setTags(updatedTags);
+      localStorage.setItem('customPatientTags', JSON.stringify(updatedTags));
+    },
+    [tags]
+  );
 
   return {
     tags,
     newTag,
     setNewTag,
     addTag,
-    deleteTag
+    deleteTag,
   };
 }
 

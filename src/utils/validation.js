@@ -13,7 +13,8 @@ export const validateRequired = (value, fieldName = 'This field') => {
 export const validateEmail = (email) => {
   if (!email) return null; // Not required by default
   // RFC 5322 simplified: local@domain.tld, supports +, -, _, dots, and subdomains
-  const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
+  const emailRegex =
+    /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
   if (!emailRegex.test(email)) {
     return 'Please enter a valid email address';
   }
@@ -78,40 +79,40 @@ export const validateDate = (date, options = {}) => {
 
 export const validateAmount = (amount, options = {}) => {
   const { required = false, min = 0, max, fieldName = 'Amount' } = options;
-  
+
   if (amount === null || amount === undefined || amount === '') {
     return required ? `${fieldName} is required` : null;
   }
-  
+
   const numAmount = parseFloat(amount);
   if (isNaN(numAmount)) {
     return 'Please enter a valid number';
   }
-  
+
   if (numAmount < min) {
     return `${fieldName} must be at least ${min}`;
   }
-  
+
   if (max !== undefined && numAmount > max) {
     return `${fieldName} must be at most ${max}`;
   }
-  
+
   return null;
 };
 
 export const validateTime = (time, options = {}) => {
   const { required = false, fieldName = 'Time' } = options;
-  
+
   if (!time) {
     return required ? `${fieldName} is required` : null;
   }
-  
+
   // Check HH:MM format
   const timeRegex = /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/;
   if (!timeRegex.test(time)) {
     return 'Please enter a valid time (HH:MM)';
   }
-  
+
   return null;
 };
 
@@ -135,10 +136,10 @@ export const validateMaxLength = (value, maxLength, fieldName = 'This field') =>
 export const validateForm = (formData, validationRules) => {
   const errors = {};
   let isValid = true;
-  
+
   for (const [field, rules] of Object.entries(validationRules)) {
     const value = formData[field];
-    
+
     for (const rule of rules) {
       const error = rule(value);
       if (error) {
@@ -148,11 +149,11 @@ export const validateForm = (formData, validationRules) => {
       }
     }
   }
-  
+
   return { isValid, errors };
 };
 
 // Helper to check if form has any errors
 export const hasErrors = (errors) => {
-  return Object.values(errors).some(error => error !== null && error !== undefined);
+  return Object.values(errors).some((error) => error !== null && error !== undefined);
 };

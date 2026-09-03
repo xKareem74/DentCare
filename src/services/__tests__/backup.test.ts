@@ -39,8 +39,8 @@ describe('backup service', () => {
       const result = validateBackup({
         version: 2,
         data: {
-          patients: 'not an array'
-        }
+          patients: 'not an array',
+        },
       });
 
       expect(result.valid).toBe(false);
@@ -57,8 +57,8 @@ describe('backup service', () => {
           billing: [],
           treatmentPlans: [{ id: 1 }, { id: 2 }],
           prescriptions: [],
-          procedureTemplates: [{ id: 1 }]
-        }
+          procedureTemplates: [{ id: 1 }],
+        },
       };
 
       const result = validateBackup(backup);
@@ -70,7 +70,7 @@ describe('backup service', () => {
         billing: 0,
         treatmentPlans: 2,
         prescriptions: 0,
-        procedureTemplates: 1
+        procedureTemplates: 1,
       });
     });
   });

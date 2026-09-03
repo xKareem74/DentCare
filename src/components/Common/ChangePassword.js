@@ -101,7 +101,10 @@ export default function ChangePassword() {
             You must set a new password before continuing.
           </Typography>
           {user?.username && (
-            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)', mt: 0.5, display: 'block' }}>
+            <Typography
+              variant="caption"
+              sx={{ color: 'rgba(255,255,255,0.5)', mt: 0.5, display: 'block' }}
+            >
               Signed in as <strong>{user.username}</strong>
             </Typography>
           )}
@@ -128,7 +131,11 @@ export default function ChangePassword() {
               InputProps={{
                 endAdornment: (
                   <InputAdornment position="end">
-                    <IconButton onClick={() => setShowCurrent((s) => !s)} edge="end" disabled={loading}>
+                    <IconButton
+                      onClick={() => setShowCurrent((s) => !s)}
+                      edge="end"
+                      disabled={loading}
+                    >
                       {showCurrent ? <VisibilityOffIcon /> : <VisibilityIcon />}
                     </IconButton>
                   </InputAdornment>

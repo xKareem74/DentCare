@@ -89,9 +89,8 @@ function ActivityItem({ activity, index }) {
   const getTimeAgo = () => {
     if (!activity.timestamp) return '';
     try {
-      const date = typeof activity.timestamp === 'string'
-        ? parseISO(activity.timestamp)
-        : activity.timestamp;
+      const date =
+        typeof activity.timestamp === 'string' ? parseISO(activity.timestamp) : activity.timestamp;
       if (!isValid(date)) return '';
       return formatDistanceToNow(date, { addSuffix: true });
     } catch {
@@ -204,7 +203,13 @@ function ActivityItem({ activity, index }) {
   );
 }
 
-function ActivityFeed({ activities = [], title = 'Recent Activity', maxItems = 5, showViewAll, onViewAll }) {
+function ActivityFeed({
+  activities = [],
+  title = 'Recent Activity',
+  maxItems = 5,
+  showViewAll,
+  onViewAll,
+}) {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
 
@@ -270,11 +275,7 @@ function ActivityFeed({ activities = [], title = 'Recent Activity', maxItems = 5
           <Box sx={{ p: 1.5 }}>
             <AnimatePresence>
               {displayActivities.map((activity, index) => (
-                <ActivityItem
-                  key={activity.id || index}
-                  activity={activity}
-                  index={index}
-                />
+                <ActivityItem key={activity.id || index} activity={activity} index={index} />
               ))}
             </AnimatePresence>
           </Box>

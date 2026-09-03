@@ -10,7 +10,6 @@ import {
   CardContent,
   Chip,
   Collapse,
-  Divider,
   Grid,
   IconButton,
   Stack,
@@ -26,7 +25,6 @@ import {
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
-import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { format, parseISO, isValid } from 'date-fns';
 import { motion } from 'framer-motion';

@@ -3,7 +3,7 @@ import {
   getProcedureTemplatesAsync,
   addProcedureTemplate,
   updateProcedureTemplate,
-  deleteProcedureTemplate
+  deleteProcedureTemplate,
 } from '../services/database';
 import type { ProcedureTemplate } from '../types';
 
@@ -53,7 +53,7 @@ export function useProcedureTemplates(): UseProcedureTemplatesReturn {
     name: '',
     category: '',
     cost: '',
-    chart_condition: ''
+    chart_condition: '',
   });
   const [loading, setLoading] = useState(true);
 
@@ -72,8 +72,9 @@ export function useProcedureTemplates(): UseProcedureTemplatesReturn {
 
   // Filter procedures
   const filteredProcedures = useMemo(() => {
-    return procedures.filter(proc => {
-      const matchesSearch = procedureSearch === '' ||
+    return procedures.filter((proc) => {
+      const matchesSearch =
+        procedureSearch === '' ||
         proc.code.toLowerCase().includes(procedureSearch.toLowerCase()) ||
         proc.name.toLowerCase().includes(procedureSearch.toLowerCase());
       const matchesCategory = procedureCategory === 'all' || proc.category === procedureCategory;
@@ -96,24 +97,27 @@ export function useProcedureTemplates(): UseProcedureTemplatesReturn {
     return `D9${(maxNum + 1).toString().padStart(3, '0')}`;
   }, [procedures]);
 
-  const openProcedureDialog = useCallback((procedure: ProcedureTemplate | null = null) => {
-    if (procedure) {
-      setEditingProcedure(procedure);
-      setProcedureForm({
-        code: procedure.code,
-        name: procedure.name,
-        category: procedure.category || '',
-        cost: procedure.cost?.toString() || '',
-        chart_condition: procedure.chart_condition || ''
-      });
-    } else {
-      setEditingProcedure(null);
-      // Auto-generate code for new procedures
-      const newCode = generateProcedureCode();
-      setProcedureForm({ code: newCode, name: '', category: '', cost: '', chart_condition: '' });
-    }
-    setProcedureDialogOpen(true);
-  }, [generateProcedureCode]);
+  const openProcedureDialog = useCallback(
+    (procedure: ProcedureTemplate | null = null) => {
+      if (procedure) {
+        setEditingProcedure(procedure);
+        setProcedureForm({
+          code: procedure.code,
+          name: procedure.name,
+          category: procedure.category || '',
+          cost: procedure.cost?.toString() || '',
+          chart_condition: procedure.chart_condition || '',
+        });
+      } else {
+        setEditingProcedure(null);
+        // Auto-generate code for new procedures
+        const newCode = generateProcedureCode();
+        setProcedureForm({ code: newCode, name: '', category: '', cost: '', chart_condition: '' });
+      }
+      setProcedureDialogOpen(true);
+    },
+    [generateProcedureCode]
+  );
 
   const closeProcedureDialog = useCallback(() => {
     setProcedureDialogOpen(false);
@@ -131,7 +135,7 @@ export function useProcedureTemplates(): UseProcedureTemplatesReturn {
         name: procedureForm.name,
         category: procedureForm.category || undefined,
         cost: procedureForm.cost ? parseFloat(procedureForm.cost) : undefined,
-        chart_condition: procedureForm.chart_condition || undefined
+        chart_condition: procedureForm.chart_condition || undefined,
       };
 
       if (editingProcedure) {
@@ -151,18 +155,21 @@ export function useProcedureTemplates(): UseProcedureTemplatesReturn {
     }
   }, [procedureForm, editingProcedure, closeProcedureDialog, loadProcedures]);
 
-  const handleDeleteProcedure = useCallback((procedure: ProcedureTemplate): Message | null => {
-    const confirmMessage = procedure.is_custom
-      ? `Delete procedure "${procedure.name}"?`
-      : `Delete built-in procedure "${procedure.name}"?\n\nThis is a built-in procedure. Deleting it will remove it from the list. You can restore built-in procedures by refreshing the database.`;
+  const handleDeleteProcedure = useCallback(
+    (procedure: ProcedureTemplate): Message | null => {
+      const confirmMessage = procedure.is_custom
+        ? `Delete procedure "${procedure.name}"?`
+        : `Delete built-in procedure "${procedure.name}"?\n\nThis is a built-in procedure. Deleting it will remove it from the list. You can restore built-in procedures by refreshing the database.`;
 
-    if (window.confirm(confirmMessage)) {
-      deleteProcedureTemplate(procedure.id);
-      loadProcedures();
-      return { type: 'success', text: 'Procedure deleted' };
-    }
-    return null;
-  }, [loadProcedures]);
+      if (window.confirm(confirmMessage)) {
+        deleteProcedureTemplate(procedure.id);
+        loadProcedures();
+        return { type: 'success', text: 'Procedure deleted' };
+      }
+      return null;
+    },
+    [loadProcedures]
+  );
 
   return {
     procedures,
@@ -180,7 +187,7 @@ export function useProcedureTemplates(): UseProcedureTemplatesReturn {
     closeProcedureDialog,
     saveProcedure,
     handleDeleteProcedure,
-    loadProcedures
+    loadProcedures,
   };
 }
 

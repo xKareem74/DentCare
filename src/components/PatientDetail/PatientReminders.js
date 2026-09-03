@@ -10,10 +10,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   IconButton,
-  InputAdornment,
-  MenuItem,
   Paper,
   Snackbar,
   Stack,
@@ -30,7 +27,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DoDisturbIcon from '@mui/icons-material/DoDisturb';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import CloseIcon from '@mui/icons-material/Close';
-import { format, parseISO, isValid, isToday, isPast, isFuture, addDays } from 'date-fns';
+import { format, parseISO, isValid, isToday, addDays } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import {

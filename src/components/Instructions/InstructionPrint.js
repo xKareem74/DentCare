@@ -2,10 +2,10 @@ import { downloadPDF, shareToWhatsApp } from '../../utils/pdfUtils';
 
 // Section type config
 const SECTION_STYLES = {
-  do:      { color: '#15803d', bg: '#f0fdf4', border: '#86efac', bullet: '✓', headerBg: '#dcfce7' },
-  dont:    { color: '#b91c1c', bg: '#fff5f5', border: '#fca5a5', bullet: '✗', headerBg: '#fee2e2' },
+  do: { color: '#15803d', bg: '#f0fdf4', border: '#86efac', bullet: '✓', headerBg: '#dcfce7' },
+  dont: { color: '#b91c1c', bg: '#fff5f5', border: '#fca5a5', bullet: '✗', headerBg: '#fee2e2' },
   warning: { color: '#92400e', bg: '#fffbeb', border: '#fde68a', bullet: '⚠', headerBg: '#fef3c7' },
-  info:    { color: '#1e40af', bg: '#eff6ff', border: '#bfdbfe', bullet: 'ℹ', headerBg: '#dbeafe' },
+  info: { color: '#1e40af', bg: '#eff6ff', border: '#bfdbfe', bullet: 'ℹ', headerBg: '#dbeafe' },
 };
 
 /**
@@ -56,7 +56,9 @@ function buildSectionsHTML(template, language) {
       }
 
       // Single language
-      const items = (language === 'ar' ? section.items.map(i => i.ar) : section.items.map(i => i.en))
+      const items = (
+        language === 'ar' ? section.items.map((i) => i.ar) : section.items.map((i) => i.en)
+      )
         .map(
           (text) =>
             `<div style="padding:6px 10px; border-bottom:1px solid #f1f5f9; font-size:12px; line-height:1.55;">
@@ -92,20 +94,24 @@ export function generateInstructionHTML(patient, template, language, clinicInfo,
   const isBoth = language === 'both';
   const clinic = clinicInfo || {};
   const patientName = `${patient?.first_name || ''} ${patient?.last_name || ''}`.trim();
-  const today = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+  const today = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
 
   const titleEn = template.name;
   const titleAr = template.nameAr;
 
   const arabicFont = `'Tahoma', 'Arial Unicode MS', 'Segoe UI', Arial, sans-serif`;
-  const latinFont  = `'Segoe UI', Arial, sans-serif`;
-  const bodyFont   = isRtl ? arabicFont : latinFont;
+  const latinFont = `'Segoe UI', Arial, sans-serif`;
+  const bodyFont = isRtl ? arabicFont : latinFont;
 
   const customNoteLabel = isRtl
     ? 'ملاحظة إضافية:'
     : isBoth
-    ? 'Additional Note / ملاحظة إضافية:'
-    : 'Additional Note:';
+      ? 'Additional Note / ملاحظة إضافية:'
+      : 'Additional Note:';
   const customNoteHTML = options.customNote
     ? `<div style="margin-top:12px; padding:10px 14px; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0; font-size:12px; line-height:1.6; ${isRtl ? 'direction:rtl; text-align:right;' : ''}">
         <span style="font-weight:700; color:#475569; font-family:${isBoth || isRtl ? `'Tahoma','Arial Unicode MS',sans-serif` : 'inherit'};">${customNoteLabel}</span><br>${options.customNote}
@@ -235,7 +241,13 @@ export function printInstruction(patient, template, language, clinicInfo, option
 /**
  * Download a PDF of the instruction sheet.
  */
-export async function downloadInstructionPDF(patient, template, language, clinicInfo, options = {}) {
+export async function downloadInstructionPDF(
+  patient,
+  template,
+  language,
+  clinicInfo,
+  options = {}
+) {
   const html = generateInstructionHTML(patient, template, language, clinicInfo, options);
   const patientName = `${patient?.first_name || ''}${patient?.last_name ? '_' + patient.last_name : ''}`;
   const dateStr = new Date().toISOString().split('T')[0];
@@ -262,7 +274,9 @@ export function buildWhatsAppMessage(patient, template, language, clinicInfo) {
     lines.push(`*${template.name}*`);
   }
 
-  lines.push(`*${clinic.clinicName || clinic.name || 'DentCare'}*${clinic.phone ? ' — ' + clinic.phone : ''}`);
+  lines.push(
+    `*${clinic.clinicName || clinic.name || 'DentCare'}*${clinic.phone ? ' — ' + clinic.phone : ''}`
+  );
   lines.push('');
 
   if (showEn) lines.push(`Dear ${patientName},`);
@@ -276,16 +290,16 @@ export function buildWhatsAppMessage(patient, template, language, clinicInfo) {
 
     if (showEn && showAr) {
       lines.push(`${emoji} *${section.title} / ${section.titleAr}*`);
-      section.items.forEach(item => {
+      section.items.forEach((item) => {
         lines.push(`• ${item.en}`);
         lines.push(`  ${item.ar}`);
       });
     } else if (showAr) {
       lines.push(`${emoji} *${section.titleAr}*`);
-      section.items.forEach(item => lines.push(`• ${item.ar}`));
+      section.items.forEach((item) => lines.push(`• ${item.ar}`));
     } else {
       lines.push(`${emoji} *${section.title}*`);
-      section.items.forEach(item => lines.push(`• ${item.en}`));
+      section.items.forEach((item) => lines.push(`• ${item.en}`));
     }
     lines.push('');
   }
@@ -295,11 +309,12 @@ export function buildWhatsAppMessage(patient, template, language, clinicInfo) {
     if (showAr) lines.push(`📞 للاستفسار: ${clinic.phone}`);
   }
 
-  lines.push(showEn && showAr
-    ? `Thank you | شكراً 🦷 — ${clinic.clinicName || clinic.name || 'DentCare'}`
-    : showAr
-    ? `شكراً 🦷 — ${clinic.clinicName || clinic.name || 'DentCare'}`
-    : `Thank you 🦷 — ${clinic.clinicName || clinic.name || 'DentCare'}`
+  lines.push(
+    showEn && showAr
+      ? `Thank you | شكراً 🦷 — ${clinic.clinicName || clinic.name || 'DentCare'}`
+      : showAr
+        ? `شكراً 🦷 — ${clinic.clinicName || clinic.name || 'DentCare'}`
+        : `Thank you 🦷 — ${clinic.clinicName || clinic.name || 'DentCare'}`
   );
 
   return lines.join('\n');

@@ -29,15 +29,11 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { motion, AnimatePresence } from 'framer-motion';
 import { format, parseISO, addMonths, addWeeks, isValid } from 'date-fns';
 import PaymentIcon from '@mui/icons-material/Payment';
-import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ScheduleIcon from '@mui/icons-material/Schedule';
-import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
-import AddIcon from '@mui/icons-material/Add';
 import { colors, gradients } from '../../theme';
 
 // Check for IPC availability

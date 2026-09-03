@@ -15,7 +15,7 @@ interface UseReminderSettingsReturn {
 
 const defaultSettings: ReminderSettings = {
   enabled: true,
-  reminderMinutes: 15
+  reminderMinutes: 15,
 };
 
 export function useReminderSettings(): UseReminderSettingsReturn {
@@ -38,24 +38,24 @@ export function useReminderSettings(): UseReminderSettingsReturn {
     loadSettings();
   }, []);
 
-  const updateReminderSetting = useCallback(async (
-    key: keyof ReminderSettings,
-    value: boolean | number
-  ): Promise<Message> => {
-    const newSettings = { ...reminderSettings, [key]: value };
-    setReminderSettings(newSettings);
+  const updateReminderSetting = useCallback(
+    async (key: keyof ReminderSettings, value: boolean | number): Promise<Message> => {
+      const newSettings = { ...reminderSettings, [key]: value };
+      setReminderSettings(newSettings);
 
-    try {
-      if (window.electronAPI?.reminders?.setSettings) {
-        await window.electronAPI.reminders.setSettings(newSettings);
-        return { text: 'Reminder settings saved', severity: 'success' };
+      try {
+        if (window.electronAPI?.reminders?.setSettings) {
+          await window.electronAPI.reminders.setSettings(newSettings);
+          return { text: 'Reminder settings saved', severity: 'success' };
+        }
+        return { text: 'Settings saved locally', severity: 'info' };
+      } catch (error) {
+        console.error('Failed to save reminder settings:', error);
+        return { text: 'Failed to save reminder settings', severity: 'error' };
       }
-      return { text: 'Settings saved locally', severity: 'info' };
-    } catch (error) {
-      console.error('Failed to save reminder settings:', error);
-      return { text: 'Failed to save reminder settings', severity: 'error' };
-    }
-  }, [reminderSettings]);
+    },
+    [reminderSettings]
+  );
 
   const testNotification = useCallback(async (): Promise<Message> => {
     try {
@@ -77,7 +77,7 @@ export function useReminderSettings(): UseReminderSettingsReturn {
     reminderSettings,
     loading,
     updateReminderSetting,
-    testNotification
+    testNotification,
   };
 }
 

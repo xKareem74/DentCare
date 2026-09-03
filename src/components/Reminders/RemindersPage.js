@@ -10,7 +10,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   Grid,
   IconButton,
   MenuItem,
@@ -39,7 +38,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { gradients } from '../../theme';
 import {
   getAllPendingRemindersAsync,
-  getPatientRemindersAsync,
   addPatientReminder,
   updateReminderStatus,
   updateReminder,

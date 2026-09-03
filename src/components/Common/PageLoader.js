@@ -14,7 +14,7 @@ function PageLoader() {
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: '60vh',
-        gap: 2
+        gap: 2,
       }}
     >
       <CircularProgress size={48} thickness={4} />

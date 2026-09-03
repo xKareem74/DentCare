@@ -1,6 +1,5 @@
 import { printHtml } from '../../utils/printHtml';
 import { currencySymbol } from '../../utils/currency';
-import React from 'react';
 import { format } from 'date-fns';
 
 const defaultClinicInfo = {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   Alert,
@@ -19,7 +19,7 @@ import {
   Stack,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
@@ -30,15 +30,14 @@ import AddCircleIcon from '@mui/icons-material/AddCircle';
 import RemoveCircleIcon from '@mui/icons-material/RemoveCircle';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import { motion } from 'framer-motion';
-import { format } from 'date-fns';
-import { gradients, colors, animations } from '../../theme';
+import { animations } from '../../theme';
 import {
   getInventoryItemsAsync,
   addInventoryItem,
   updateInventoryItem,
   deleteInventoryItem,
   adjustInventoryStock,
-  getLowStockItemsAsync
+  getLowStockItemsAsync,
 } from '../../services/database';
 import InventoryEditor from './InventoryEditor';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -46,12 +45,12 @@ import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 
 const categoryColors = {
-  'Consumables': '#3b82f6',
-  'Instruments': '#8b5cf6',
-  'Medications': '#10b981',
-  'Equipment': '#f59e0b',
+  Consumables: '#3b82f6',
+  Instruments: '#8b5cf6',
+  Medications: '#10b981',
+  Equipment: '#f59e0b',
   'Office Supplies': '#64748b',
-  'Other': '#94a3b8'
+  Other: '#94a3b8',
 };
 
 // Use enhanced animations from theme
@@ -125,30 +124,30 @@ function Inventory() {
     loadData();
   };
 
-  const categories = [...new Set(items.map(i => i.category).filter(Boolean))];
+  const categories = [...new Set(items.map((i) => i.category).filter(Boolean))];
 
-  const filteredItems = items.filter(item => {
-    const matchesSearch = !search || 
+  const filteredItems = items.filter((item) => {
+    const matchesSearch =
+      !search ||
       item.name?.toLowerCase().includes(search.toLowerCase()) ||
       item.supplier?.toLowerCase().includes(search.toLowerCase());
-    
+
     const matchesCategory = categoryFilter === 'all' || item.category === categoryFilter;
-    
-    const matchesStock = stockFilter === 'all' ||
-      (stockFilter === 'low' && (
-        item.quantity === 0 ||
-        (item.min_stock_level > 0 && item.quantity <= item.min_stock_level)
-      )) ||
-      (stockFilter === 'ok' && item.quantity > 0 && (
-        item.min_stock_level === 0 || item.quantity > item.min_stock_level
-      ));
+
+    const matchesStock =
+      stockFilter === 'all' ||
+      (stockFilter === 'low' &&
+        (item.quantity === 0 ||
+          (item.min_stock_level > 0 && item.quantity <= item.min_stock_level))) ||
+      (stockFilter === 'ok' &&
+        item.quantity > 0 &&
+        (item.min_stock_level === 0 || item.quantity > item.min_stock_level));
 
     return matchesSearch && matchesCategory && matchesStock;
   });
 
   const isLowStock = (item) =>
-    item.quantity === 0 ||
-    (item.min_stock_level > 0 && item.quantity <= item.min_stock_level);
+    item.quantity === 0 || (item.min_stock_level > 0 && item.quantity <= item.min_stock_level);
 
   if (loading) {
     return (
@@ -184,8 +183,9 @@ function Inventory() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: 'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none'
+              background:
+                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
+              pointerEvents: 'none',
             },
             '&::after': {
               content: '""',
@@ -196,11 +196,16 @@ function Inventory() {
               height: 150,
               borderRadius: '50%',
               background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none'
-            }
+              pointerEvents: 'none',
+            },
           }}
         >
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ position: 'relative', zIndex: 1 }}>
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            sx={{ position: 'relative', zIndex: 1 }}
+          >
             <Stack direction="row" spacing={2} alignItems="center">
               <motion.div
                 initial={{ scale: 0, rotate: -180 }}
@@ -217,7 +222,7 @@ function Inventory() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)'
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
                   }}
                 >
                   <Inventory2Icon sx={{ fontSize: 28 }} />
@@ -271,8 +276,8 @@ function Inventory() {
                     transition: 'all 0.2s ease',
                     '&:hover': {
                       backgroundColor: 'rgba(255,255,255,0.3) !important',
-                      boxShadow: '0 6px 20px rgba(0,0,0,0.25)'
-                    }
+                      boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+                    },
                   }}
                 >
                   Add Item
@@ -285,11 +290,7 @@ function Inventory() {
 
       {/* Low Stock Alert */}
       {lowStockCount > 0 && (
-        <Alert 
-          severity="warning" 
-          sx={{ mb: 3, borderRadius: 2 }}
-          icon={<WarningIcon />}
-        >
+        <Alert severity="warning" sx={{ mb: 3, borderRadius: 2 }} icon={<WarningIcon />}>
           {lowStockCount} item{lowStockCount > 1 ? 's' : ''} running low on stock
         </Alert>
       )}
@@ -310,7 +311,7 @@ function Inventory() {
                     <InputAdornment position="start">
                       <SearchIcon sx={{ color: 'text.secondary' }} />
                     </InputAdornment>
-                  )
+                  ),
                 }}
               />
             </Grid>
@@ -323,8 +324,10 @@ function Inventory() {
                   onChange={(e) => setCategoryFilter(e.target.value)}
                 >
                   <MenuItem value="all">All Categories</MenuItem>
-                  {categories.map(cat => (
-                    <MenuItem key={cat} value={cat}>{cat}</MenuItem>
+                  {categories.map((cat) => (
+                    <MenuItem key={cat} value={cat}>
+                      {cat}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -357,9 +360,15 @@ function Inventory() {
         <EmptyState
           icon={<Inventory2Icon sx={{ fontSize: 64 }} />}
           title="No inventory items"
-          description={search || categoryFilter !== 'all' ? "No items match your filters" : "Add your first inventory item to get started"}
+          description={
+            search || categoryFilter !== 'all'
+              ? 'No items match your filters'
+              : 'Add your first inventory item to get started'
+          }
           action={
-            canManageInventory && !search && categoryFilter === 'all' && (
+            canManageInventory &&
+            !search &&
+            categoryFilter === 'all' && (
               <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNew}>
                 Add Item
               </Button>
@@ -372,15 +381,20 @@ function Inventory() {
             {filteredItems.map((item) => (
               <Grid key={item.id} size={{ xs: 12, sm: 6, md: 4 }}>
                 <motion.div variants={itemVariants}>
-                  <Card 
-                    sx={{ 
+                  <Card
+                    sx={{
                       borderRadius: 3,
                       border: isLowStock(item) ? '2px solid #f59e0b' : 'none',
-                      bgcolor: isLowStock(item) ? 'rgba(245, 158, 11, 0.05)' : 'background.paper'
+                      bgcolor: isLowStock(item) ? 'rgba(245, 158, 11, 0.05)' : 'background.paper',
                     }}
                   >
                     <CardContent>
-                      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2 }}>
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="flex-start"
+                        sx={{ mb: 2 }}
+                      >
                         <Box sx={{ flex: 1 }}>
                           <Typography variant="subtitle1" fontWeight={600} noWrap>
                             {item.name}
@@ -393,7 +407,7 @@ function Inventory() {
                                 mt: 0.5,
                                 bgcolor: `${categoryColors[item.category] || '#64748b'}20`,
                                 color: categoryColors[item.category] || '#64748b',
-                                fontWeight: 500
+                                fontWeight: 500,
                               }}
                             />
                           )}
@@ -403,7 +417,11 @@ function Inventory() {
                             <IconButton size="small" onClick={() => handleEdit(item)}>
                               <EditIcon fontSize="small" />
                             </IconButton>
-                            <IconButton size="small" color="error" onClick={() => handleDelete(item)}>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() => handleDelete(item)}
+                            >
                               <DeleteIcon fontSize="small" />
                             </IconButton>
                           </Stack>
@@ -412,7 +430,12 @@ function Inventory() {
 
                       {/* Stock Level */}
                       <Box sx={{ mb: 2 }}>
-                        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 0.5 }}>
+                        <Stack
+                          direction="row"
+                          alignItems="center"
+                          justifyContent="space-between"
+                          sx={{ mb: 0.5 }}
+                        >
                           <Typography variant="body2" color="text.secondary">
                             Stock Level
                           </Typography>
@@ -434,11 +457,17 @@ function Inventory() {
                                 onClick={() => handleQuickAdjust(item, -1)}
                                 disabled={item.quantity <= 0}
                               >
-                                <RemoveCircleIcon color={item.quantity <= 0 ? 'disabled' : 'error'} />
+                                <RemoveCircleIcon
+                                  color={item.quantity <= 0 ? 'disabled' : 'error'}
+                                />
                               </IconButton>
                             </Tooltip>
                           )}
-                          <Typography variant="h5" fontWeight={700} sx={{ minWidth: 60, textAlign: 'center' }}>
+                          <Typography
+                            variant="h5"
+                            fontWeight={700}
+                            sx={{ minWidth: 60, textAlign: 'center' }}
+                          >
                             {item.quantity}
                           </Typography>
                           {canManageInventory && (
@@ -486,7 +515,10 @@ function Inventory() {
       {/* Editor Dialog */}
       <InventoryEditor
         open={editorOpen}
-        onClose={() => { setEditorOpen(false); setEditingItem(null); }}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingItem(null);
+        }}
         onSave={handleSave}
         item={editingItem}
       />

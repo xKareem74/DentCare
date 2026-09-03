@@ -14,7 +14,7 @@ describe('logger', () => {
       debug: jest.spyOn(console, 'debug').mockImplementation(),
       info: jest.spyOn(console, 'info').mockImplementation(),
       warn: jest.spyOn(console, 'warn').mockImplementation(),
-      error: jest.spyOn(console, 'error').mockImplementation()
+      error: jest.spyOn(console, 'error').mockImplementation(),
     };
 
     // Reset log level to debug for tests
@@ -124,7 +124,7 @@ describe('logger', () => {
       const logs = logger.getRecentLogs();
       expect(logs[0].context).toEqual({
         component: 'TestComponent',
-        extra: 'data'
+        extra: 'data',
       });
     });
   });

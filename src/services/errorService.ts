@@ -90,10 +90,14 @@ export function failure<T>(
   const error = createAppError(code, originalError, context);
 
   // Log the error
-  logger.error(error.message, {
-    code: error.code,
-    ...context,
-  }, error.originalError);
+  logger.error(
+    error.message,
+    {
+      code: error.code,
+      ...context,
+    },
+    error.originalError
+  );
 
   return {
     success: false,
@@ -118,10 +122,14 @@ export function operationFailure(
 ): OperationResult {
   const error = createAppError(code, originalError, context);
 
-  logger.error(error.message, {
-    code: error.code,
-    ...context,
-  }, error.originalError);
+  logger.error(
+    error.message,
+    {
+      code: error.code,
+      ...context,
+    },
+    error.originalError
+  );
 
   return {
     success: false,
@@ -194,9 +202,13 @@ export function isErrorCode(error: unknown, code: ErrorCode): boolean {
  * Error boundary helper for React components
  */
 export function handleComponentError(error: Error, errorInfo: React.ErrorInfo): void {
-  logger.error('React component error', {
-    componentStack: errorInfo.componentStack,
-  }, error);
+  logger.error(
+    'React component error',
+    {
+      componentStack: errorInfo.componentStack,
+    },
+    error
+  );
 }
 
 /**
@@ -212,11 +224,15 @@ export function setupGlobalErrorHandlers(): void {
 
   // Handle global errors
   window.addEventListener('error', (event) => {
-    logger.error('Uncaught error', {
-      filename: event.filename,
-      lineno: event.lineno,
-      colno: event.colno,
-    }, event.error);
+    logger.error(
+      'Uncaught error',
+      {
+        filename: event.filename,
+        lineno: event.lineno,
+        colno: event.colno,
+      },
+      event.error
+    );
   });
 }
 

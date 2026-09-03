@@ -4,16 +4,7 @@ import { useStatusStyles } from '../../theme/statusTokens';
 import { Box, Chip, IconButton, Stack, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import {
-  format,
-  addWeeks,
-  subWeeks,
-  eachDayOfInterval,
-  addDays,
-  isSameDay,
-  isToday,
-} from 'date-fns';
+import { format, addWeeks, subWeeks, eachDayOfInterval, addDays, isToday } from 'date-fns';
 import { motion } from 'framer-motion';
 import { getColorByProcedureCode } from '../../data/procedures';
 

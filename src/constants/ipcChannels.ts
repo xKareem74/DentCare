@@ -180,6 +180,6 @@ export const IPC_CHANNELS = {
   TEST_NOTIFICATION: 'test-notification',
 } as const;
 
-export type IPCChannel = typeof IPC_CHANNELS[keyof typeof IPC_CHANNELS];
+export type IPCChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
 
 export default IPC_CHANNELS;

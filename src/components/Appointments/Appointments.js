@@ -37,7 +37,7 @@ import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import { format, parseISO, isToday, startOfWeek, addDays } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { gradients, colors, animations } from '../../theme';
+import { animations } from '../../theme';
 import {
   getAppointmentsAsync,
   getPatientsAsync,

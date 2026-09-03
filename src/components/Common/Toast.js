@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import { Alert, Snackbar, Stack, IconButton } from '@mui/material';
+import { Alert, Stack, IconButton } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -16,16 +16,16 @@ export function ToastProvider({ children }) {
 
   const addToast = useCallback((message, severity = 'info', duration) => {
     // Errors persist until manually dismissed (duration=0); others auto-dismiss after 4s
-    const effectiveDuration = duration !== undefined ? duration : (severity === 'error' ? 0 : 4000);
+    const effectiveDuration = duration !== undefined ? duration : severity === 'error' ? 0 : 4000;
     const id = Date.now() + Math.random();
     const toast = { id, message, severity, duration: effectiveDuration };
 
-    setToasts(prev => [...prev, toast]);
+    setToasts((prev) => [...prev, toast]);
 
     // Auto-dismiss only when duration > 0
     if (effectiveDuration > 0) {
       setTimeout(() => {
-        setToasts(prev => prev.filter(t => t.id !== id));
+        setToasts((prev) => prev.filter((t) => t.id !== id));
       }, effectiveDuration);
     }
 
@@ -33,7 +33,7 @@ export function ToastProvider({ children }) {
   }, []);
 
   const removeToast = useCallback((id) => {
-    setToasts(prev => prev.filter(t => t.id !== id));
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const toast = {
@@ -41,7 +41,7 @@ export function ToastProvider({ children }) {
     error: (message, duration) => addToast(message, 'error', duration),
     warning: (message, duration) => addToast(message, 'warning', duration),
     info: (message, duration) => addToast(message, 'info', duration),
-    remove: removeToast
+    remove: removeToast,
   };
 
   return (
@@ -62,7 +62,7 @@ export function useToast() {
       error: () => {},
       warning: () => {},
       info: () => {},
-      remove: () => {}
+      remove: () => {},
     };
   }
   return context;
@@ -91,7 +91,7 @@ function ToastContainer({ toasts, onClose }) {
         bottom: 24,
         right: 24,
         zIndex: 9999,
-        maxWidth: 400
+        maxWidth: 400,
       }}
     >
       <AnimatePresence mode="popLayout">
@@ -106,11 +106,7 @@ function ToastContainer({ toasts, onClose }) {
               severity={toast.severity}
               icon={getIcon(toast.severity)}
               action={
-                <IconButton
-                  size="small"
-                  color="inherit"
-                  onClick={() => onClose(toast.id)}
-                >
+                <IconButton size="small" color="inherit" onClick={() => onClose(toast.id)}>
                   <CloseIcon fontSize="small" />
                 </IconButton>
               }
@@ -119,8 +115,8 @@ function ToastContainer({ toasts, onClose }) {
                 borderRadius: 2,
                 alignItems: 'center',
                 '& .MuiAlert-icon': {
-                  fontSize: 22
-                }
+                  fontSize: 22,
+                },
               }}
             >
               {toast.message}
