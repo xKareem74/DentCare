@@ -397,6 +397,27 @@ function initDatabase(userDataPath) {
         FOREIGN KEY (plan_id) REFERENCES payment_plans(id)
       );
 
+      -- Who wants an earlier slot. When a booking is cancelled the freed time
+      -- used to just disappear; this is the list of people to offer it to.
+      CREATE TABLE IF NOT EXISTS waitlist (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        reason TEXT,
+        provider_id INTEGER,
+        duration INTEGER DEFAULT 30,
+        priority TEXT NOT NULL DEFAULT 'normal',
+        -- Free text on purpose: "mornings only", "not Fridays", "after 5pm".
+        -- Structured availability is a much larger feature and this is what
+        -- gets written on a sticky note today.
+        availability TEXT,
+        notes TEXT,
+        status TEXT NOT NULL DEFAULT 'waiting',
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
       CREATE TABLE IF NOT EXISTS patient_reminders (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         patient_id INTEGER NOT NULL,
@@ -492,6 +513,7 @@ function createIndexes() {
     CREATE INDEX IF NOT EXISTS idx_lab_requests_patient      ON lab_requests(patient_id);
     CREATE INDEX IF NOT EXISTS idx_lab_requests_lab          ON lab_requests(lab_id);
     CREATE INDEX IF NOT EXISTS idx_lab_requests_status       ON lab_requests(status);
+    CREATE INDEX IF NOT EXISTS idx_waitlist_status           ON waitlist(status);
     CREATE INDEX IF NOT EXISTS idx_payment_plans_patient     ON payment_plans(patient_id);
     CREATE INDEX IF NOT EXISTS idx_payment_plans_billing     ON payment_plans(billing_id);
     CREATE INDEX IF NOT EXISTS idx_payment_inst_plan         ON payment_installments(plan_id);
@@ -926,7 +948,7 @@ function getPatientById(id) {
 // previous fixed lists were never updated when migrations added columns, so
 // those values were silently dropped on every write. Deriving them means that
 // cannot happen again — for any of these tables.
-const WRITABLE_TABLES = ['patients', 'appointments'];
+const WRITABLE_TABLES = ['patients', 'appointments', 'waitlist'];
 const tableColumnsCache = new Map();
 
 function getTableColumns(table) {
@@ -1911,6 +1933,81 @@ function createRecallReminders(asOf, createdBy) {
     }
     return { created, skipped, due: due.length };
   })();
+}
+
+// ============================================
+// Waitlist
+// ============================================
+
+// High first, then longest wait: someone who has been on the list a fortnight
+// should be offered the slot before someone added this morning.
+const WAITLIST_ORDER = `
+  CASE waitlist.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+  waitlist.created_at`;
+
+function getWaitlist(status = 'waiting') {
+  const sql = `
+    SELECT waitlist.*,
+           patients.first_name, patients.last_name, patients.phone,
+           patients.patient_code,
+           providers.name AS provider_name
+    FROM waitlist
+    LEFT JOIN patients ON patients.id = waitlist.patient_id
+    LEFT JOIN providers ON providers.id = waitlist.provider_id
+    ${status ? 'WHERE waitlist.status = ?' : ''}
+    ORDER BY ${WAITLIST_ORDER}`;
+  return status ? db.prepare(sql).all(status) : db.prepare(sql).all();
+}
+
+function getWaitlistCount() {
+  return db.prepare("SELECT COUNT(*) AS count FROM waitlist WHERE status = 'waiting'").get().count;
+}
+
+function addToWaitlist(entry) {
+  if (!entry || !entry.patient_id) throw new Error('A waitlist entry needs a patient');
+  const { columns, values } = collectFields('waitlist', {
+    ...entry,
+    status: 'waiting',
+    created_at: new Date().toISOString()
+  });
+  const result = db
+    .prepare(
+      `INSERT INTO waitlist (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
+  return result.lastInsertRowid;
+}
+
+function updateWaitlistEntry(id, updates) {
+  const { columns, values } = collectFields('waitlist', updates, ['id', 'created_at']);
+  if (columns.length === 0) return { updated: false };
+  db.prepare(
+    `UPDATE waitlist SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`
+  ).run(...values, toNumber(id));
+  return { updated: true };
+}
+
+/**
+ * Take someone off the list.
+ *
+ * 'booked' and 'removed' are kept rather than deleted so the row still says
+ * what happened, and so a slot offered and taken can be told apart from one
+ * the patient turned down.
+ */
+function resolveWaitlistEntry(id, status) {
+  const next = status === 'booked' ? 'booked' : 'removed';
+  db.prepare('UPDATE waitlist SET status = ?, resolved_at = ? WHERE id = ?').run(
+    next,
+    new Date().toISOString(),
+    toNumber(id)
+  );
+  return { resolved: true, status: next };
+}
+
+function deleteWaitlistEntry(id) {
+  db.prepare('DELETE FROM waitlist WHERE id = ?').run(toNumber(id));
+  return { deleted: true };
 }
 
 function getPatientReminders(patientId) {
@@ -3086,6 +3183,12 @@ module.exports = {
   getWaitingRoom,
   getPatientsDueForRecall,
   createRecallReminders,
+  getWaitlist,
+  getWaitlistCount,
+  addToWaitlist,
+  updateWaitlistEntry,
+  resolveWaitlistEntry,
+  deleteWaitlistEntry,
   deleteAppointment,
   getAppointmentsBySeries,
   updateAppointmentSeries,

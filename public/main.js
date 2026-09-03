@@ -614,6 +614,42 @@ handleWrite('db-set-appointment-arrival', (event, id, stage) => {
   return dbModule.setAppointmentArrival(id, stage);
 });
 
+handleRead('db-get-waitlist', (event, status) => {
+  if (!dbModule) return [];
+  return dbModule.getWaitlist(status);
+});
+
+handleRead('db-get-waitlist-count', () => {
+  if (!dbModule) return 0;
+  return dbModule.getWaitlistCount();
+});
+
+handleWrite('db-add-to-waitlist', (event, entry) => {
+  if (!dbModule) return null;
+  if (!entry || typeof entry !== 'object') throw new Error('Invalid waitlist entry');
+  if (!validateId(entry.patient_id)) throw new Error('Invalid patient ID');
+  return dbModule.addToWaitlist(entry);
+});
+
+handleWrite('db-update-waitlist-entry', (event, id, updates) => {
+  if (!dbModule) return { updated: false };
+  if (!validateId(id)) throw new Error('Invalid waitlist entry ID');
+  if (!updates || typeof updates !== 'object') throw new Error('Invalid update data');
+  return dbModule.updateWaitlistEntry(id, updates);
+});
+
+handleWrite('db-resolve-waitlist-entry', (event, id, status) => {
+  if (!dbModule) return { resolved: false };
+  if (!validateId(id)) throw new Error('Invalid waitlist entry ID');
+  return dbModule.resolveWaitlistEntry(id, status);
+});
+
+handleWrite('db-delete-waitlist-entry', (event, id) => {
+  if (!dbModule) return { deleted: false };
+  if (!validateId(id)) throw new Error('Invalid waitlist entry ID');
+  return dbModule.deleteWaitlistEntry(id);
+});
+
 handleRead('db-get-patients-due-for-recall', (event, asOf) => {
   if (!dbModule) return [];
   return dbModule.getPatientsDueForRecall(asOf);

@@ -29,6 +29,7 @@ import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import RepeatIcon from '@mui/icons-material/Repeat';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import EditIcon from '@mui/icons-material/Edit';
@@ -52,11 +53,13 @@ import {
   updatePatient,
   getProcedureTemplatesAsync,
   getProvidersAsync,
+  getWaitlistCountAsync,
 } from '../../services/database';
 import { getColorByProcedureCode, registerProcedureColors } from '../../data/procedures';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import AppointmentEditor from './AppointmentEditor';
 import RemindDialog from './RemindDialog';
+import WaitlistDialog from './WaitlistDialog';
 import DateRangeIcon from '@mui/icons-material/DateRange';
 import CalendarView from './CalendarView';
 import WeekView from './WeekView';
@@ -121,6 +124,9 @@ function Appointments() {
   // 'all', or a provider id. Kept out of loadData's dependencies: filtering a
   // list already in memory should not re-query the database.
   const [providerFilter, setProviderFilter] = useState('all');
+  const [waitlistCount, setWaitlistCount] = useState(0);
+  // null = closed. { offeredSlot } when a cancellation just freed time.
+  const [waitlistView, setWaitlistView] = useState(null);
 
   const loadData = async () => {
     try {
@@ -130,6 +136,7 @@ function Appointments() {
         getProcedureTemplatesAsync(),
         getProvidersAsync(),
       ]);
+      setWaitlistCount(await getWaitlistCountAsync());
       setPatients(patientsData);
       setProviders((providerList || []).filter((p) => p.is_active !== 0));
       registerProcedureColors(procTemplates);
@@ -200,6 +207,19 @@ function Appointments() {
         updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
       }
       loadData();
+
+      // A cancellation frees real time. Offer it to whoever is waiting rather
+      // than letting the slot quietly disappear, which is what used to happen.
+      if (newStatus === 'cancelled' && (await getWaitlistCountAsync()) > 0) {
+        setWaitlistView({
+          offeredSlot: {
+            appointment_date: apt.appointment_date,
+            appointment_time: apt.appointment_time,
+            duration: apt.duration,
+            provider_id: apt.provider_id,
+          },
+        });
+      }
     } catch (e) {
       console.error('Failed to update status:', e);
     }
@@ -214,6 +234,24 @@ function Appointments() {
     if (e) e.stopPropagation();
     // Open the editor as a new appointment pre-filled with the same patient
     setEditingAppointment({ patient_id: apt.patient_id });
+    setOpen(true);
+  };
+
+  // Booking someone off the waitlist opens the editor already carrying the
+  // freed slot, so the person on the phone is not retyping a date they can see.
+  const handleBookFromWaitlist = (entry, offeredSlot) => {
+    setEditingAppointment({
+      patient_id: entry.patient_id,
+      duration: entry.duration || offeredSlot?.duration || 30,
+      notes: entry.reason ? `From waitlist: ${entry.reason}` : '',
+      ...(offeredSlot?.appointment_date
+        ? {
+            appointment_date: offeredSlot.appointment_date,
+            appointment_time: offeredSlot.appointment_time,
+            provider_id: offeredSlot.provider_id,
+          }
+        : {}),
+    });
     setOpen(true);
   };
 
@@ -710,6 +748,14 @@ function Appointments() {
           size="small"
           sx={{ ml: 'auto', fontWeight: 500 }}
         />
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<PlaylistAddIcon />}
+          onClick={() => setWaitlistView({ offeredSlot: null })}
+        >
+          Waitlist{waitlistCount > 0 ? ` (${waitlistCount})` : ''}
+        </Button>
         <Button
           size="small"
           variant="outlined"
@@ -1348,6 +1394,17 @@ function Appointments() {
         onSave={handleSave}
         appointment={editingAppointment}
         initialDate={selectedDate}
+      />
+
+      <WaitlistDialog
+        open={Boolean(waitlistView)}
+        onClose={() => {
+          setWaitlistView(null);
+          getWaitlistCountAsync().then(setWaitlistCount);
+        }}
+        patients={patients}
+        offeredSlot={waitlistView?.offeredSlot}
+        onBook={handleBookFromWaitlist}
       />
 
       <RemindDialog

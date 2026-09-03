@@ -486,6 +486,36 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   db.archivePatient(lapsed);
   check('an archived patient drops off the list', db.getPatientsDueForRecall().map((p) => p.id).includes(lapsed), false);
 
+  console.log('\n--- the waitlist keeps the order it should be worked in ---');
+  const wlEarly = db.addPatient({ first_name: 'Early', last_name: 'Bird' });
+  const wlLate = db.addPatient({ first_name: 'Late', last_name: 'Comer' });
+  const wlUrgent = db.addPatient({ first_name: 'Urgent', last_name: 'Case' });
+
+  const wlA = db.addToWaitlist({ patient_id: wlEarly, reason: 'Cleaning', duration: 30 });
+  db.addToWaitlist({ patient_id: wlLate, reason: 'Filling', duration: 45 });
+  const wlC = db.addToWaitlist({ patient_id: wlUrgent, reason: 'Pain', priority: 'high' });
+
+  const order = db.getWaitlist().map((e) => e.id);
+  check('high priority comes first', order[0], wlC);
+  check('then whoever waited longest', order[1], wlA);
+  check('the count matches the list', db.getWaitlistCount(), 3);
+  check('patient details are joined in', db.getWaitlist()[0].last_name, 'Case');
+
+  db.updateWaitlistEntry(wlA, { availability: 'Mornings only' });
+  check('availability is free text', db.getWaitlist().find((e) => e.id === wlA).availability, 'Mornings only');
+
+  db.resolveWaitlistEntry(wlC, 'booked');
+  check('booking takes them off the waiting list', db.getWaitlistCount(), 2);
+  check('  ...but the row is kept', db.getWaitlist('booked').length, 1);
+  check('  ...and says it was booked', db.getWaitlist('booked')[0].status, 'booked');
+  check('  ...with a resolved time', !!db.getWaitlist('booked')[0].resolved_at, true);
+
+  db.resolveWaitlistEntry(wlA, 'removed');
+  check('a declined offer is told apart from a booking', db.getWaitlist('removed')[0].id, wlA);
+
+  db.deleteWaitlistEntry(wlA);
+  check('deleting really removes it', db.getWaitlist('removed').length, 0);
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);

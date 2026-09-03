@@ -882,6 +882,82 @@ export const getWaitingRoomAsync = async (date = null) => {
   return [];
 };
 
+export const getWaitlistAsync = async (status = 'waiting') => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      const rows = await window.electronAPI.database.getWaitlist?.(status);
+      if (rows) return rows;
+    } catch (e) {
+      reportReadFailure('getWaitlist', e);
+    }
+  }
+  return [];
+};
+
+export const getWaitlistCountAsync = async () => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      return (await window.electronAPI.database.getWaitlistCount?.()) || 0;
+    } catch (e) {
+      reportReadFailure('getWaitlistCount', e);
+    }
+  }
+  return 0;
+};
+
+export const addToWaitlistAsync = async (entry) => {
+  if (!hasIPC || ipcDbAvailable === false) {
+    throw new Error('Cannot add to the waitlist: the database is unavailable.');
+  }
+  try {
+    const id = await window.electronAPI.database.addToWaitlist({
+      ...entry,
+      patient_id: toNumber(entry.patient_id),
+    });
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return id;
+  } catch (e) {
+    reportWriteFailure('addToWaitlist', e);
+    throw e;
+  }
+};
+
+export const updateWaitlistEntryAsync = async (id, updates) => {
+  if (!hasIPC || ipcDbAvailable === false) return { updated: false };
+  try {
+    const result = await window.electronAPI.database.updateWaitlistEntry(toNumber(id), updates);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('updateWaitlistEntry', e);
+    throw e;
+  }
+};
+
+export const resolveWaitlistEntryAsync = async (id, status) => {
+  if (!hasIPC || ipcDbAvailable === false) return { resolved: false };
+  try {
+    const result = await window.electronAPI.database.resolveWaitlistEntry(toNumber(id), status);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('resolveWaitlistEntry', e);
+    throw e;
+  }
+};
+
+export const deleteWaitlistEntryAsync = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return { deleted: false };
+  try {
+    const result = await window.electronAPI.database.deleteWaitlistEntry(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deleteWaitlistEntry', e);
+    throw e;
+  }
+};
+
 export const getPatientsDueForRecallAsync = async (asOf = null) => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {

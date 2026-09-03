@@ -118,6 +118,13 @@ const DB_METHODS = {
   // front-desk work like any other reminder.
   getPatientsDueForRecall: R,
   createRecallReminders: W,
+  // Waitlist: filling a cancelled slot is the same desk job as booking one.
+  getWaitlist: R,
+  getWaitlistCount: R,
+  addToWaitlist: W,
+  updateWaitlistEntry: W,
+  resolveWaitlistEntry: W,
+  deleteWaitlistEntry: W,
   updateAppointmentSeries: W,
   deleteAppointmentSeries: W,
 
