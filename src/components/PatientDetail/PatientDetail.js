@@ -34,6 +34,7 @@ import MedicationIcon from '@mui/icons-material/Medication';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import ImageIcon from '@mui/icons-material/Image';
 import StickyNote2Icon from '@mui/icons-material/StickyNote2';
+import GestureIcon from '@mui/icons-material/Gesture';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import { motion } from 'framer-motion';
@@ -46,6 +47,7 @@ import {
 } from '../../services/database';
 import QuickActions from './QuickActions';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
+import PatientConsent from './PatientConsent';
 import PatientInfo from './PatientInfo';
 import DentalChart from './DentalChart';
 import TreatmentPlan from './TreatmentPlan';
@@ -77,6 +79,7 @@ const tabItems = [
   { label: 'Billing', shortLabel: 'Billing', value: 'billing', icon: <ReceiptIcon /> },
   { label: 'Images', shortLabel: 'Images', value: 'images', icon: <ImageIcon /> },
   { label: 'Notes', shortLabel: 'Notes', value: 'notes', icon: <StickyNote2Icon /> },
+  { label: 'Consent', shortLabel: 'Consent', value: 'consent', icon: <GestureIcon /> },
   {
     label: 'Instructions',
     shortLabel: 'Instruct.',
@@ -716,6 +719,9 @@ function PatientDetail() {
         {tab === 'billing' && <Billing patientId={patient.id} patientName={patientName} />}
         {tab === 'images' && <PatientImages patientId={patient.id} />}
         {tab === 'notes' && <PatientNotes patientId={patient.id} noteTrigger={noteTrigger} />}
+        {tab === 'consent' && (
+          <PatientConsent patientId={patient.id} patientName={patientName} patient={patient} />
+        )}
         {tab === 'instructions' && (
           <PatientInstructions
             patientId={patient.id}

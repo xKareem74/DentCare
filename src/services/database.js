@@ -882,6 +882,59 @@ export const getWaitingRoomAsync = async (date = null) => {
   return [];
 };
 
+export const getConsentFormsAsync = async (patientId) => {
+  if (hasIPC && ipcDbAvailable !== false) {
+    try {
+      const rows = await window.electronAPI.database.getConsentForms?.(toNumber(patientId));
+      if (rows) return rows;
+    } catch (e) {
+      reportReadFailure('getConsentForms', e);
+    }
+  }
+  return [];
+};
+
+export const addConsentFormAsync = async (form) => {
+  if (!hasIPC || ipcDbAvailable === false) {
+    throw new Error('Cannot save the consent form: the database is unavailable.');
+  }
+  try {
+    const id = await window.electronAPI.database.addConsentForm({
+      ...form,
+      patient_id: toNumber(form.patient_id),
+    });
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return id;
+  } catch (e) {
+    reportWriteFailure('addConsentForm', e);
+    throw e;
+  }
+};
+
+export const updateConsentFormAsync = async (id, updates) => {
+  if (!hasIPC || ipcDbAvailable === false) return { updated: false };
+  try {
+    const result = await window.electronAPI.database.updateConsentForm(toNumber(id), updates);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('updateConsentForm', e);
+    throw e;
+  }
+};
+
+export const deleteConsentFormAsync = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return { deleted: false };
+  try {
+    const result = await window.electronAPI.database.deleteConsentForm(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deleteConsentForm', e);
+    throw e;
+  }
+};
+
 export const getWaitlistAsync = async (status = 'waiting') => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {

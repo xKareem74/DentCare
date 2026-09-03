@@ -614,6 +614,32 @@ handleWrite('db-set-appointment-arrival', (event, id, stage) => {
   return dbModule.setAppointmentArrival(id, stage);
 });
 
+handleRead('db-get-consent-forms', (event, patientId) => {
+  if (!dbModule) return [];
+  if (!validateId(patientId)) throw new Error('Invalid patient ID');
+  return dbModule.getConsentForms(patientId);
+});
+
+handleWrite('db-add-consent-form', (event, form) => {
+  if (!dbModule) return null;
+  if (!form || typeof form !== 'object') throw new Error('Invalid consent form');
+  if (!validateId(form.patient_id)) throw new Error('Invalid patient ID');
+  return dbModule.addConsentForm({ ...form, created_by: currentSessionUserId });
+});
+
+handleWrite('db-update-consent-form', (event, id, updates) => {
+  if (!dbModule) return { updated: false };
+  if (!validateId(id)) throw new Error('Invalid consent form ID');
+  if (!updates || typeof updates !== 'object') throw new Error('Invalid update data');
+  return dbModule.updateConsentForm(id, updates);
+});
+
+handleWrite('db-delete-consent-form', (event, id) => {
+  if (!dbModule) return { deleted: false };
+  if (!validateId(id)) throw new Error('Invalid consent form ID');
+  return dbModule.deleteConsentForm(id);
+});
+
 handleRead('db-get-waitlist', (event, status) => {
   if (!dbModule) return [];
   return dbModule.getWaitlist(status);

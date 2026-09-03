@@ -397,6 +397,29 @@ function initDatabase(userDataPath) {
         FOREIGN KEY (plan_id) REFERENCES payment_plans(id)
       );
 
+      -- Signed consent. The body text is stored with the signature rather
+      -- than referenced by template id, because a consent form has to still
+      -- say what the patient actually agreed to years later, even after the
+      -- template it came from has been edited or deleted.
+      CREATE TABLE IF NOT EXISTS consent_forms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        template_key TEXT,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        procedure_name TEXT,
+        tooth_numbers TEXT,
+        signed_name TEXT,
+        signed_at TEXT,
+        -- A PNG data URL drawn on screen. Small: a signature is a few KB.
+        signature TEXT,
+        witness_name TEXT,
+        provider_id INTEGER,
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
       -- Who wants an earlier slot. When a booking is cancelled the freed time
       -- used to just disappear; this is the list of people to offer it to.
       CREATE TABLE IF NOT EXISTS waitlist (
@@ -514,6 +537,7 @@ function createIndexes() {
     CREATE INDEX IF NOT EXISTS idx_lab_requests_lab          ON lab_requests(lab_id);
     CREATE INDEX IF NOT EXISTS idx_lab_requests_status       ON lab_requests(status);
     CREATE INDEX IF NOT EXISTS idx_waitlist_status           ON waitlist(status);
+    CREATE INDEX IF NOT EXISTS idx_consent_patient           ON consent_forms(patient_id);
     CREATE INDEX IF NOT EXISTS idx_payment_plans_patient     ON payment_plans(patient_id);
     CREATE INDEX IF NOT EXISTS idx_payment_plans_billing     ON payment_plans(billing_id);
     CREATE INDEX IF NOT EXISTS idx_payment_inst_plan         ON payment_installments(plan_id);
@@ -948,7 +972,7 @@ function getPatientById(id) {
 // previous fixed lists were never updated when migrations added columns, so
 // those values were silently dropped on every write. Deriving them means that
 // cannot happen again — for any of these tables.
-const WRITABLE_TABLES = ['patients', 'appointments', 'waitlist'];
+const WRITABLE_TABLES = ['patients', 'appointments', 'waitlist', 'consent_forms'];
 const tableColumnsCache = new Map();
 
 function getTableColumns(table) {
@@ -1933,6 +1957,68 @@ function createRecallReminders(asOf, createdBy) {
     }
     return { created, skipped, due: due.length };
   })();
+}
+
+// ============================================
+// Consent forms
+// ============================================
+
+function getConsentForms(patientId) {
+  return db
+    .prepare(
+      `SELECT consent_forms.*, providers.name AS provider_name
+       FROM consent_forms
+       LEFT JOIN providers ON providers.id = consent_forms.provider_id
+       WHERE consent_forms.patient_id = ?
+       ORDER BY COALESCE(consent_forms.signed_at, consent_forms.created_at) DESC`
+    )
+    .all(toNumber(patientId));
+}
+
+function getConsentFormById(id) {
+  return db.prepare('SELECT * FROM consent_forms WHERE id = ?').get(toNumber(id)) || null;
+}
+
+function addConsentForm(form) {
+  if (!form || !form.patient_id) throw new Error('A consent form needs a patient');
+  if (!form.title || !form.body) throw new Error('A consent form needs a title and body');
+  const { columns, values } = collectFields('consent_forms', {
+    ...form,
+    created_at: new Date().toISOString()
+  });
+  const result = db
+    .prepare(
+      `INSERT INTO consent_forms (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
+  return result.lastInsertRowid;
+}
+
+/**
+ * A signed form is a record of what someone agreed to, so the text and the
+ * signature are never editable afterwards — only the unsigned draft is.
+ */
+function updateConsentForm(id, updates) {
+  const existing = getConsentFormById(id);
+  if (!existing) return { updated: false, notFound: true };
+  if (existing.signed_at) return { updated: false, signed: true };
+
+  const { columns, values } = collectFields('consent_forms', updates, [
+    'id',
+    'patient_id',
+    'created_at'
+  ]);
+  if (columns.length === 0) return { updated: false };
+  db.prepare(
+    `UPDATE consent_forms SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`
+  ).run(...values, toNumber(id));
+  return { updated: true };
+}
+
+function deleteConsentForm(id) {
+  db.prepare('DELETE FROM consent_forms WHERE id = ?').run(toNumber(id));
+  return { deleted: true };
 }
 
 // ============================================
@@ -3183,6 +3269,11 @@ module.exports = {
   getWaitingRoom,
   getPatientsDueForRecall,
   createRecallReminders,
+  getConsentForms,
+  getConsentFormById,
+  addConsentForm,
+  updateConsentForm,
+  deleteConsentForm,
   getWaitlist,
   getWaitlistCount,
   addToWaitlist,

@@ -118,6 +118,14 @@ const DB_METHODS = {
   // front-desk work like any other reminder.
   getPatientsDueForRecall: R,
   createRecallReminders: W,
+  // Consent: any signed-in user may record one. Deleting is a different
+  // matter — a signed form is a legal record, so it needs the same authority
+  // as removing a patient.
+  getConsentForms: R,
+  addConsentForm: W,
+  updateConsentForm: W,
+  deleteConsentForm: permW('delete_patient'),
+
   // Waitlist: filling a cancelled slot is the same desk job as booking one.
   getWaitlist: R,
   getWaitlistCount: R,

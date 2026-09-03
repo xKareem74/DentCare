@@ -516,6 +516,40 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   db.deleteWaitlistEntry(wlA);
   check('deleting really removes it', db.getWaitlist('removed').length, 0);
 
+  console.log('\n--- a signed consent form stops being editable ---');
+  const consentPatient = db.addPatient({ first_name: 'Consent', last_name: 'Giver' });
+  const draftId = db.addConsentForm({
+    patient_id: consentPatient,
+    template_key: 'extraction',
+    title: 'Consent to Tooth Extraction',
+    body: 'Original wording.',
+    procedure_name: 'Extraction'
+  });
+
+  check('an unsigned draft is editable', db.updateConsentForm(draftId, { body: 'Revised wording.' }).updated, true);
+  check('  ...and the change took', db.getConsentFormById(draftId).body, 'Revised wording.');
+
+  db.updateConsentForm(draftId, {
+    signed_at: new Date().toISOString(),
+    signed_name: 'Consent Giver',
+    signature: 'data:image/png;base64,AAAA'
+  });
+
+  const afterSigning = db.updateConsentForm(draftId, { body: 'Tampered wording.' });
+  check('a signed form refuses edits', afterSigning.updated, false);
+  check('  ...and says why', afterSigning.signed, true);
+  check('  ...leaving the wording as signed', db.getConsentFormById(draftId).body, 'Revised wording.');
+
+  check('forms come back for the patient', db.getConsentForms(consentPatient).length, 1);
+  check('  ...with the signature attached', !!db.getConsentForms(consentPatient)[0].signature, true);
+
+  check('deleting a consent form needs the same authority as deleting a patient',
+    authorise(reception, 'deleteConsentForm').ok, false);
+  check('  ...which an admin has', authorise(admin, 'deleteConsentForm').ok, true);
+
+  check('deleting works', db.deleteConsentForm(draftId).deleted, true);
+  check('  ...and it is gone', db.getConsentForms(consentPatient).length, 0);
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);
