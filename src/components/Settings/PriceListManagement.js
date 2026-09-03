@@ -223,8 +223,8 @@ function PriceListManagement() {
                                 sx={{
                                   height: 20,
                                   fontSize: 11,
-                                  bgcolor: '#e0e7ff',
-                                  color: '#4338ca',
+                                  bgcolor: 'primary.softBorder',
+                                  color: 'primary.dark',
                                 }}
                               />
                             ))}

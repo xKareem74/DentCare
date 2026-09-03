@@ -1,4 +1,3 @@
-
 /**
  * File storage service for patient images
  * Uses electronAPI exposed by preload script for secure file operations

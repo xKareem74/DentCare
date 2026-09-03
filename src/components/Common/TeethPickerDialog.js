@@ -483,7 +483,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
             </Typography>
             <Stack direction="row" spacing={2} justifyContent="center" flexWrap="wrap" useFlexGap>
               <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box sx={{ width: 12, height: 12, bgcolor: '#667eea', borderRadius: 0.5 }} />
+                <Box sx={{ width: 12, height: 12, bgcolor: 'primary.main', borderRadius: 0.5 }} />
                 <Typography variant="caption">Selected</Typography>
               </Stack>
               <Stack direction="row" spacing={0.5} alignItems="center">
@@ -491,7 +491,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                   sx={{
                     width: 12,
                     height: 12,
-                    bgcolor: '#8B5CF6',
+                    bgcolor: 'primary.main',
                     borderRadius: 0.5,
                     opacity: 0.5,
                   }}
@@ -503,7 +503,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                   sx={{
                     width: 12,
                     height: 12,
-                    bgcolor: '#F59E0B',
+                    bgcolor: 'warning.main',
                     borderRadius: 0.5,
                     opacity: 0.5,
                   }}

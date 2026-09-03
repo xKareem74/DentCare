@@ -579,7 +579,7 @@ function LabRequests() {
                       </Tooltip>
                       <Tooltip title="Save as PDF">
                         <IconButton size="small" onClick={() => handleDownloadPDF(request)}>
-                          <PictureAsPdfIcon fontSize="small" sx={{ color: '#ef4444' }} />
+                          <PictureAsPdfIcon fontSize="small" sx={{ color: 'error.main' }} />
                         </IconButton>
                       </Tooltip>
                       <Tooltip title="Share via WhatsApp">

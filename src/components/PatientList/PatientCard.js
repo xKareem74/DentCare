@@ -175,8 +175,8 @@ function PatientCard({
                     height: 20,
                     fontSize: 10,
                     fontWeight: 700,
-                    bgcolor: '#e0e7ff',
-                    color: '#4338ca',
+                    bgcolor: 'primary.softBorder',
+                    color: 'primary.dark',
                     fontFamily: 'monospace',
                   }}
                 />
@@ -216,26 +216,26 @@ function PatientCard({
             >
               <MenuItem onClick={handleAction(onClick)} sx={{ py: 1.25 }}>
                 <ListItemIcon>
-                  <OpenInNewIcon fontSize="small" sx={{ color: '#0ea5e9' }} />
+                  <OpenInNewIcon fontSize="small" sx={{ color: 'info.main' }} />
                 </ListItemIcon>
                 <ListItemText>View Details</ListItemText>
               </MenuItem>
               <Divider sx={{ my: 0.5 }} />
               <MenuItem onClick={handleAction(onAddProcedure)} sx={{ py: 1.25 }}>
                 <ListItemIcon>
-                  <MedicalServicesIcon fontSize="small" sx={{ color: '#10b981' }} />
+                  <MedicalServicesIcon fontSize="small" sx={{ color: 'success.main' }} />
                 </ListItemIcon>
                 <ListItemText>Add Procedure</ListItemText>
               </MenuItem>
               <MenuItem onClick={handleAction(onAddPrescription)} sx={{ py: 1.25 }}>
                 <ListItemIcon>
-                  <MedicationIcon fontSize="small" sx={{ color: '#8b5cf6' }} />
+                  <MedicationIcon fontSize="small" sx={{ color: 'primary.main' }} />
                 </ListItemIcon>
                 <ListItemText>Add Prescription</ListItemText>
               </MenuItem>
               <MenuItem onClick={handleAction(onAddAppointment)} sx={{ py: 1.25 }}>
                 <ListItemIcon>
-                  <EventIcon fontSize="small" sx={{ color: '#f59e0b' }} />
+                  <EventIcon fontSize="small" sx={{ color: 'warning.main' }} />
                 </ListItemIcon>
                 <ListItemText>Book Appointment</ListItemText>
               </MenuItem>
@@ -283,8 +283,8 @@ function PatientCard({
                 label={`${formatCurrency(patient.outstanding_balance)} due`}
                 size="small"
                 sx={{
-                  backgroundColor: '#fef3c7',
-                  color: '#b45309',
+                  backgroundColor: 'warning.softBorder',
+                  color: 'warning.dark',
                   fontWeight: 600,
                   fontSize: 11,
                   height: 24,
@@ -343,8 +343,8 @@ function PatientCard({
                       height: 22,
                       fontSize: 10,
                       fontWeight: 600,
-                      bgcolor: '#e0e7ff',
-                      color: '#4338ca',
+                      bgcolor: 'primary.softBorder',
+                      color: 'primary.dark',
                     }}
                   />
                 ))}

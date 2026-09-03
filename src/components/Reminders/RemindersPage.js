@@ -341,21 +341,21 @@ export default function RemindersPage() {
               icon={<AccessTimeIcon sx={{ fontSize: 14 }} />}
               label={`${overdueCount} overdue`}
               size="small"
-              sx={{ bgcolor: '#fef2f2', color: '#ef4444', fontWeight: 700, fontSize: 12 }}
+              sx={{ bgcolor: 'error.soft', color: 'error.main', fontWeight: 700, fontSize: 12 }}
             />
           )}
           {todayCount > 0 && (
             <Chip
               label={`${todayCount} due today`}
               size="small"
-              sx={{ bgcolor: '#fffbeb', color: '#d97706', fontWeight: 700, fontSize: 12 }}
+              sx={{ bgcolor: 'warning.soft', color: 'warning.dark', fontWeight: 700, fontSize: 12 }}
             />
           )}
           {reminders.length > 0 && (
             <Chip
               label={`${reminders.length} total pending`}
               size="small"
-              sx={{ bgcolor: '#eff6ff', color: '#3b82f6', fontWeight: 600, fontSize: 12 }}
+              sx={{ bgcolor: 'info.soft', color: 'info.main', fontWeight: 600, fontSize: 12 }}
             />
           )}
         </Stack>
@@ -617,7 +617,10 @@ export default function RemindersPage() {
                                 <IconButton
                                   size="small"
                                   onClick={() => handleStatus(r.id, 'completed')}
-                                  sx={{ color: '#16a34a', '&:hover': { bgcolor: '#f0fdf4' } }}
+                                  sx={{
+                                    color: 'success.dark',
+                                    '&:hover': { bgcolor: 'success.soft' },
+                                  }}
                                 >
                                   <CheckCircleIcon fontSize="small" />
                                 </IconButton>

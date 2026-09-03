@@ -259,21 +259,21 @@ function SortableStepItem({
             {/* Status Action Buttons */}
             {step.status === 'pending' && (
               <Tooltip title="Start">
-                <IconButton size="small" onClick={onStart} sx={{ color: '#3b82f6' }}>
+                <IconButton size="small" onClick={onStart} sx={{ color: 'info.main' }}>
                   <PlayArrowIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
             )}
             {(step.status === 'pending' || step.status === 'in_progress') && (
               <Tooltip title="Complete">
-                <IconButton size="small" onClick={onComplete} sx={{ color: '#16a34a' }}>
+                <IconButton size="small" onClick={onComplete} sx={{ color: 'success.dark' }}>
                   <CheckCircleIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
             )}
             {step.status !== 'cancelled' && step.status !== 'completed' && (
               <Tooltip title="Cancel">
-                <IconButton size="small" onClick={onCancel} sx={{ color: '#dc2626' }}>
+                <IconButton size="small" onClick={onCancel} sx={{ color: 'error.dark' }}>
                   <DeleteIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
@@ -296,7 +296,7 @@ function SortableStepItem({
                   <IconButton
                     size="small"
                     onClick={() => onAddNote(step.procedure_code)}
-                    sx={{ color: '#8b5cf6' }}
+                    sx={{ color: 'primary.main' }}
                   >
                     <NoteAltIcon fontSize="small" />
                   </IconButton>
@@ -323,7 +323,7 @@ function SortableStepItem({
             <Chip
               label={`${currencySymbol()}${step.cost}`}
               size="small"
-              sx={{ bgcolor: '#f0fdf4', color: '#16a34a', fontSize: 11, height: 22 }}
+              sx={{ bgcolor: 'success.soft', color: 'success.dark', fontSize: 11, height: 22 }}
             />
           )}
           {step.planned_date && (
@@ -1211,7 +1211,12 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                           <Chip
                             label="Completed"
                             size="small"
-                            sx={{ bgcolor: '#dcfce7', color: '#16a34a', fontSize: 10, height: 20 }}
+                            sx={{
+                              bgcolor: 'success.softBorder',
+                              color: 'success.dark',
+                              fontSize: 10,
+                              height: 20,
+                            }}
                           />
                         </Stack>
                         <Stack direction="row" spacing={1} sx={{ mt: 0.5 }}>
@@ -1235,8 +1240,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                               label={`${currencySymbol()}${proc.cost}`}
                               size="small"
                               sx={{
-                                bgcolor: '#f0fdf4',
-                                color: '#16a34a',
+                                bgcolor: 'success.soft',
+                                color: 'success.dark',
                                 fontSize: 11,
                                 height: 22,
                               }}
@@ -1642,7 +1647,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       >
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
-            <CheckCircleIcon sx={{ color: '#16a34a' }} />
+            <CheckCircleIcon sx={{ color: 'success.dark' }} />
             <span>Complete Teeth</span>
           </Stack>
         </DialogTitle>
@@ -1687,7 +1692,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                         height: 8,
                         borderRadius: 4,
                         bgcolor: 'action.hover',
-                        '& .MuiLinearProgress-bar': { bgcolor: '#16a34a', borderRadius: 4 },
+                        '& .MuiLinearProgress-bar': { bgcolor: 'success.dark', borderRadius: 4 },
                       }}
                     />
                   </Box>
@@ -1704,7 +1709,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                           label={`Tooth ${tooth}`}
                           size="small"
                           icon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
-                          sx={{ bgcolor: '#dcfce7', color: '#16a34a', fontWeight: 600 }}
+                          sx={{
+                            bgcolor: 'success.softBorder',
+                            color: 'success.dark',
+                            fontWeight: 600,
+                          }}
                         />
                       ))}
                     {completedCount === 0 && (

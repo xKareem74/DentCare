@@ -212,19 +212,19 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
         justifyContent="center"
       >
         <Stack direction="row" spacing={0.75} alignItems="center">
-          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#8b5cf6' }} />
+          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'primary.main' }} />
           <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11 }}>
             Scheduled
           </Typography>
         </Stack>
         <Stack direction="row" spacing={0.75} alignItems="center">
-          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#10b981' }} />
+          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main' }} />
           <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11 }}>
             Completed
           </Typography>
         </Stack>
         <Stack direction="row" spacing={0.75} alignItems="center">
-          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#f43f5e' }} />
+          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'error.main' }} />
           <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11 }}>
             Cancelled
           </Typography>

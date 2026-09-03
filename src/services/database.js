@@ -1257,7 +1257,6 @@ export const getProcedureTemplatesAsync = async () => {
 };
 
 export const addProcedureTemplate = (template) => {
-
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
       .addProcedureTemplate(template)
@@ -1372,7 +1371,6 @@ export const getInventoryItemByIdAsync = async (id) => {
 };
 
 export const addInventoryItem = (item) => {
-
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
       .addInventoryItem(item)
@@ -1483,7 +1481,6 @@ export const getExpenseByIdAsync = async (id) => {
 };
 
 export const addExpense = (expense) => {
-
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
       .addExpense(expense)
@@ -1559,7 +1556,6 @@ export const getLabByIdAsync = async (id) => {
 };
 
 export const addLab = (lab) => {
-
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database.addLab(lab).catch((e) => reportWriteFailure('addLab', e));
   }
@@ -1601,7 +1597,6 @@ export const getLabRequestByIdAsync = async (id) => {
 };
 
 export const addLabRequest = (request) => {
-
   if (hasIPC && ipcDbAvailable !== false) {
     window.electronAPI.database
       .addLabRequest(request)
@@ -1825,7 +1820,6 @@ export const updatePaymentPlanAsync = async (id, plan) => {
       // Silent fail
     }
   }
-
 };
 
 export const deletePaymentPlanAsync = async (id) => {
@@ -1884,7 +1878,6 @@ export const updateProviderAsync = async (id, provider) => {
       // Silent fail
     }
   }
-
 };
 
 export const deleteProviderAsync = async (id) => {

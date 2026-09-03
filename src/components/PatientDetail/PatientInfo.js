@@ -213,7 +213,7 @@ function PatientInfo({ patient, onUpdated }) {
                             flexShrink: 0,
                           }}
                         >
-                          <LabelIcon sx={{ fontSize: 18, color: '#818cf8' }} />
+                          <LabelIcon sx={{ fontSize: 18, color: 'primary.light' }} />
                         </Box>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                           <Typography
@@ -242,7 +242,11 @@ function PatientInfo({ patient, onUpdated }) {
                                 key={i}
                                 label={tag}
                                 size="small"
-                                sx={{ bgcolor: '#e0e7ff', color: '#4338ca', fontWeight: 500 }}
+                                sx={{
+                                  bgcolor: 'primary.softBorder',
+                                  color: 'primary.dark',
+                                  fontWeight: 500,
+                                }}
                               />
                             ))}
                           </Stack>
@@ -393,7 +397,7 @@ function PatientInfo({ patient, onUpdated }) {
                     label={option}
                     size="small"
                     {...getTagProps({ index })}
-                    sx={{ bgcolor: '#e0e7ff', color: '#4338ca' }}
+                    sx={{ bgcolor: 'primary.softBorder', color: 'primary.dark' }}
                   />
                 ))
               }

@@ -275,7 +275,7 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
                                       disabled={pdfLoading === record.id}
                                       sx={{
                                         opacity: 0.6,
-                                        '&:hover': { opacity: 1, color: '#ef4444' },
+                                        '&:hover': { opacity: 1, color: 'error.main' },
                                       }}
                                     >
                                       <PictureAsPdfIcon fontSize="small" />

@@ -555,7 +555,7 @@ function GlobalBilling() {
                             icon={<WarningAmberIcon sx={{ fontSize: 14 }} />}
                             label={`${overdueInFiltered} overdue`}
                             size="small"
-                            sx={{ bgcolor: '#fff1f2', color: '#be123c', fontWeight: 600 }}
+                            sx={{ bgcolor: 'error.soft', color: 'error.dark', fontWeight: 600 }}
                           />
                         )}
                         <Chip
@@ -787,7 +787,12 @@ function GlobalBilling() {
                               <TableCell>
                                 <Stack direction="row" spacing={1} alignItems="center">
                                   <Avatar
-                                    sx={{ width: 28, height: 28, bgcolor: '#0ea5e9', fontSize: 11 }}
+                                    sx={{
+                                      width: 28,
+                                      height: 28,
+                                      bgcolor: 'info.main',
+                                      fontSize: 11,
+                                    }}
                                   >
                                     {initials}
                                   </Avatar>
@@ -876,7 +881,7 @@ function GlobalBilling() {
                               <TableCell align="right">
                                 <Typography
                                   variant="body2"
-                                  sx={{ color: '#059669', fontWeight: 500 }}
+                                  sx={{ color: 'success.dark', fontWeight: 500 }}
                                 >
                                   {fmtAmt(item.paid_amount)}
                                 </Typography>
@@ -913,9 +918,9 @@ function GlobalBilling() {
                                         size="small"
                                         onClick={() => handlePayment(item)}
                                         sx={{
-                                          bgcolor: '#ecfdf5',
-                                          color: '#059669',
-                                          '&:hover': { bgcolor: '#d1fae5' },
+                                          bgcolor: 'success.soft',
+                                          color: 'success.dark',
+                                          '&:hover': { bgcolor: 'success.softBorder' },
                                         }}
                                       >
                                         <CheckCircleIcon sx={{ fontSize: 16 }} />
@@ -927,7 +932,7 @@ function GlobalBilling() {
                                     </Typography>
                                   )
                                 ) : (
-                                  <CheckCircleIcon sx={{ fontSize: 18, color: '#059669' }} />
+                                  <CheckCircleIcon sx={{ fontSize: 18, color: 'success.dark' }} />
                                 )}
                               </TableCell>
                             </TableRow>
@@ -997,7 +1002,7 @@ function GlobalBilling() {
                       </Typography>
                     </Box>
                     {parseFloat(selectedItem?.paid_amount || 0) > 0 && (
-                      <Box sx={{ p: 2, bgcolor: '#ecfdf5', borderRadius: 2, flex: 1 }}>
+                      <Box sx={{ p: 2, bgcolor: 'success.soft', borderRadius: 2, flex: 1 }}>
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                           Already Paid
                         </Typography>
@@ -1009,7 +1014,7 @@ function GlobalBilling() {
                   </Stack>
                   {parseFloat(selectedItem?.insurance_portion || 0) > 0 && (
                     <Stack direction="row" spacing={2}>
-                      <Box sx={{ p: 2, bgcolor: '#eef2ff', borderRadius: 2, flex: 1 }}>
+                      <Box sx={{ p: 2, bgcolor: 'primary.soft', borderRadius: 2, flex: 1 }}>
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                           Insurance
                         </Typography>
@@ -1017,7 +1022,7 @@ function GlobalBilling() {
                           {fmtAmt(selectedItem?.insurance_portion)}
                         </Typography>
                       </Box>
-                      <Box sx={{ p: 2, bgcolor: '#f0fdf4', borderRadius: 2, flex: 1 }}>
+                      <Box sx={{ p: 2, bgcolor: 'success.soft', borderRadius: 2, flex: 1 }}>
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                           Patient Portion
                         </Typography>
@@ -1027,7 +1032,7 @@ function GlobalBilling() {
                       </Box>
                     </Stack>
                   )}
-                  <Box sx={{ p: 2, bgcolor: '#fef3c7', borderRadius: 2 }}>
+                  <Box sx={{ p: 2, bgcolor: 'warning.softBorder', borderRadius: 2 }}>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                       Remaining Balance
                     </Typography>

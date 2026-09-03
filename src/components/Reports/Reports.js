@@ -976,7 +976,7 @@ function Reports() {
                                         sx={{
                                           width: 32,
                                           height: 32,
-                                          bgcolor: '#f43f5e',
+                                          bgcolor: 'error.main',
                                           fontSize: 11,
                                           fontWeight: 600,
                                         }}
@@ -989,7 +989,7 @@ function Reports() {
                                     </Stack>
                                   </TableCell>
                                   <TableCell align="right">
-                                    <Typography fontWeight={700} sx={{ color: '#f43f5e' }}>
+                                    <Typography fontWeight={700} sx={{ color: 'error.main' }}>
                                       ${patient.balance.toFixed(2)}
                                     </Typography>
                                   </TableCell>
@@ -1477,7 +1477,7 @@ function Reports() {
             fontWeight={700}
             sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}
           >
-            <PeopleAltIcon sx={{ color: '#0ea5e9' }} /> Patients
+            <PeopleAltIcon sx={{ color: 'info.main' }} /> Patients
           </Typography>
           <Grid container spacing={2} sx={{ mb: 4 }}>
             <Grid size={{ xs: 12, md: 4 }}>
@@ -1551,7 +1551,7 @@ function Reports() {
             fontWeight={700}
             sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}
           >
-            <MedicalServicesIcon sx={{ color: '#8b5cf6' }} /> Procedures
+            <MedicalServicesIcon sx={{ color: 'primary.main' }} /> Procedures
           </Typography>
           <Grid container spacing={2} sx={{ mb: 2 }}>
             <Grid size={{ xs: 12, md: 4 }}>
@@ -1670,7 +1670,7 @@ function Reports() {
             fontWeight={700}
             sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}
           >
-            <AccountBalanceIcon sx={{ color: '#10b981' }} /> Payments
+            <AccountBalanceIcon sx={{ color: 'success.main' }} /> Payments
           </Typography>
           <Grid container spacing={2} sx={{ mb: 2 }}>
             <Grid size={{ xs: 6, md: 3 }}>

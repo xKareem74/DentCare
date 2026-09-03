@@ -319,7 +319,7 @@ function QuickActions({ patient, onActionComplete }) {
       <Dialog open={activeDialog === 'appointment'} onClose={handleClose} maxWidth="sm" fullWidth>
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
-            <EventIcon sx={{ color: '#667eea' }} />
+            <EventIcon sx={{ color: 'primary.main' }} />
             <span>Schedule Appointment</span>
           </Stack>
         </DialogTitle>
@@ -417,7 +417,12 @@ function QuickActions({ patient, onActionComplete }) {
             />
             {appointmentForm.procedure_code && (
               <Box
-                sx={{ p: 1, borderRadius: 1.5, bgcolor: '#f5f3ff', border: '1px solid #ede9fe' }}
+                sx={{
+                  p: 1,
+                  borderRadius: 1.5,
+                  bgcolor: 'primary.soft',
+                  border: '1px solid #ede9fe',
+                }}
               >
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Chip
@@ -427,7 +432,7 @@ function QuickActions({ patient, onActionComplete }) {
                       height: 20,
                       fontSize: 10,
                       fontWeight: 700,
-                      bgcolor: '#8b5cf6',
+                      bgcolor: 'primary.main',
                       color: 'white',
                     }}
                   />
@@ -460,7 +465,7 @@ function QuickActions({ patient, onActionComplete }) {
       <Dialog open={activeDialog === 'procedure'} onClose={handleClose} maxWidth="sm" fullWidth>
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
-            <HistoryIcon sx={{ color: '#10b981' }} />
+            <HistoryIcon sx={{ color: 'success.main' }} />
             <span>Record Completed Procedure</span>
           </Stack>
         </DialogTitle>
@@ -584,7 +589,7 @@ function QuickActions({ patient, onActionComplete }) {
       <Dialog open={activeDialog === 'prescription'} onClose={handleClose} maxWidth="sm" fullWidth>
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
-            <MedicationIcon sx={{ color: '#8b5cf6' }} />
+            <MedicationIcon sx={{ color: 'primary.main' }} />
             <span>New Prescription</span>
           </Stack>
         </DialogTitle>
@@ -685,7 +690,7 @@ function QuickActions({ patient, onActionComplete }) {
           <Button onClick={handleClose}>Cancel</Button>
           <Button
             variant="contained"
-            sx={{ bgcolor: '#8b5cf6', '&:hover': { bgcolor: '#7c3aed' } }}
+            sx={{ bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}
             onClick={handlePrescriptionSubmit}
           >
             Create Prescription
@@ -697,7 +702,7 @@ function QuickActions({ patient, onActionComplete }) {
       <Dialog open={activeDialog === 'billing'} onClose={handleClose} maxWidth="sm" fullWidth>
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
-            <ReceiptIcon sx={{ color: '#f59e0b' }} />
+            <ReceiptIcon sx={{ color: 'warning.main' }} />
             <span>Add Billing Item</span>
           </Stack>
         </DialogTitle>
@@ -739,7 +744,7 @@ function QuickActions({ patient, onActionComplete }) {
           <Button onClick={handleClose}>Cancel</Button>
           <Button
             variant="contained"
-            sx={{ bgcolor: '#f59e0b', '&:hover': { bgcolor: '#d97706' } }}
+            sx={{ bgcolor: 'warning.main', '&:hover': { bgcolor: 'warning.dark' } }}
             onClick={handleBillingSubmit}
           >
             Add Charge
@@ -751,7 +756,7 @@ function QuickActions({ patient, onActionComplete }) {
       <Dialog open={activeDialog === 'lab'} onClose={handleClose} maxWidth="sm" fullWidth>
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
-            <ScienceIcon sx={{ color: '#06b6d4' }} />
+            <ScienceIcon sx={{ color: 'secondary.main' }} />
             <span>New Lab Request</span>
           </Stack>
         </DialogTitle>
@@ -805,7 +810,7 @@ function QuickActions({ patient, onActionComplete }) {
           <Button onClick={handleClose}>Cancel</Button>
           <Button
             variant="contained"
-            sx={{ bgcolor: '#06b6d4', '&:hover': { bgcolor: '#0891b2' } }}
+            sx={{ bgcolor: 'secondary.main', '&:hover': { bgcolor: 'secondary.dark' } }}
             onClick={handleLabSubmit}
             disabled={!labForm.request_type}
           >

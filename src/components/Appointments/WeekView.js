@@ -188,7 +188,7 @@ function WeekView({
                       width: 6,
                       height: 6,
                       borderRadius: '50%',
-                      bgcolor: '#8b5cf6',
+                      bgcolor: 'primary.main',
                       mx: 'auto',
                       mt: 0.25,
                     }}
@@ -302,12 +302,12 @@ function WeekView({
                               width: 8,
                               height: 8,
                               borderRadius: '50%',
-                              bgcolor: '#ef4444',
+                              bgcolor: 'error.main',
                               flexShrink: 0,
                               ml: '-4px',
                             }}
                           />
-                          <Box sx={{ height: 2, bgcolor: '#ef4444', flex: 1 }} />
+                          <Box sx={{ height: 2, bgcolor: 'error.main', flex: 1 }} />
                         </Box>
                       </Box>
                     )}
@@ -421,7 +421,7 @@ function WeekView({
                                     sx={{
                                       fontSize: 10,
                                       fontWeight: 600,
-                                      color: '#334155',
+                                      color: 'text.primary',
                                       lineHeight: 1.2,
                                     }}
                                   >

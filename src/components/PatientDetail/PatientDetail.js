@@ -374,14 +374,14 @@ function PatientDetail() {
                         width: 18,
                         height: 18,
                         borderRadius: '50%',
-                        bgcolor: '#ef4444',
+                        bgcolor: 'error.main',
                         border: '2px solid white',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer',
                         zIndex: 2,
-                        '&:hover': { bgcolor: '#dc2626' },
+                        '&:hover': { bgcolor: 'error.dark' },
                       }}
                     >
                       <Typography
@@ -402,7 +402,7 @@ function PatientDetail() {
                       width: 18,
                       height: 18,
                       borderRadius: '50%',
-                      bgcolor: '#22c55e',
+                      bgcolor: 'success.main',
                       border: '2.5px solid white',
                       boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
                     }}
@@ -538,8 +538,8 @@ function PatientDetail() {
                   size="small"
                   sx={{
                     height: 28,
-                    bgcolor: '#fef3c7',
-                    color: '#b45309',
+                    bgcolor: 'warning.softBorder',
+                    color: 'warning.dark',
                     fontWeight: 700,
                     fontSize: 12,
                     border: '1px solid #fde68a',
@@ -600,7 +600,7 @@ function PatientDetail() {
               },
               '& .MuiTabs-scrollButtons': {
                 color: 'text.disabled',
-                '&:hover': { color: '#6366f1' },
+                '&:hover': { color: 'primary.main' },
               },
               '& .MuiTabs-flexContainer': {
                 gap: 0.25,
@@ -641,8 +641,8 @@ function PatientDetail() {
                       mx: 0.25,
                       transition: 'all 0.2s ease',
                       '&.Mui-selected': {
-                        color: '#6366f1',
-                        bgcolor: '#eef2ff',
+                        color: 'primary.main',
+                        bgcolor: 'primary.soft',
                       },
                       '&:hover': {
                         bgcolor: 'background.default',
@@ -672,9 +672,9 @@ function PatientDetail() {
                     mx: 0.25,
                     transition: 'all 0.2s ease',
                     '&.Mui-selected': {
-                      color: '#6366f1',
+                      color: 'primary.main',
                       fontWeight: 700,
-                      bgcolor: '#eef2ff',
+                      bgcolor: 'primary.soft',
                     },
                     '&:hover': {
                       bgcolor: 'background.default',

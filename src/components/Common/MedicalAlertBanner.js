@@ -53,7 +53,8 @@ export const parseAlertList = (value) =>
     .filter(Boolean);
 
 export const hasMedicalAlerts = (patient) =>
-  parseAlertList(patient?.allergies).length > 0 || parseAlertList(patient?.medical_alerts).length > 0;
+  parseAlertList(patient?.allergies).length > 0 ||
+  parseAlertList(patient?.medical_alerts).length > 0;
 
 /**
  * A patient whose allergy is still only written in the history paragraph is a
@@ -72,8 +73,8 @@ function MedicalAlertBanner({ patient, dense = false, sx }) {
     if (!hasUnstructuredAllergy(patient)) return null;
     return (
       <Alert severity="warning" variant="outlined" sx={{ borderRadius: 2, ...sx }}>
-        This patient&apos;s medical history mentions an allergy, but the Allergies field is
-        empty. Add it there so it shows as an alert wherever it matters.
+        This patient&apos;s medical history mentions an allergy, but the Allergies field is empty.
+        Add it there so it shows as an alert wherever it matters.
       </Alert>
     );
   }

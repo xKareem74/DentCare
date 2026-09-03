@@ -648,7 +648,10 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
       <div
         style={{
           position: 'relative',
-          background: 'background.paper',
+          // A raw style attribute, so this has to be a real colour: MUI only
+          // resolves a palette path inside sx, and as plain CSS it meant
+          // nothing, leaving this tooltip with no background at all.
+          background: COLORS.ui.bg,
           borderRadius: 10,
           padding: '10px 14px',
           boxShadow: '0 10px 40px rgba(0,0,0,0.15), 0 0 1px rgba(0,0,0,0.1)',

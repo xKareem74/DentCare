@@ -176,8 +176,8 @@ function TimeSlotGrid({
                   height: 22,
                   fontSize: 11,
                   fontWeight: 700,
-                  bgcolor: '#f5f3ff',
-                  color: '#7c3aed',
+                  bgcolor: 'primary.soft',
+                  color: 'primary.dark',
                   border: '1px solid #ddd6fe',
                 }}
               />
@@ -213,8 +213,8 @@ function TimeSlotGrid({
                     height: 22,
                     fontSize: 11,
                     fontWeight: 700,
-                    bgcolor: '#ecfdf5',
-                    color: '#059669',
+                    bgcolor: 'success.soft',
+                    color: 'success.dark',
                     border: '1px solid #a7f3d0',
                   }}
                 />
@@ -261,9 +261,9 @@ function TimeSlotGrid({
                   '&:hover':
                     duration !== preset
                       ? {
-                          bgcolor: '#f5f3ff',
+                          bgcolor: 'primary.soft',
                           borderColor: '#a78bfa',
-                          color: '#7c3aed',
+                          color: 'primary.dark',
                         }
                       : {},
                 }}
@@ -348,7 +348,7 @@ function TimeSlotGrid({
                             ? {
                                 borderColor: '#a78bfa',
                                 bgcolor: inRange ? '#ddd6fe' : '#f5f3ff',
-                                color: '#7c3aed',
+                                color: 'primary.dark',
                               }
                             : {},
                       }}

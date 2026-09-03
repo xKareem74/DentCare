@@ -209,8 +209,8 @@ export default function PatientReminders({ patientId, patient, onCountChange }) 
                         height: 20,
                         fontSize: 10,
                         fontWeight: 700,
-                        bgcolor: '#fef2f2',
-                        color: '#ef4444',
+                        bgcolor: 'error.soft',
+                        color: 'error.main',
                       }}
                     />
                   )}
@@ -222,8 +222,8 @@ export default function PatientReminders({ patientId, patient, onCountChange }) 
                         height: 20,
                         fontSize: 10,
                         fontWeight: 700,
-                        bgcolor: '#eff6ff',
-                        color: '#3b82f6',
+                        bgcolor: 'info.soft',
+                        color: 'info.main',
                       }}
                     />
                   )}
@@ -414,8 +414,8 @@ export default function PatientReminders({ patientId, patient, onCountChange }) 
                                         sx={{
                                           height: 18,
                                           fontSize: 10,
-                                          bgcolor: '#f0fdf4',
-                                          color: '#16a34a',
+                                          bgcolor: 'success.soft',
+                                          color: 'success.dark',
                                           fontWeight: 700,
                                         }}
                                       />
@@ -454,8 +454,8 @@ export default function PatientReminders({ patientId, patient, onCountChange }) 
                                           size="small"
                                           onClick={() => handleStatus(r.id, 'completed')}
                                           sx={{
-                                            color: '#16a34a',
-                                            '&:hover': { bgcolor: '#f0fdf4' },
+                                            color: 'success.dark',
+                                            '&:hover': { bgcolor: 'success.soft' },
                                           }}
                                         >
                                           <CheckCircleIcon fontSize="small" />
@@ -488,7 +488,7 @@ export default function PatientReminders({ patientId, patient, onCountChange }) 
                                         onClick={() => handleStatus(r.id, 'pending')}
                                         sx={{
                                           opacity: 0.5,
-                                          '&:hover': { opacity: 1, color: '#3b82f6' },
+                                          '&:hover': { opacity: 1, color: 'info.main' },
                                         }}
                                       >
                                         <AccessTimeIcon fontSize="small" />

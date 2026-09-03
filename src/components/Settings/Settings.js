@@ -846,11 +846,11 @@ function Settings() {
                     px: 1.5,
                     py: 0.9,
                     '&.Mui-selected': {
-                      bgcolor: '#f5f3ff',
-                      color: '#7c3aed',
-                      '& .MuiListItemIcon-root': { color: '#7c3aed' },
+                      bgcolor: 'primary.soft',
+                      color: 'primary.dark',
+                      '& .MuiListItemIcon-root': { color: 'primary.dark' },
                     },
-                    '&.Mui-selected:hover': { bgcolor: '#ede9fe' },
+                    '&.Mui-selected:hover': { bgcolor: 'primary.soft' },
                     '&:hover': { bgcolor: colors.neutral[50] },
                   }}
                 >
@@ -1359,9 +1359,9 @@ function Settings() {
                                     }}
                                   >
                                     {mode === 'dark' ? (
-                                      <DarkModeIcon sx={{ color: '#8b5cf6' }} />
+                                      <DarkModeIcon sx={{ color: 'primary.main' }} />
                                     ) : (
-                                      <LightModeIcon sx={{ color: '#f59e0b' }} />
+                                      <LightModeIcon sx={{ color: 'warning.main' }} />
                                     )}
                                   </Box>
                                   <Box>
@@ -1655,7 +1655,11 @@ function Settings() {
                                     label={tag}
                                     size="small"
                                     onDelete={() => handleDeleteTag(tag)}
-                                    sx={{ bgcolor: '#e0e7ff', color: '#4338ca', fontWeight: 500 }}
+                                    sx={{
+                                      bgcolor: 'primary.softBorder',
+                                      color: 'primary.dark',
+                                      fontWeight: 500,
+                                    }}
                                   />
                                 ))
                               )}
@@ -2542,7 +2546,7 @@ function Settings() {
       <Dialog open={restoreDialogOpen} onClose={handleRestoreCancel} maxWidth="sm" fullWidth>
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
-            <RestoreIcon sx={{ color: '#667eea' }} />
+            <RestoreIcon sx={{ color: 'primary.main' }} />
             <span>Restore Backup</span>
           </Stack>
         </DialogTitle>
@@ -2561,13 +2565,13 @@ function Settings() {
                 <Grid container spacing={2}>
                   <Grid size={6}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <CheckCircleIcon sx={{ fontSize: 16, color: '#10b981' }} />
+                      <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
                       <Typography variant="body2">{backupStats.patients} Patients</Typography>
                     </Stack>
                   </Grid>
                   <Grid size={6}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <CheckCircleIcon sx={{ fontSize: 16, color: '#10b981' }} />
+                      <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
                       <Typography variant="body2">
                         {backupStats.appointments} Appointments
                       </Typography>
@@ -2575,13 +2579,13 @@ function Settings() {
                   </Grid>
                   <Grid size={6}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <CheckCircleIcon sx={{ fontSize: 16, color: '#10b981' }} />
+                      <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
                       <Typography variant="body2">{backupStats.billing} Billing Items</Typography>
                     </Stack>
                   </Grid>
                   <Grid size={6}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <CheckCircleIcon sx={{ fontSize: 16, color: '#10b981' }} />
+                      <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
                       <Typography variant="body2">
                         {backupStats.treatmentPlans} Treatment Plans
                       </Typography>
@@ -2589,7 +2593,7 @@ function Settings() {
                   </Grid>
                   <Grid size={6}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <CheckCircleIcon sx={{ fontSize: 16, color: '#10b981' }} />
+                      <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
                       <Typography variant="body2">
                         {backupStats.prescriptions} Prescriptions
                       </Typography>

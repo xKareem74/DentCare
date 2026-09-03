@@ -483,7 +483,10 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
           {/* Added Medications List */}
           {medications.length > 0 && (
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, color: '#059669' }}>
+              <Typography
+                variant="subtitle2"
+                sx={{ mb: 1, fontWeight: 600, color: 'success.dark' }}
+              >
                 Added Medications ({medications.length})
               </Typography>
               <Stack spacing={1}>
@@ -531,7 +534,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
                             <Chip
                               label={`${med.duration} days`}
                               size="small"
-                              sx={{ height: 20, fontSize: 11, bgcolor: '#fef3c7' }}
+                              sx={{ height: 20, fontSize: 11, bgcolor: 'warning.softBorder' }}
                             />
                           </Stack>
                         </Box>
@@ -790,7 +793,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
             variant="contained"
             onClick={handleSubmit}
             disabled={medications.length === 0 && (!currentMed.medication || !currentMed.dosage)}
-            sx={{ bgcolor: '#8b5cf6', '&:hover': { bgcolor: '#7c3aed' } }}
+            sx={{ bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}
           >
             {isEditMode
               ? 'Save Changes'

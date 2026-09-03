@@ -62,13 +62,13 @@ const SectionHeader = ({ icon: Icon, label }) => (
         width: 28,
         height: 28,
         borderRadius: 1.5,
-        bgcolor: '#f5f3ff',
+        bgcolor: 'primary.soft',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <Icon sx={{ fontSize: 16, color: '#8b5cf6' }} />
+      <Icon sx={{ fontSize: 16, color: 'primary.main' }} />
     </Box>
     <Typography
       variant="subtitle2"
@@ -565,7 +565,9 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                   renderOption={(props, option) => (
                     <Box component="li" {...props} key={option.id}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
-                        <Avatar sx={{ width: 32, height: 32, bgcolor: '#8b5cf6', fontSize: 13 }}>
+                        <Avatar
+                          sx={{ width: 32, height: 32, bgcolor: 'primary.main', fontSize: 13 }}
+                        >
                           {option.first_name?.[0] || '?'}
                           {option.last_name?.[0] || ''}
                         </Avatar>
@@ -806,7 +808,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                     mt: 1.5,
                     p: 1.5,
                     borderRadius: 2,
-                    bgcolor: '#f5f3ff',
+                    bgcolor: 'primary.soft',
                     border: '1px solid #ede9fe',
                   }}
                 >
@@ -818,7 +820,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                         height: 22,
                         fontSize: 11,
                         fontWeight: 700,
-                        bgcolor: '#8b5cf6',
+                        bgcolor: 'primary.main',
                         color: 'white',
                       }}
                     />

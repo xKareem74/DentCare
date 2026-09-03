@@ -366,9 +366,9 @@ function Appointments() {
             fontSize: 12,
             fontWeight: 600,
             textTransform: 'none',
-            bgcolor: '#f0fdf4',
-            color: '#16a34a',
-            '&:hover': { bgcolor: '#dcfce7' },
+            bgcolor: 'success.soft',
+            color: 'success.dark',
+            '&:hover': { bgcolor: 'success.softBorder' },
           }}
         >
           Remind
@@ -413,10 +413,10 @@ function Appointments() {
               py: 0.5,
               fontSize: 12,
               fontWeight: 600,
-              bgcolor: '#ecfdf5',
-              color: '#059669',
+              bgcolor: 'success.soft',
+              color: 'success.dark',
               textTransform: 'none',
-              '&:hover': { bgcolor: '#d1fae5' },
+              '&:hover': { bgcolor: 'success.softBorder' },
             }}
           >
             Complete
@@ -431,10 +431,10 @@ function Appointments() {
               py: 0.5,
               fontSize: 12,
               fontWeight: 600,
-              bgcolor: '#fffbeb',
-              color: '#d97706',
+              bgcolor: 'warning.soft',
+              color: 'warning.dark',
               textTransform: 'none',
-              '&:hover': { bgcolor: '#fef3c7' },
+              '&:hover': { bgcolor: 'warning.softBorder' },
             }}
           >
             No-Show
@@ -449,10 +449,10 @@ function Appointments() {
               py: 0.5,
               fontSize: 12,
               fontWeight: 600,
-              bgcolor: '#fef2f2',
-              color: '#ef4444',
+              bgcolor: 'error.soft',
+              color: 'error.main',
               textTransform: 'none',
-              '&:hover': { bgcolor: '#fee2e2' },
+              '&:hover': { bgcolor: 'error.softBorder' },
             }}
           >
             Cancel
@@ -470,10 +470,10 @@ function Appointments() {
             py: 0.5,
             fontSize: 12,
             fontWeight: 600,
-            bgcolor: '#eff6ff',
-            color: '#3b82f6',
+            bgcolor: 'info.soft',
+            color: 'info.main',
             textTransform: 'none',
-            '&:hover': { bgcolor: '#dbeafe' },
+            '&:hover': { bgcolor: 'info.softBorder' },
           }}
         >
           Reschedule
@@ -490,10 +490,10 @@ function Appointments() {
             py: 0.5,
             fontSize: 12,
             fontWeight: 600,
-            bgcolor: '#f0fdf4',
-            color: '#16a34a',
+            bgcolor: 'success.soft',
+            color: 'success.dark',
             textTransform: 'none',
-            '&:hover': { bgcolor: '#dcfce7' },
+            '&:hover': { bgcolor: 'success.softBorder' },
           }}
         >
           Book Follow-Up
@@ -533,10 +533,10 @@ function Appointments() {
             py: 0.5,
             fontSize: 12,
             fontWeight: 600,
-            bgcolor: '#f5f3ff',
-            color: '#7c3aed',
+            bgcolor: 'primary.soft',
+            color: 'primary.dark',
             textTransform: 'none',
-            '&:hover': { bgcolor: '#ede9fe' },
+            '&:hover': { bgcolor: 'primary.soft' },
           }}
         >
           Patient
@@ -964,8 +964,8 @@ function Appointments() {
                                           height: 18,
                                           fontSize: 10,
                                           fontWeight: 700,
-                                          bgcolor: '#ecfdf5',
-                                          color: '#059669',
+                                          bgcolor: 'success.soft',
+                                          color: 'success.dark',
                                           flexShrink: 0,
                                         }}
                                       />
@@ -990,11 +990,11 @@ function Appointments() {
                                     py: 0.25,
                                     px: 1,
                                     borderRadius: 3,
-                                    bgcolor: '#ecfdf5',
-                                    color: '#059669',
+                                    bgcolor: 'success.soft',
+                                    color: 'success.dark',
                                     textTransform: 'none',
                                     minWidth: 0,
-                                    '&:hover': { bgcolor: '#d1fae5' },
+                                    '&:hover': { bgcolor: 'success.softBorder' },
                                   }}
                                 >
                                   Done
@@ -1011,11 +1011,11 @@ function Appointments() {
                                     py: 0.25,
                                     px: 1,
                                     borderRadius: 3,
-                                    bgcolor: '#fef2f2',
-                                    color: '#ef4444',
+                                    bgcolor: 'error.soft',
+                                    color: 'error.main',
                                     textTransform: 'none',
                                     minWidth: 0,
-                                    '&:hover': { bgcolor: '#fee2e2' },
+                                    '&:hover': { bgcolor: 'error.softBorder' },
                                   }}
                                 >
                                   Cancel
@@ -1046,11 +1046,11 @@ function Appointments() {
                                     py: 0.25,
                                     px: 1,
                                     borderRadius: 3,
-                                    bgcolor: '#eff6ff',
-                                    color: '#3b82f6',
+                                    bgcolor: 'info.soft',
+                                    color: 'info.main',
                                     textTransform: 'none',
                                     minWidth: 0,
-                                    '&:hover': { bgcolor: '#dbeafe' },
+                                    '&:hover': { bgcolor: 'info.softBorder' },
                                   }}
                                 >
                                   Reschedule
@@ -1278,8 +1278,8 @@ function Appointments() {
                                       sx={{
                                         height: 20,
                                         fontSize: 11,
-                                        bgcolor: '#ecfdf5',
-                                        color: '#059669',
+                                        bgcolor: 'success.soft',
+                                        color: 'success.dark',
                                       }}
                                     />
                                   )}
@@ -1359,9 +1359,9 @@ function Appointments() {
                                       fontWeight: 600,
                                       height: 22,
                                       fontSize: 11,
-                                      bgcolor: '#f5f3ff',
-                                      color: '#7c3aed',
-                                      '& .MuiChip-icon': { color: '#7c3aed' },
+                                      bgcolor: 'primary.soft',
+                                      color: 'primary.dark',
+                                      '& .MuiChip-icon': { color: 'primary.dark' },
                                     }}
                                   />
                                 </Tooltip>

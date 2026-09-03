@@ -243,7 +243,9 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     alignItems="center"
                                     sx={{ mt: 0.5 }}
                                   >
-                                    <MedicalServicesIcon sx={{ fontSize: 14, color: '#8b5cf6' }} />
+                                    <MedicalServicesIcon
+                                      sx={{ fontSize: 14, color: 'primary.main' }}
+                                    />
                                     <Typography
                                       variant="body2"
                                       color="text.secondary"
@@ -259,8 +261,8 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                         sx={{
                                           height: 18,
                                           fontSize: 10,
-                                          bgcolor: '#f0fdf4',
-                                          color: '#16a34a',
+                                          bgcolor: 'success.soft',
+                                          color: 'success.dark',
                                         }}
                                       />
                                     )}
@@ -281,7 +283,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                   <IconButton
                                     size="small"
                                     onClick={() => handleQuickStatusChange(apt, 'completed')}
-                                    sx={{ color: '#10b981' }}
+                                    sx={{ color: 'success.main' }}
                                   >
                                     <CheckCircleIcon fontSize="small" />
                                   </IconButton>
@@ -290,7 +292,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                   <IconButton
                                     size="small"
                                     onClick={() => handleQuickStatusChange(apt, 'no-show')}
-                                    sx={{ color: '#f59e0b' }}
+                                    sx={{ color: 'warning.main' }}
                                   >
                                     <PersonOffIcon fontSize="small" />
                                   </IconButton>
@@ -299,7 +301,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                   <IconButton
                                     size="small"
                                     onClick={() => handleQuickStatusChange(apt, 'cancelled')}
-                                    sx={{ color: '#ef4444' }}
+                                    sx={{ color: 'error.main' }}
                                   >
                                     <CancelIcon fontSize="small" />
                                   </IconButton>
@@ -369,7 +371,9 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     color="text.secondary"
                                     sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}
                                   >
-                                    <MedicalServicesIcon sx={{ fontSize: 12, color: '#8b5cf6' }} />
+                                    <MedicalServicesIcon
+                                      sx={{ fontSize: 12, color: 'primary.main' }}
+                                    />
                                     {apt.procedure_code && `${apt.procedure_code} - `}
                                     {apt.procedure_name}
                                     {apt.procedure_cost > 0 &&
@@ -394,7 +398,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     <IconButton
                                       size="small"
                                       onClick={() => handleQuickStatusChange(apt, 'scheduled')}
-                                      sx={{ color: '#3b82f6' }}
+                                      sx={{ color: 'info.main' }}
                                     >
                                       <PlayArrowIcon fontSize="small" />
                                     </IconButton>
@@ -405,7 +409,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     <IconButton
                                       size="small"
                                       onClick={onScheduleNew}
-                                      sx={{ color: '#16a34a' }}
+                                      sx={{ color: 'success.dark' }}
                                     >
                                       <EventRepeatIcon fontSize="small" />
                                     </IconButton>
@@ -416,7 +420,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     <IconButton
                                       size="small"
                                       onClick={() => onAddNote(apt.procedure_code)}
-                                      sx={{ color: '#8b5cf6' }}
+                                      sx={{ color: 'primary.main' }}
                                     >
                                       <NoteAltIcon fontSize="small" />
                                     </IconButton>

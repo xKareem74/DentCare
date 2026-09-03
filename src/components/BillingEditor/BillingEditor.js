@@ -283,11 +283,11 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                       border: 'none',
                       background: 'none',
                       cursor: 'pointer',
-                      color: '#0ea5e9',
+                      color: 'info.main',
                       fontSize: 11,
                       fontWeight: 600,
                       p: 0,
-                      '&:hover': { color: '#0284c7' },
+                      '&:hover': { color: 'info.dark' },
                     }}
                   >
                     <AutoFixHighIcon sx={{ fontSize: 14 }} />

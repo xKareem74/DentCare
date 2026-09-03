@@ -98,13 +98,13 @@ function MonthlyChart({ months }) {
             </Box>
             <Stack direction="row" spacing={2}>
               <Stack direction="row" spacing={0.75} alignItems="center">
-                <Box sx={{ width: 12, height: 12, borderRadius: 1, bgcolor: '#6366f1' }} />
+                <Box sx={{ width: 12, height: 12, borderRadius: 1, bgcolor: 'primary.main' }} />
                 <Typography variant="caption" color="text.secondary">
                   Billed
                 </Typography>
               </Stack>
               <Stack direction="row" spacing={0.75} alignItems="center">
-                <Box sx={{ width: 12, height: 12, borderRadius: 1, bgcolor: '#10b981' }} />
+                <Box sx={{ width: 12, height: 12, borderRadius: 1, bgcolor: 'success.main' }} />
                 <Typography variant="caption" color="text.secondary">
                   Collected
                 </Typography>
@@ -217,7 +217,7 @@ function MonthRow({ month, onExport }) {
           </Typography>
         </TableCell>
         <TableCell align="right">
-          <Typography variant="body2" fontWeight={600} sx={{ color: '#059669' }}>
+          <Typography variant="body2" fontWeight={600} sx={{ color: 'success.dark' }}>
             {fmtAmt(month.collected)}
           </Typography>
         </TableCell>
@@ -383,7 +383,7 @@ function MonthRow({ month, onExport }) {
                             </Typography>
                           </TableCell>
                           <TableCell align="right">
-                            <Typography variant="body2" sx={{ color: '#059669' }}>
+                            <Typography variant="body2" sx={{ color: 'success.dark' }}>
                               {fmtAmt(item.paid_amount)}
                             </Typography>
                           </TableCell>

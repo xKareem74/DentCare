@@ -72,9 +72,9 @@ export function AppearanceCard() {
                     }}
                   >
                     {mode === 'dark' ? (
-                      <DarkModeIcon sx={{ color: '#8b5cf6' }} />
+                      <DarkModeIcon sx={{ color: 'primary.main' }} />
                     ) : (
-                      <LightModeIcon sx={{ color: '#f59e0b' }} />
+                      <LightModeIcon sx={{ color: 'warning.main' }} />
                     )}
                   </Box>
                   <Box>

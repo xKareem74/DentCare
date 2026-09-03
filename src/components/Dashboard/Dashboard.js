@@ -581,7 +581,12 @@ function Dashboard() {
           return (
             <motion.div variants={itemVariants}>
               <Card
-                sx={{ borderRadius: 3, border: '1px solid #fde68a', bgcolor: '#fffbeb', mb: 2 }}
+                sx={{
+                  borderRadius: 3,
+                  border: '1px solid #fde68a',
+                  bgcolor: 'warning.soft',
+                  mb: 2,
+                }}
               >
                 <CardContent sx={{ p: 0 }}>
                   <Stack
@@ -596,7 +601,7 @@ function Dashboard() {
                           width: 32,
                           height: 32,
                           borderRadius: 2,
-                          bgcolor: '#f59e0b',
+                          bgcolor: 'warning.main',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -610,7 +615,7 @@ function Dashboard() {
                           {overdueList.length > 0 && (
                             <Typography
                               component="span"
-                              sx={{ ml: 1, fontSize: 11, fontWeight: 700, color: '#ef4444' }}
+                              sx={{ ml: 1, fontSize: 11, fontWeight: 700, color: 'error.main' }}
                             >
                               · {overdueList.length} overdue
                             </Typography>
@@ -625,12 +630,12 @@ function Dashboard() {
                       size="small"
                       endIcon={<ArrowForwardIcon sx={{ fontSize: 13 }} />}
                       onClick={() => navigate('/reminders')}
-                      sx={{ color: '#92400e', fontSize: 12, textTransform: 'none' }}
+                      sx={{ color: 'warning.dark', fontSize: 12, textTransform: 'none' }}
                     >
                       View All
                     </Button>
                   </Stack>
-                  <Divider sx={{ borderColor: '#fde68a' }} />
+                  <Divider sx={{ borderColor: 'warning.softBorder' }} />
                   <Stack spacing={0}>
                     {displayList.map((r, i) => {
                       const isOverdue = r.due_date < today;
@@ -682,7 +687,7 @@ function Dashboard() {
                               <Tooltip title="Mark done">
                                 <IconButton
                                   size="small"
-                                  sx={{ color: '#16a34a' }}
+                                  sx={{ color: 'success.dark' }}
                                   onClick={() => {
                                     updateReminderStatus(r.id, 'completed');
                                     setPendingReminders((prev) =>
@@ -718,7 +723,7 @@ function Dashboard() {
                                     minWidth: 0,
                                     px: 1,
                                     fontSize: 11,
-                                    color: '#92400e',
+                                    color: 'warning.dark',
                                     textTransform: 'none',
                                   }}
                                 >
@@ -737,7 +742,7 @@ function Dashboard() {
                           <Typography
                             component="span"
                             variant="caption"
-                            sx={{ color: '#92400e', cursor: 'pointer', fontWeight: 600 }}
+                            sx={{ color: 'warning.dark', cursor: 'pointer', fontWeight: 600 }}
                             onClick={() => navigate('/reminders')}
                           >
                             View all
@@ -959,8 +964,8 @@ function Dashboard() {
                                       height: 18,
                                       fontSize: 10,
                                       fontWeight: 700,
-                                      bgcolor: '#ecfdf5',
-                                      color: '#059669',
+                                      bgcolor: 'success.soft',
+                                      color: 'success.dark',
                                       flexShrink: 0,
                                     }}
                                   />
@@ -984,11 +989,11 @@ function Dashboard() {
                                   py: 0.25,
                                   px: 1,
                                   borderRadius: 3,
-                                  bgcolor: '#ecfdf5',
-                                  color: '#059669',
+                                  bgcolor: 'success.soft',
+                                  color: 'success.dark',
                                   textTransform: 'none',
                                   minWidth: 0,
-                                  '&:hover': { bgcolor: '#d1fae5' },
+                                  '&:hover': { bgcolor: 'success.softBorder' },
                                 }}
                               >
                                 Done
@@ -1005,11 +1010,11 @@ function Dashboard() {
                                   py: 0.25,
                                   px: 1,
                                   borderRadius: 3,
-                                  bgcolor: '#fef2f2',
-                                  color: '#ef4444',
+                                  bgcolor: 'error.soft',
+                                  color: 'error.main',
                                   textTransform: 'none',
                                   minWidth: 0,
-                                  '&:hover': { bgcolor: '#fee2e2' },
+                                  '&:hover': { bgcolor: 'error.softBorder' },
                                 }}
                               >
                                 Cancel
@@ -1030,11 +1035,11 @@ function Dashboard() {
                                   py: 0.25,
                                   px: 1,
                                   borderRadius: 3,
-                                  bgcolor: '#eff6ff',
-                                  color: '#3b82f6',
+                                  bgcolor: 'info.soft',
+                                  color: 'info.main',
                                   textTransform: 'none',
                                   minWidth: 0,
-                                  '&:hover': { bgcolor: '#dbeafe' },
+                                  '&:hover': { bgcolor: 'info.softBorder' },
                                 }}
                               >
                                 Reschedule

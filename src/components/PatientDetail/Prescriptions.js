@@ -725,8 +725,8 @@ Please take medications as prescribed.`;
                         onChange={() => toggleSelectItem(item.id)}
                         sx={{
                           p: 0,
-                          color: '#8b5cf6',
-                          '&.Mui-checked': { color: '#8b5cf6' },
+                          color: 'primary.main',
+                          '&.Mui-checked': { color: 'primary.main' },
                         }}
                       />
                     )}
@@ -768,8 +768,8 @@ Please take medications as prescribed.`;
                             label="Active"
                             size="small"
                             sx={{
-                              bgcolor: '#dcfce7',
-                              color: '#16a34a',
+                              bgcolor: 'success.softBorder',
+                              color: 'success.dark',
                               fontWeight: 500,
                               fontSize: 11,
                               height: 22,
@@ -797,8 +797,8 @@ Please take medications as prescribed.`;
                               label="Interaction"
                               size="small"
                               sx={{
-                                bgcolor: '#fef3c7',
-                                color: '#b45309',
+                                bgcolor: 'warning.softBorder',
+                                color: 'warning.dark',
                                 fontWeight: 500,
                                 fontSize: 11,
                                 height: 22,
@@ -819,8 +819,8 @@ Please take medications as prescribed.`;
                           label={item.dosage}
                           size="small"
                           sx={{
-                            bgcolor: '#f0fdf4',
-                            color: '#16a34a',
+                            bgcolor: 'success.soft',
+                            color: 'success.dark',
                             fontWeight: 500,
                             fontSize: 11,
                           }}
@@ -829,8 +829,8 @@ Please take medications as prescribed.`;
                           label={item.frequency}
                           size="small"
                           sx={{
-                            bgcolor: '#eff6ff',
-                            color: '#2563eb',
+                            bgcolor: 'info.soft',
+                            color: 'info.dark',
                             fontWeight: 500,
                             fontSize: 11,
                           }}
@@ -894,7 +894,7 @@ Please take medications as prescribed.`;
                       </Tooltip>
                       <Tooltip title="Save as PDF">
                         <IconButton size="small" onClick={() => handleDownloadPDF([item])}>
-                          <PictureAsPdfIcon fontSize="small" sx={{ color: '#ef4444' }} />
+                          <PictureAsPdfIcon fontSize="small" sx={{ color: 'error.main' }} />
                         </IconButton>
                       </Tooltip>
                       <Tooltip title="Share via WhatsApp">

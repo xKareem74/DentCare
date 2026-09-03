@@ -155,8 +155,8 @@ export default function Login() {
               />
               {capsLock && (
                 <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.75, px: 0.5 }}>
-                  <WarningAmberIcon sx={{ fontSize: 14, color: '#d97706' }} />
-                  <Typography variant="caption" sx={{ color: '#d97706', fontWeight: 500 }}>
+                  <WarningAmberIcon sx={{ fontSize: 14, color: 'warning.dark' }} />
+                  <Typography variant="caption" sx={{ color: 'warning.dark', fontWeight: 500 }}>
                     Caps Lock is on
                   </Typography>
                 </Stack>

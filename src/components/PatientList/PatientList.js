@@ -1060,7 +1060,7 @@ function PatientList() {
           >
             <IconButton size="small" onClick={handleSelectAll}>
               {selectedIds.size === paginatedPatients.length && paginatedPatients.length > 0 ? (
-                <CheckBoxIcon fontSize="small" sx={{ color: '#6366f1' }} />
+                <CheckBoxIcon fontSize="small" sx={{ color: 'primary.main' }} />
               ) : (
                 <CheckBoxOutlineBlankIcon fontSize="small" />
               )}
@@ -1360,7 +1360,7 @@ function PatientList() {
                     label={option}
                     size="small"
                     {...getTagProps({ index })}
-                    sx={{ bgcolor: '#e0e7ff', color: '#4338ca' }}
+                    sx={{ bgcolor: 'primary.softBorder', color: 'primary.dark' }}
                   />
                 ))
               }
@@ -1408,7 +1408,7 @@ function PatientList() {
       >
         <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
           <Stack direction="row" alignItems="center" spacing={1}>
-            <LocalOfferIcon sx={{ color: '#7c3aed' }} />
+            <LocalOfferIcon sx={{ color: 'primary.dark' }} />
             <span>
               Add Tag to {selectedIds.size} Patient{selectedIds.size !== 1 ? 's' : ''}
             </span>
@@ -1427,7 +1427,7 @@ function PatientList() {
                   key={option}
                   label={option}
                   size="small"
-                  sx={{ bgcolor: '#f5f3ff', color: '#7c3aed' }}
+                  sx={{ bgcolor: 'primary.soft', color: 'primary.dark' }}
                   {...getTagProps({ index })}
                 />
               ))
@@ -1450,7 +1450,7 @@ function PatientList() {
             variant="contained"
             disabled={bulkTagSelection.length === 0}
             onClick={handleBulkAddTag}
-            sx={{ bgcolor: '#7c3aed', '&:hover': { bgcolor: '#6d28d9' } }}
+            sx={{ bgcolor: 'primary.dark', '&:hover': { bgcolor: '#6d28d9' } }}
           >
             Apply Tags
           </Button>

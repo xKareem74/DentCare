@@ -291,12 +291,12 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                bgcolor: '#f5f3ff',
-                '&:hover': { bgcolor: '#ede9fe', borderColor: '#818cf8' },
+                bgcolor: 'primary.soft',
+                '&:hover': { bgcolor: 'primary.soft', borderColor: 'primary.light' },
                 transition: 'all 0.15s',
               }}
             >
-              <UploadFileIcon sx={{ fontSize: 40, color: '#6366f1', mb: 1 }} />
+              <UploadFileIcon sx={{ fontSize: 40, color: 'primary.main', mb: 1 }} />
               <Typography variant="caption" color="primary" fontWeight={600}>
                 Click to select
               </Typography>
@@ -438,7 +438,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
         {/* ── Import Result ── */}
         {importResult && (
           <Stack spacing={2} alignItems="center" sx={{ py: 4 }}>
-            <CheckCircleOutlineIcon sx={{ fontSize: 64, color: '#22c55e' }} />
+            <CheckCircleOutlineIcon sx={{ fontSize: 64, color: 'success.main' }} />
             <Typography variant="h6" fontWeight={700}>
               Import Complete
             </Typography>
