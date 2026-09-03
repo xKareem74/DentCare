@@ -77,6 +77,9 @@ const datePresets = [
 // Use enhanced animations from theme
 const containerVariants = animations.container;
 const itemVariants = animations.item;
+// Panels revealed by a tab click mount after the page's entrance animation
+// has run, so they must animate themselves in. See theme.js.
+const itemOnMount = animations.itemOnMount;
 
 function Reports() {
   const [activeTab, setActiveTab] = useState(0);
@@ -1011,7 +1014,7 @@ function Reports() {
 
       {/* Production Report Tab */}
       {activeTab === 1 && (
-        <motion.div variants={itemVariants}>
+        <motion.div {...itemOnMount}>
           <Card sx={{ borderRadius: 3 }}>
             <CardContent sx={{ p: 0 }}>
               <Box sx={{ p: 2.5, borderBottom: `1px solid ${colors.neutral[200]}` }}>
@@ -1200,7 +1203,7 @@ function Reports() {
 
       {/* Collections Report Tab */}
       {activeTab === 2 && (
-        <motion.div variants={itemVariants}>
+        <motion.div {...itemOnMount}>
           <Card sx={{ borderRadius: 3 }}>
             <CardContent sx={{ p: 0 }}>
               <Box sx={{ p: 2.5, borderBottom: `1px solid ${colors.neutral[200]}` }}>
@@ -1361,7 +1364,7 @@ function Reports() {
 
       {/* Monthly Summary Tab */}
       {activeTab === 3 && (
-        <motion.div variants={itemVariants}>
+        <motion.div {...itemOnMount}>
           {/* Month Picker */}
           <Paper
             elevation={0}

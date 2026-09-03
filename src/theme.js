@@ -1122,6 +1122,22 @@ const itemVariants = {
   },
 };
 
+// For blocks that appear only after data loads.
+//
+// A child using `variants` inherits its animation from the parent container.
+// That works when it is present for the parent's hidden -> visible run, but a
+// block rendered later — an alert that appears once a query comes back — mounts
+// after that run has finished, so nothing drives it out of `hidden`. It stays
+// at opacity 0 while still taking up space: an empty band on the page.
+//
+// These are self-contained initial/animate props, so a block animates itself in
+// whenever it happens to mount.
+const itemOnMountProps = {
+  initial: { opacity: 0, y: 20 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.15, ease: easings.snappy },
+};
+
 // Slide animations
 const slideVariants = {
   left: {
@@ -1300,6 +1316,7 @@ const animations = {
   scale: scaleVariants,
   statCard: statCardVariants,
   header: headerVariants,
+  itemOnMount: itemOnMountProps,
   tableRow: tableRowVariants,
   modal: modalVariants,
   fab: fabVariants,

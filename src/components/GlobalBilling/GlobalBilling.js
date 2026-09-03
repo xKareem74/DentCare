@@ -72,6 +72,9 @@ import ConfirmDialog from '../Common/ConfirmDialog';
 
 const containerVariants = animations.container;
 const itemVariants = animations.item;
+// Panels revealed by a tab click mount after the page's entrance animation
+// has run, so they must animate themselves in. See theme.js.
+const itemOnMount = animations.itemOnMount;
 
 const _d = new Date();
 const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
@@ -475,7 +478,7 @@ function GlobalBilling() {
 
       {/* Monthly breakdown tab */}
       {tab === 1 && (
-        <motion.div variants={itemVariants}>
+        <motion.div {...itemOnMount}>
           <MonthlyBreakdown items={items} />
         </motion.div>
       )}

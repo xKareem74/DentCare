@@ -67,6 +67,9 @@ import { useDataSync } from '../../hooks/useDataSync';
 // Use enhanced animations from theme
 const containerVariants = animations.container;
 const itemVariants = animations.item;
+// Blocks that appear only once data arrives animate themselves in; inheriting
+// from the container leaves them stuck at opacity 0. See theme.js.
+const itemOnMount = animations.itemOnMount;
 const headerVariants = animations.header;
 
 function Dashboard() {
@@ -482,7 +485,7 @@ function Dashboard() {
 
       {/* Alerts */}
       {lowStockItems.length > 0 && (
-        <motion.div variants={itemVariants}>
+        <motion.div {...itemOnMount}>
           <Alert
             severity="warning"
             sx={{
@@ -505,7 +508,7 @@ function Dashboard() {
         </motion.div>
       )}
       {pendingLabRequests > 0 && (
-        <motion.div variants={itemVariants}>
+        <motion.div {...itemOnMount}>
           <Alert
             severity="info"
             sx={{
@@ -527,7 +530,7 @@ function Dashboard() {
         </motion.div>
       )}
       {overdueBalances.patientCount > 0 && (
-        <motion.div variants={itemVariants}>
+        <motion.div {...itemOnMount}>
           <Alert
             severity="error"
             sx={{
@@ -577,7 +580,7 @@ function Dashboard() {
           if (displayList.length === 0) return null;
           const totalCount = pendingReminders.length;
           return (
-            <motion.div variants={itemVariants}>
+            <motion.div {...itemOnMount}>
               <Card
                 sx={{
                   borderRadius: 3,
