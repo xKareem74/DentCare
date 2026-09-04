@@ -1045,7 +1045,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                         color="text.secondary"
                         sx={{ mt: 0.5, display: 'block' }}
                       >
-                        Auto-filled from procedure cost: ${form.procedure_cost}
+                        Suggested from the procedure price. Change it if the bill differs.
                       </Typography>
                     )}
                   </Collapse>

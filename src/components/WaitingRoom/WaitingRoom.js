@@ -23,13 +23,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { gradients } from '../../theme';
 import { parseAlertList } from '../Common/MedicalAlertBanner';
 import EmptyState from '../Common/EmptyState';
-import {
-  getWaitingRoomAsync,
-  setAppointmentArrivalAsync,
-  updateAppointmentAsync,
-  updatePatient,
-  reportWriteFailure,
-} from '../../services/database';
+import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
+import { getWaitingRoomAsync, setAppointmentArrivalAsync } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
 
 /**
@@ -144,21 +139,10 @@ function WaitingRoom() {
     }
   };
 
-  const complete = async (apt) => {
-    setRows((prev) =>
-      prev.map((row) => (row.id === apt.id ? { ...row, status: 'completed' } : row))
-    );
-    try {
-      await updateAppointmentAsync(apt.id, { ...apt, status: 'completed' });
-      // Every other route to 'completed' stamps this, and recall is driven off
-      // it — without this, a patient seen through the waiting room never
-      // becomes due for a check-up again.
-      updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
-    } catch (e) {
-      reportWriteFailure('completeAppointment', e);
-      load();
-    }
-  };
+  // Completing goes through the shared dialog, which owns the status change,
+  // the last_visit stamp and the optional charge — so the waiting room bills
+  // on the same terms as every other route.
+  const [completeTarget, setCompleteTarget] = useState(null);
 
   const grouped = COLUMNS.reduce((acc, col) => {
     acc[col.key] = rows.filter((row) => stageOf(row) === col.key);
@@ -304,7 +288,7 @@ function WaitingRoom() {
                       variant="contained"
                       color="success"
                       startIcon={<CheckCircleIcon />}
-                      onClick={() => complete(apt)}
+                      onClick={() => setCompleteTarget(apt)}
                     >
                       Done
                     </Button>
@@ -459,6 +443,18 @@ function WaitingRoom() {
             })}
           </Stack>
         )}
+
+        <CompleteAppointmentDialog
+          open={Boolean(completeTarget)}
+          appointment={completeTarget}
+          patientName={
+            completeTarget
+              ? `${completeTarget.first_name || ''} ${completeTarget.last_name || ''}`.trim()
+              : ''
+          }
+          onClose={() => setCompleteTarget(null)}
+          onCompleted={load}
+        />
       </Box>
     </motion.div>
   );

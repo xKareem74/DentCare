@@ -253,7 +253,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     </Typography>
                                     {apt.procedure_cost > 0 && (
                                       <Chip
-                                        label={`${currencySymbol()}${apt.procedure_cost}`}
+                                        label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
                                         size="small"
                                         sx={{
                                           height: 18,
@@ -374,7 +374,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     {apt.procedure_code && `${apt.procedure_code} - `}
                                     {apt.procedure_name}
                                     {apt.procedure_cost > 0 &&
-                                      ` (${currencySymbol()}${apt.procedure_cost})`}
+                                      ` (est. ${currencySymbol()}${apt.procedure_cost})`}
                                   </Typography>
                                 )}
                               </Box>

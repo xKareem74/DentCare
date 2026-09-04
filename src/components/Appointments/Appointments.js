@@ -50,7 +50,6 @@ import {
   getPatientsAsync,
   updateAppointmentAsync,
   toggleAppointmentConfirmedAsync,
-  updatePatient,
   getProcedureTemplatesAsync,
   getProvidersAsync,
   getWaitlistCountAsync,
@@ -59,6 +58,7 @@ import { getColorByProcedureCode, registerProcedureColors } from '../../data/pro
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import AppointmentEditor from './AppointmentEditor';
 import RemindDialog from './RemindDialog';
+import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import WaitlistDialog from './WaitlistDialog';
 import DateRangeIcon from '@mui/icons-material/DateRange';
 import CalendarView from './CalendarView';
@@ -125,6 +125,7 @@ function Appointments() {
   // list already in memory should not re-query the database.
   const [providerFilter, setProviderFilter] = useState('all');
   const [waitlistCount, setWaitlistCount] = useState(0);
+  const [completeTarget, setCompleteTarget] = useState(null);
   // null = closed. { offeredSlot } when a cancellation just freed time.
   const [waitlistView, setWaitlistView] = useState(null);
 
@@ -200,12 +201,14 @@ function Appointments() {
   // Quick status change handler
   const handleQuickStatusChange = async (apt, newStatus, event) => {
     if (event) event.stopPropagation();
+    // Completing goes through the shared dialog so it offers a charge here
+    // exactly as it does in the editor.
+    if (newStatus === 'completed') {
+      setCompleteTarget(apt);
+      return;
+    }
     try {
       await updateAppointmentAsync(apt.id, { ...apt, status: newStatus });
-      // Update last_visit when completing an appointment
-      if (newStatus === 'completed') {
-        updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
-      }
       loadData();
 
       // A cancellation frees real time. Offer it to whoever is waiting rather
@@ -958,7 +961,7 @@ function Appointments() {
                                     </Typography>
                                     {apt.procedure_cost > 0 && (
                                       <Chip
-                                        label={`${currencySymbol()}${apt.procedure_cost}`}
+                                        label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
                                         size="small"
                                         sx={{
                                           height: 18,
@@ -1272,7 +1275,7 @@ function Appointments() {
                                   </Typography>
                                   {apt.procedure_cost > 0 && (
                                     <Chip
-                                      label={`${currencySymbol()}${apt.procedure_cost}`}
+                                      label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
                                       size="small"
                                       sx={{
                                         height: 20,
@@ -1404,6 +1407,20 @@ function Appointments() {
         patients={patients}
         offeredSlot={waitlistView?.offeredSlot}
         onBook={handleBookFromWaitlist}
+      />
+
+      <CompleteAppointmentDialog
+        open={Boolean(completeTarget)}
+        appointment={completeTarget}
+        patientName={
+          completeTarget
+            ? `${patientsMap[completeTarget.patient_id]?.first_name || ''} ${
+                patientsMap[completeTarget.patient_id]?.last_name || ''
+              }`.trim()
+            : ''
+        }
+        onClose={() => setCompleteTarget(null)}
+        onCompleted={loadData}
       />
 
       <RemindDialog

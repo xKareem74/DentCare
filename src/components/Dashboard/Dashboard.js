@@ -51,7 +51,6 @@ import {
   getWeeklyRevenueAsync,
   getProcedureTemplatesAsync,
   updateAppointmentAsync,
-  updatePatient,
   getAllBillingItemsAsync,
   getOverdueBillingPatientsAsync,
   getAllPendingRemindersAsync,
@@ -60,6 +59,7 @@ import {
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { getColorByProcedureCode, registerProcedureColors } from '../../data/procedures';
 import StatCard from './StatCard';
+import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import ActivityFeed from './ActivityFeed';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -96,6 +96,7 @@ function Dashboard() {
   const [recentActivities, setRecentActivities] = useState([]);
   const [overdueBalances, setOverdueBalances] = useState({ patientCount: 0, totalAmount: 0 });
   const [statusConfirm, setStatusConfirm] = useState({ open: false, apt: null, newStatus: null });
+  const [completeTarget, setCompleteTarget] = useState(null);
   const [pendingReminders, setPendingReminders] = useState([]);
 
   const loadData = async () => {
@@ -239,6 +240,10 @@ function Dashboard() {
   // Quick status change — ask for confirmation first
   const handleQuickStatusChange = (apt, newStatus, event) => {
     if (event) event.stopPropagation();
+    if (newStatus === 'completed') {
+      setCompleteTarget(apt);
+      return;
+    }
     setStatusConfirm({ open: true, apt, newStatus });
   };
 
@@ -247,9 +252,6 @@ function Dashboard() {
     setStatusConfirm({ open: false, apt: null, newStatus: null });
     try {
       await updateAppointmentAsync(apt.id, { ...apt, status: newStatus });
-      if (newStatus === 'completed') {
-        updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
-      }
       loadData();
     } catch (e) {
       console.error('Failed to update status:', e);
@@ -958,7 +960,7 @@ function Dashboard() {
                                 </Typography>
                                 {apt.procedure_cost > 0 && (
                                   <Chip
-                                    label={`${currencySymbol()}${apt.procedure_cost}`}
+                                    label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
                                     size="small"
                                     sx={{
                                       height: 18,
@@ -1078,6 +1080,20 @@ function Dashboard() {
         }
         onConfirm={confirmStatusChange}
         onCancel={() => setStatusConfirm({ open: false, apt: null, newStatus: null })}
+      />
+
+      <CompleteAppointmentDialog
+        open={Boolean(completeTarget)}
+        appointment={completeTarget}
+        patientName={
+          completeTarget
+            ? `${patientsMap[completeTarget.patient_id]?.first_name || ''} ${
+                patientsMap[completeTarget.patient_id]?.last_name || ''
+              }`.trim()
+            : ''
+        }
+        onClose={() => setCompleteTarget(null)}
+        onCompleted={loadData}
       />
     </motion.div>
   );

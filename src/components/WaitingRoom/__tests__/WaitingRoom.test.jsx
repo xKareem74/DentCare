@@ -52,12 +52,14 @@ const mockGetWaitingRoom = jest.fn();
 const mockSetArrival = jest.fn();
 const mockUpdateAppointment = jest.fn();
 const mockUpdatePatient = jest.fn();
+const mockAddBilling = jest.fn();
 
 jest.mock('../../../services/database', () => ({
   getWaitingRoomAsync: (...a) => mockGetWaitingRoom(...a),
   setAppointmentArrivalAsync: (...a) => mockSetArrival(...a),
   updateAppointmentAsync: (...a) => mockUpdateAppointment(...a),
   updatePatient: (...a) => mockUpdatePatient(...a),
+  addBillingItemAsync: (...a) => mockAddBilling(...a),
   reportWriteFailure: jest.fn(),
 }));
 
@@ -75,6 +77,7 @@ beforeEach(() => {
   mockGetWaitingRoom.mockResolvedValue(rows);
   mockSetArrival.mockResolvedValue({});
   mockUpdateAppointment.mockResolvedValue({});
+  mockAddBilling.mockResolvedValue(1);
 });
 
 describe('<WaitingRoom />', () => {
@@ -115,19 +118,46 @@ describe('<WaitingRoom />', () => {
   });
 
   // Recall is driven off last_visit, and this is the route to 'completed' that
-  // once forgot to stamp it.
-  it('stamps last_visit when a visit is completed', async () => {
+  // once forgot to stamp it. Completing now goes through the shared dialog,
+  // which owns the stamp and the optional charge.
+  it('asks before completing, and never bills on its own', async () => {
     mockGetWaitingRoom.mockResolvedValue([{ ...rows[1], seated_at: minutesAgo(5) }]);
     renderRoom();
     await waitFor(() => expect(screen.getByText('David Nguyen')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /done/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
+    await waitFor(() => expect(screen.getByText('Complete appointment')).toBeInTheDocument());
+    // Nothing has happened yet.
+    expect(mockUpdateAppointment).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /mark complete/i }));
     await waitFor(() => expect(mockUpdatePatient).toHaveBeenCalledWith(12, { last_visit: today }));
     expect(mockUpdateAppointment).toHaveBeenCalledWith(
       2,
-      expect.objectContaining({
-        status: 'completed',
-      })
+      expect.objectContaining({ status: 'completed' })
     );
+    // The charge box was left unticked, so no bill.
+    expect(mockAddBilling).not.toHaveBeenCalled();
+  });
+
+  it('raises a charge only when the box is ticked', async () => {
+    mockGetWaitingRoom.mockResolvedValue([
+      { ...rows[1], seated_at: minutesAgo(5), procedure_name: 'Cleaning', procedure_cost: 500 },
+    ]);
+    renderRoom();
+    await waitFor(() => expect(screen.getByText('David Nguyen')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
+    await waitFor(() => expect(screen.getByText('Complete appointment')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /complete and charge/i }));
+
+    await waitFor(() => expect(mockAddBilling).toHaveBeenCalled());
+    const [patientId, item] = mockAddBilling.mock.calls[0];
+    expect(patientId).toBe(12);
+    // Pre-filled from the procedure price, and describing what it is for.
+    expect(item.amount).toBe(500);
+    expect(item.description).toContain('Cleaning');
   });
 
   it('offers an empty state when nothing is booked', async () => {
