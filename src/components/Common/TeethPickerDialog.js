@@ -19,6 +19,25 @@ const ALL_TEETH = [
   41, 42, 43, 44, 45, 46, 47, 48,
 ];
 
+// Every condition the chart can paint. The legend listed four of these while
+// CONDITION_COLORS defines eight, so a root-canalled or extracted tooth showed
+// a colour with nothing to explain it. Driven from the same source now, so the
+// two cannot drift.
+const LEGEND_ITEMS = [
+  { id: 'decay', label: 'Decay' },
+  { id: 'filling', label: 'Filling' },
+  { id: 'crown', label: 'Crown' },
+  { id: 'rootCanal', label: 'Root canal' },
+  { id: 'implant', label: 'Implant' },
+  { id: 'extraction', label: 'For extraction' },
+  { id: 'missing', label: 'Missing' },
+];
+
+// One line for each arch, so the numbers read as a row rather than tracking
+// the curve of the teeth.
+const UPPER_LABEL_Y = 22;
+const LOWER_LABEL_Y = 206; // clear of the LOWER JAW caption at y=218
+
 const CONDITION_COLORS = {
   missing: { fill: '#9e9e9e', opacity: 0.3 },
   decay: { fill: '#fee2e2', opacity: 1 },
@@ -141,7 +160,10 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
             }}
           >
             <svg
-              viewBox="6 24 568 200"
+              // Was "6 24 568 200". Labels 18 and 28 sit at y=21.5 and were
+              // clipped off the top entirely; 12 and 22 at y=24.2 were cut in
+              // half. Ten units of headroom brings the whole number row inside.
+              viewBox="6 14 568 210"
               width="100%"
               preserveAspectRatio="xMidYMid meet"
               style={{ maxHeight: 300, cursor: 'pointer' }}
@@ -289,7 +311,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                               d={paths.outline.d}
                               transform={paths.outline.transform || undefined}
                               fill="none"
-                              stroke={isSelected ? '#667eea' : 'text.secondary'}
+                              stroke={isSelected ? '#667eea' : '#64748b'}
                               strokeWidth={isSelected ? '0.6' : '0.3'}
                               fillRule="evenodd"
                             />
@@ -309,12 +331,16 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                     <text
                       key={`label-${fdi}`}
                       x={pos.x}
-                      y={pos.y}
+                      // The stored y follows the dental arch, so canines sat
+                      // eleven units below molars and the row read as crooked.
+                      // The x is evenly spaced and correct, so only y is
+                      // flattened — one line above the teeth.
+                      y={UPPER_LABEL_Y}
                       textAnchor="middle"
                       fontSize="5"
                       fontWeight={isSelected ? '800' : '600'}
                       fontFamily="system-ui, sans-serif"
-                      fill={isSelected ? '#667eea' : 'text.disabled'}
+                      fill={isSelected ? '#667eea' : '#475569'}
                       style={{ pointerEvents: 'none' }}
                     >
                       {fdi}
@@ -417,7 +443,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                               d={paths.outline.d}
                               transform={paths.outline.transform || undefined}
                               fill="none"
-                              stroke={isSelected ? '#667eea' : 'text.secondary'}
+                              stroke={isSelected ? '#667eea' : '#64748b'}
                               strokeWidth={isSelected ? '0.6' : '0.3'}
                               fillRule="evenodd"
                             />
@@ -437,12 +463,14 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                     <text
                       key={`label-${fdi}`}
                       x={pos.x}
-                      y={pos.y + 48}
+                      // Same flattening as the upper arch; these ran from 198
+                      // to 215 and crowded the LOWER JAW caption.
+                      y={LOWER_LABEL_Y}
                       textAnchor="middle"
                       fontSize="5"
                       fontWeight={isSelected ? '800' : '600'}
                       fontFamily="system-ui, sans-serif"
-                      fill={isSelected ? '#667eea' : 'text.disabled'}
+                      fill={isSelected ? '#667eea' : '#475569'}
                       style={{ pointerEvents: 'none' }}
                     >
                       {fdi}
@@ -483,45 +511,27 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
             </Typography>
             <Stack direction="row" spacing={2} justifyContent="center" flexWrap="wrap" useFlexGap>
               <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box sx={{ width: 12, height: 12, bgcolor: 'primary.main', borderRadius: 0.5 }} />
+                <Box sx={{ width: 12, height: 12, bgcolor: '#667eea', borderRadius: 0.5 }} />
                 <Typography variant="caption">Selected</Typography>
               </Stack>
-              <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box
-                  sx={{
-                    width: 12,
-                    height: 12,
-                    bgcolor: 'primary.main',
-                    borderRadius: 0.5,
-                    opacity: 0.5,
-                  }}
-                />
-                <Typography variant="caption">Filling</Typography>
-              </Stack>
-              <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box
-                  sx={{
-                    width: 12,
-                    height: 12,
-                    bgcolor: 'warning.main',
-                    borderRadius: 0.5,
-                    opacity: 0.5,
-                  }}
-                />
-                <Typography variant="caption">Crown</Typography>
-              </Stack>
-              <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box
-                  sx={{
-                    width: 12,
-                    height: 12,
-                    bgcolor: '#9e9e9e',
-                    borderRadius: 0.5,
-                    border: '1px dashed #666',
-                  }}
-                />
-                <Typography variant="caption">Missing</Typography>
-              </Stack>
+              {LEGEND_ITEMS.map(({ id, label }) => {
+                const style = CONDITION_COLORS[id];
+                return (
+                  <Stack key={id} direction="row" spacing={0.5} alignItems="center">
+                    <Box
+                      sx={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: 0.5,
+                        bgcolor: style.fill,
+                        opacity: style.opacity || 1,
+                        border: id === 'missing' ? '1px dashed #666' : undefined,
+                      }}
+                    />
+                    <Typography variant="caption">{label}</Typography>
+                  </Stack>
+                );
+              })}
             </Stack>
           </Box>
         </Box>
