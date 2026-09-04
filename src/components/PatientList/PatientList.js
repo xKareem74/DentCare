@@ -876,7 +876,7 @@ function PatientList() {
           .slice(0, 5);
         if (recentPatients.length === 0) return null;
         return (
-          <motion.div variants={animations.item}>
+          <motion.div {...animations.itemOnMount}>
             <Card
               sx={{
                 mb: 3,

@@ -488,7 +488,7 @@ function GlobalBilling() {
         tab === 0 && (
           <>
             {/* Summary cards */}
-            <motion.div variants={itemVariants}>
+            <motion.div {...itemOnMount}>
               <SummaryCards items={items} claimSummary={claimSummary} />
             </motion.div>
 

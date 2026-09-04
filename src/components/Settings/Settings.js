@@ -98,6 +98,9 @@ import { useAuth } from '../../contexts/AuthContext';
 // Use enhanced animations from theme
 const containerVariants = animations.container;
 const itemVariants = animations.item;
+// Blocks gated on loaded data or a tab click mount after the container's
+// entrance run, so they must animate themselves in. See theme.js.
+const itemOnMount = animations.itemOnMount;
 
 // Backup reminder interval options (in days)
 const REMINDER_OPTIONS = [
@@ -828,7 +831,7 @@ function Settings() {
               <>
                 {/* Backup Warning Alert */}
                 {showBackupWarning && (
-                  <motion.div variants={itemVariants}>
+                  <motion.div {...itemOnMount}>
                     <Alert
                       severity="warning"
                       icon={<WarningIcon />}
@@ -847,7 +850,7 @@ function Settings() {
                 )}
 
                 {message && (
-                  <motion.div variants={itemVariants}>
+                  <motion.div {...itemOnMount}>
                     <Alert
                       severity={message.type}
                       onClose={() => setMessage(null)}
@@ -1854,7 +1857,7 @@ function Settings() {
 
             {/* Reminders Tab */}
             {activeTab === 4 && (
-              <motion.div variants={itemVariants}>
+              <motion.div {...itemOnMount}>
                 <Paper
                   elevation={0}
                   sx={{
@@ -2084,7 +2087,7 @@ function Settings() {
 
             {/* Security Tab */}
             {activeTab === 5 && (
-              <motion.div variants={itemVariants}>
+              <motion.div {...itemOnMount}>
                 <Stack spacing={3}>
                   {/* Session Timeout */}
                   <Paper sx={{ p: 3, borderRadius: 2 }}>
