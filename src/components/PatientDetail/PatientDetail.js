@@ -609,9 +609,16 @@ function PatientDetail() {
                 gap: 0.25,
               },
             }}
-            variant={isMobile ? 'scrollable' : 'standard'}
-            scrollButtons={isMobile ? 'auto' : false}
-            centered={!isMobile}
+            // Thirteen tabs do not fit at a laptop width. 'standard' does not
+            // scroll — it overflows and clips — and `centered` overflowed it
+            // equally at both ends, so the selected Overview tab was cut off
+            // the left edge and Reminders off the right, with no way to reach
+            // either. Scrollable keeps the selected tab in view and shows
+            // arrows when there is more to see. centered is dropped because
+            // MUI does not support it alongside scrollable.
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
           >
             {tabItems.map((item) => {
               const tabIcon =
