@@ -150,8 +150,8 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
             transition: 'transform 0.15s ease, filter 0.15s ease',
           }}
         >
-          {/* Root */}
-          {paths.root && (
+          {/* Root — an implant replaces the whole tooth, root and all */}
+          {!marks.implant && paths.root && (
             <path
               d={paths.root.d}
               transform={paths.root.transform || undefined}
@@ -219,8 +219,9 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
               strokeWidth="0.3"
             />
           )}
-          {/* Outline */}
-          {paths.outline && (
+          {/* Outline — also gone for an implant, or the natural tooth shows
+              around the implant body */}
+          {!marks.implant && paths.outline && (
             <path
               d={paths.outline.d}
               transform={paths.outline.transform || undefined}
@@ -233,18 +234,21 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
           {/* Selection is a ring around the tooth, not a fill.
                     Colour inside the tooth has to keep meaning
                     "condition", or the two compete. */}
-          {(isSelected || isHovered) && paths.outline && (
-            <path
-              d={paths.outline.d}
-              transform={paths.outline.transform || undefined}
-              fill="none"
-              stroke={isSelected ? '#4f46e5' : 'rgba(79,70,229,0.45)'}
-              strokeWidth={isSelected ? '1.6' : '0.9'}
-              strokeLinejoin="round"
-              fillRule="evenodd"
-              style={{ pointerEvents: 'none' }}
-            />
-          )}
+          {(isSelected || isHovered) &&
+            (marks.implant ? paths.conditionImplant : paths.outline) && (
+              <path
+                d={(marks.implant ? paths.conditionImplant : paths.outline).d}
+                transform={
+                  (marks.implant ? paths.conditionImplant : paths.outline).transform || undefined
+                }
+                fill="none"
+                stroke={isSelected ? '#4f46e5' : 'rgba(79,70,229,0.45)'}
+                strokeWidth={isSelected ? '1.6' : '0.9'}
+                strokeLinejoin="round"
+                fillRule="evenodd"
+                style={{ pointerEvents: 'none' }}
+              />
+            )}
         </g>
       </g>
     );
