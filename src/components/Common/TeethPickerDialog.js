@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTheme } from '@mui/material/styles';
 import {
   Box,
   Button,
@@ -27,6 +28,14 @@ const UPPER_LABEL_Y = 22;
 const LOWER_LABEL_Y = 206; // clear of the LOWER JAW caption at y=218
 
 function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dentalChart = {} }) {
+  // SVG cannot read a palette path, so the theme is resolved to real colours
+  // here. The light-mode slate used for the numbers and outlines is almost
+  // invisible against the dark panel.
+  const isDark = useTheme().palette.mode === 'dark';
+  const ink = {
+    number: isDark ? '#cbd5e1' : '#475569',
+    outline: isDark ? '#94a3b8' : '#64748b',
+  };
   const [selected, setSelected] = useState(new Set());
   const [hoveredTooth, setHoveredTooth] = useState(null);
 
@@ -216,7 +225,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
               d={paths.outline.d}
               transform={paths.outline.transform || undefined}
               fill="none"
-              stroke="#64748b"
+              stroke={ink.outline}
               strokeWidth="0.3"
               fillRule="evenodd"
             />
@@ -370,7 +379,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                       fontSize="5"
                       fontWeight={isSelected ? '800' : '600'}
                       fontFamily="system-ui, sans-serif"
-                      fill={isSelected ? '#667eea' : '#475569'}
+                      fill={isSelected ? '#4f46e5' : ink.number}
                       style={{ pointerEvents: 'none' }}
                     >
                       {fdi}
@@ -412,7 +421,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                       fontSize="5"
                       fontWeight={isSelected ? '800' : '600'}
                       fontFamily="system-ui, sans-serif"
-                      fill={isSelected ? '#667eea' : '#475569'}
+                      fill={isSelected ? '#4f46e5' : ink.number}
                       style={{ pointerEvents: 'none' }}
                     >
                       {fdi}
