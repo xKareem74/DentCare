@@ -762,7 +762,12 @@ function Dashboard() {
       {/* Today's Schedule + Activity Feed */}
       <Grid container spacing={3} sx={{ mt: 0 }}>
         <Grid size={{ xs: 12, md: 7 }}>
-          <motion.div variants={itemVariants}>
+          <motion.div
+            variants={itemVariants}
+            // Let the card fill its grid cell, so a shorter card in a row does
+            // not leave a gap beneath it.
+            style={{ height: '100%' }}
+          >
             <Card
               sx={{
                 borderRadius: 3,

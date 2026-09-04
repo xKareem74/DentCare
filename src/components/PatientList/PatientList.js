@@ -1156,6 +1156,11 @@ function PatientList() {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.01, duration: 0.15 }}
+                  // The card asks for height:100%, but that resolved against
+                  // this wrapper rather than the grid cell, so a card without a
+                  // balance chip stayed short and left a gap under it in a row
+                  // where another card had one.
+                  style={{ height: '100%' }}
                 >
                   <PatientCard
                     patient={patient}
