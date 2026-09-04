@@ -12,6 +12,7 @@ import {
 } from '../../services/database';
 import { TOOTH_PATHS, SVG_DEFS } from './toothPathData';
 import { TOOTH_CONDITIONS, EXCLUSIVE_CONDITIONS } from '../../data/toothConditions';
+import { COMPLETED_CROWN_DEFS } from '../../data/toothPatterns';
 
 // Condition SVG icons (imported as raw SVG strings via asset/source)
 import healthySvg from '../../assets/conditions/healthy.svg';
@@ -22,28 +23,8 @@ import rootCanalSvg from '../../assets/conditions/rootCanal.svg';
 import implantSvg from '../../assets/conditions/implant.svg';
 import bridgeSvg from '../../assets/conditions/bridge.svg';
 
-// Generate green (completed) variants of crown wave patterns at module init.
-// The base "Wave 3" pattern is red (#ff0000). We clone it as "Wave3Done" with
-// green fill, then clone every child patternNN as patternNNc referencing the
-// green base. This lets us swap fill URLs instead of replacing patterns with
-// solid colors.
-const COMPLETED_CROWN_DEFS = (() => {
-  const baseMatch = SVG_DEFS.match(/<pattern[\s\S]*?id="Wave 3">[\s\S]*?<\/pattern>/);
-  if (!baseMatch) return '';
-  const greenBase = baseMatch[0]
-    .replace('id="Wave 3"', 'id="Wave3Done"')
-    .replace('fill:#ff0000', 'fill:#22C55E');
-
-  const childRegex = /<pattern\s[\s\S]*?href="#Wave 3"[\s\S]*?id="(pattern\d+)"[\s\S]*?\/>/g;
-  let children = '';
-  let m;
-  while ((m = childRegex.exec(SVG_DEFS)) !== null) {
-    children +=
-      m[0].replace(`id="${m[1]}"`, `id="${m[1]}c"`).replace('href="#Wave 3"', 'href="#Wave3Done"') +
-      '\n';
-  }
-  return greenBase + '\n' + children;
-})();
+// The striped crown patterns, red and green, now live in data/toothPatterns
+// so the tooth picker can use them too.
 
 // ============================================================================
 // CONSTANTS

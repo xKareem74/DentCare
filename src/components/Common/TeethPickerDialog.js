@@ -11,12 +11,9 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { TOOTH_PATHS, SVG_DEFS, TOOTH_LABEL_POSITIONS } from '../PatientDetail/toothPathData';
-import {
-  TOOTH_CONDITIONS,
-  LEGEND_CONDITIONS,
-  conditionOverlayOpacity,
-} from '../../data/toothConditions';
+import { TOOTH_PATHS, TOOTH_LABEL_POSITIONS } from '../PatientDetail/toothPathData';
+import { isConditionDone } from '../../data/toothConditions';
+import { ALL_TOOTH_DEFS, STATUS_COLORS, toCompletedPattern } from '../../data/toothPatterns';
 
 // FDI tooth numbers
 const ALL_TEETH = [
@@ -28,12 +25,6 @@ const ALL_TEETH = [
 // the curve of the teeth.
 const UPPER_LABEL_Y = 22;
 const LOWER_LABEL_Y = 206; // clear of the LOWER JAW caption at y=218
-
-// Colours and opacities are derived from the shared vocabulary, so the picker
-// cannot show a tooth differently from the chart it mirrors.
-const CONDITION_COLORS = Object.fromEntries(
-  TOOTH_CONDITIONS.map((c) => [c.id, { fill: c.color, opacity: conditionOverlayOpacity(c.id) }])
-);
 
 function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dentalChart = {} }) {
   const [selected, setSelected] = useState(new Set());
@@ -90,21 +81,164 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
     setSelected(newSelected);
   };
 
-  // Get condition info for a tooth from dentalChart
-  const getConditionStyle = (fdi) => {
+  /**
+   * Every condition on a tooth, keyed by id.
+   *
+   * This used to read conditions[0] and paint one flat colour over the whole
+   * crown, so a tooth that was both filled and crowned showed only the
+   * filling. Each condition is drawn on its own anatomy now, so they all need
+   * to be available.
+   */
+  const marksFor = (fdi) => {
     const chartData = dentalChart[fdi.toString()];
-    if (!chartData) return null;
-    // chartData may have .status (old format) or .conditions (new format)
-    const status = chartData.status;
-    const conditions = chartData.conditions || [];
-    if (conditions.length > 0) {
-      const cond = conditions[0];
-      return CONDITION_COLORS[cond.id] || null;
-    }
-    if (status && CONDITION_COLORS[status]) {
-      return CONDITION_COLORS[status];
-    }
-    return null;
+    if (!chartData) return {};
+    const list = chartData.conditions?.length
+      ? chartData.conditions
+      : chartData.status
+        ? [{ id: chartData.status, status: 'incomplete' }]
+        : [];
+    return Object.fromEntries(list.map((c) => [c.id, c]));
+  };
+
+  // Red for work still to do, green for work completed — the chart's language.
+  const paint = (cond) =>
+    isConditionDone(cond?.status) ? STATUS_COLORS.completed : STATUS_COLORS.incomplete;
+
+  // One tooth. Upper and lower were byte-identical copies of this, which is
+  // how the two halves of a chart drift apart.
+  const renderTooth = (fdi) => {
+    const paths = TOOTH_PATHS[fdi];
+    if (!paths) return null;
+    const isSelected = selected.has(fdi.toString());
+    const isHovered = hoveredTooth === fdi;
+    const marks = marksFor(fdi);
+    const bridgeMark = marks.bridge;
+    const isBridgeAbutment = bridgeMark && dentalChart[fdi.toString()]?.bridgeRole === 'abutment';
+
+    return (
+      <g
+        key={fdi}
+        transform={paths.groupTransform}
+        style={{ cursor: 'pointer' }}
+        opacity={marks.missing ? 0.3 : marks.extraction ? 0.6 : 1}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleToothClick(fdi);
+        }}
+        onMouseEnter={() => setHoveredTooth(fdi)}
+        onMouseLeave={() => setHoveredTooth(null)}
+      >
+        <g
+          style={{
+            transformBox: 'fill-box',
+            transformOrigin: 'center',
+            transform: isHovered ? 'scale(1.08)' : 'scale(1)',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(102, 126, 234, 0.6))'
+              : isHovered
+                ? 'drop-shadow(0 0 3px rgba(102, 126, 234, 0.3))'
+                : 'none',
+            transition: 'transform 0.15s ease, filter 0.15s ease',
+          }}
+        >
+          {/* Root */}
+          {paths.root && (
+            <path
+              d={paths.root.d}
+              transform={paths.root.transform || undefined}
+              fill={paths.root.fill || '#fff6d5'}
+              fillRule="evenodd"
+            />
+          )}
+          {/* Crown — an implant replaces it */}
+          {!marks.implant && paths.crown && (
+            <path
+              d={paths.crown.d}
+              transform={paths.crown.transform || undefined}
+              fill={paths.crown.fill || '#ffffff'}
+              fillRule="evenodd"
+            />
+          )}
+          {/* Conditions, drawn on the anatomy they affect and
+                    coloured by whether the work is done — the same
+                    treatment the full chart gives them. */}
+          {marks.filling && !marks.missing && paths.conditionFilling && (
+            <path
+              d={paths.conditionFilling.d}
+              transform={paths.conditionFilling.transform || undefined}
+              fill={paint(marks.filling)}
+              fillRule="evenodd"
+              fillOpacity={0.65}
+              stroke={paint(marks.filling)}
+              strokeWidth="0.3"
+            />
+          )}
+          {marks.rootCanal && !marks.missing && paths.conditionRootCanal && (
+            <path
+              d={paths.conditionRootCanal.d}
+              transform={paths.conditionRootCanal.transform || undefined}
+              fill={paint(marks.rootCanal)}
+              fillRule="evenodd"
+              fillOpacity={0.65}
+              stroke={paint(marks.rootCanal)}
+              strokeWidth="0.3"
+            />
+          )}
+          {(marks.crown || isBridgeAbutment) && !marks.missing && paths.conditionCrown && (
+            <path
+              d={paths.conditionCrown.d}
+              transform={paths.conditionCrown.transform || undefined}
+              fill={
+                isConditionDone((marks.crown || bridgeMark)?.status)
+                  ? toCompletedPattern(paths.conditionCrown.fill) || STATUS_COLORS.completed
+                  : paths.conditionCrown.fill || STATUS_COLORS.incomplete
+              }
+              fillRule="evenodd"
+              fillOpacity={0.65}
+              stroke={paint(marks.crown || bridgeMark)}
+              strokeWidth="0.3"
+            />
+          )}
+          {marks.implant && paths.conditionImplant && (
+            <path
+              d={paths.conditionImplant.d}
+              transform={paths.conditionImplant.transform || undefined}
+              fill={paint(marks.implant)}
+              fillRule="evenodd"
+              fillOpacity={0.65}
+              stroke={paint(marks.implant)}
+              strokeWidth="0.3"
+            />
+          )}
+          {/* Outline */}
+          {paths.outline && (
+            <path
+              d={paths.outline.d}
+              transform={paths.outline.transform || undefined}
+              fill="none"
+              stroke="#64748b"
+              strokeWidth="0.3"
+              fillRule="evenodd"
+            />
+          )}
+          {/* Selection is a ring around the tooth, not a fill.
+                    Colour inside the tooth has to keep meaning
+                    "condition", or the two compete. */}
+          {(isSelected || isHovered) && paths.outline && (
+            <path
+              d={paths.outline.d}
+              transform={paths.outline.transform || undefined}
+              fill="none"
+              stroke={isSelected ? '#4f46e5' : 'rgba(79,70,229,0.45)'}
+              strokeWidth={isSelected ? '1.6' : '0.9'}
+              strokeLinejoin="round"
+              fillRule="evenodd"
+              style={{ pointerEvents: 'none' }}
+            />
+          )}
+        </g>
+      </g>
+    );
   };
 
   return (
@@ -154,7 +288,8 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
               preserveAspectRatio="xMidYMid meet"
               style={{ maxHeight: 300, cursor: 'pointer' }}
             >
-              <defs dangerouslySetInnerHTML={{ __html: SVG_DEFS.replace(/<\/?defs[^>]*>/g, '') }} />
+              {/* Includes the green crown patterns, which the raw defs lack. */}
+              <defs dangerouslySetInnerHTML={{ __html: ALL_TOOTH_DEFS }} />
 
               {/* Midline */}
               <line
@@ -214,98 +349,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
 
                 {/* Upper teeth */}
                 <g transform="translate(0, 35)">
-                  {ALL_TEETH.filter((fdi) => fdi >= 11 && fdi <= 28).map((fdi) => {
-                    const paths = TOOTH_PATHS[fdi];
-                    if (!paths) return null;
-                    const isSelected = selected.has(fdi.toString());
-                    const isHovered = hoveredTooth === fdi;
-                    const condStyle = getConditionStyle(fdi);
-
-                    return (
-                      <g
-                        key={fdi}
-                        transform={paths.groupTransform}
-                        style={{ cursor: 'pointer' }}
-                        opacity={condStyle?.opacity === 0.3 ? 0.3 : 1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToothClick(fdi);
-                        }}
-                        onMouseEnter={() => setHoveredTooth(fdi)}
-                        onMouseLeave={() => setHoveredTooth(null)}
-                      >
-                        <g
-                          style={{
-                            transformBox: 'fill-box',
-                            transformOrigin: 'center',
-                            transform: isHovered ? 'scale(1.08)' : 'scale(1)',
-                            filter: isSelected
-                              ? 'drop-shadow(0 0 4px rgba(102, 126, 234, 0.6))'
-                              : isHovered
-                                ? 'drop-shadow(0 0 3px rgba(102, 126, 234, 0.3))'
-                                : 'none',
-                            transition: 'transform 0.15s ease, filter 0.15s ease',
-                          }}
-                        >
-                          {/* Selection highlight */}
-                          {(isSelected || isHovered) && paths.outline && (
-                            <path
-                              d={paths.outline.d}
-                              transform={paths.outline.transform || undefined}
-                              fill={isSelected ? 'rgba(102,126,234,0.2)' : 'rgba(102,126,234,0.08)'}
-                              fillRule="evenodd"
-                              stroke={isSelected ? '#667eea' : 'rgba(102,126,234,0.4)'}
-                              strokeWidth={isSelected ? '1.5' : '0.8'}
-                              strokeLinejoin="round"
-                              style={{ pointerEvents: 'none' }}
-                            />
-                          )}
-                          {/* Root */}
-                          {paths.root && (
-                            <path
-                              d={paths.root.d}
-                              transform={paths.root.transform || undefined}
-                              fill={paths.root.fill || '#fff6d5'}
-                              fillRule="evenodd"
-                            />
-                          )}
-                          {/* Crown */}
-                          {paths.crown && (
-                            <path
-                              d={paths.crown.d}
-                              transform={paths.crown.transform || undefined}
-                              fill={isSelected ? '#ddd6fe' : paths.crown.fill || '#ffffff'}
-                              fillRule="evenodd"
-                              stroke="#94a3b8"
-                              strokeWidth="0.2"
-                            />
-                          )}
-                          {/* Condition overlay */}
-                          {condStyle && condStyle.opacity > 0 && paths.crown && (
-                            <path
-                              d={paths.crown.d}
-                              transform={paths.crown.transform || undefined}
-                              fill={condStyle.fill}
-                              fillRule="evenodd"
-                              opacity={condStyle.opacity}
-                              style={{ pointerEvents: 'none' }}
-                            />
-                          )}
-                          {/* Outline */}
-                          {paths.outline && (
-                            <path
-                              d={paths.outline.d}
-                              transform={paths.outline.transform || undefined}
-                              fill="none"
-                              stroke={isSelected ? '#667eea' : '#64748b'}
-                              strokeWidth={isSelected ? '0.6' : '0.3'}
-                              fillRule="evenodd"
-                            />
-                          )}
-                        </g>
-                      </g>
-                    );
-                  })}
+                  {ALL_TEETH.filter((fdi) => fdi >= 11 && fdi <= 28).map(renderTooth)}
                 </g>
 
                 {/* Tooth number labels - Upper */}
@@ -350,95 +394,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 </text>
 
                 {/* Lower teeth */}
-                <g>
-                  {ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map((fdi) => {
-                    const paths = TOOTH_PATHS[fdi];
-                    if (!paths) return null;
-                    const isSelected = selected.has(fdi.toString());
-                    const isHovered = hoveredTooth === fdi;
-                    const condStyle = getConditionStyle(fdi);
-
-                    return (
-                      <g
-                        key={fdi}
-                        transform={paths.groupTransform}
-                        style={{ cursor: 'pointer' }}
-                        opacity={condStyle?.opacity === 0.3 ? 0.3 : 1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToothClick(fdi);
-                        }}
-                        onMouseEnter={() => setHoveredTooth(fdi)}
-                        onMouseLeave={() => setHoveredTooth(null)}
-                      >
-                        <g
-                          style={{
-                            transformBox: 'fill-box',
-                            transformOrigin: 'center',
-                            transform: isHovered ? 'scale(1.08)' : 'scale(1)',
-                            filter: isSelected
-                              ? 'drop-shadow(0 0 4px rgba(102, 126, 234, 0.6))'
-                              : isHovered
-                                ? 'drop-shadow(0 0 3px rgba(102, 126, 234, 0.3))'
-                                : 'none',
-                            transition: 'transform 0.15s ease, filter 0.15s ease',
-                          }}
-                        >
-                          {(isSelected || isHovered) && paths.outline && (
-                            <path
-                              d={paths.outline.d}
-                              transform={paths.outline.transform || undefined}
-                              fill={isSelected ? 'rgba(102,126,234,0.2)' : 'rgba(102,126,234,0.08)'}
-                              fillRule="evenodd"
-                              stroke={isSelected ? '#667eea' : 'rgba(102,126,234,0.4)'}
-                              strokeWidth={isSelected ? '1.5' : '0.8'}
-                              strokeLinejoin="round"
-                              style={{ pointerEvents: 'none' }}
-                            />
-                          )}
-                          {paths.root && (
-                            <path
-                              d={paths.root.d}
-                              transform={paths.root.transform || undefined}
-                              fill={paths.root.fill || '#fff6d5'}
-                              fillRule="evenodd"
-                            />
-                          )}
-                          {paths.crown && (
-                            <path
-                              d={paths.crown.d}
-                              transform={paths.crown.transform || undefined}
-                              fill={isSelected ? '#ddd6fe' : paths.crown.fill || '#ffffff'}
-                              fillRule="evenodd"
-                              stroke="#94a3b8"
-                              strokeWidth="0.2"
-                            />
-                          )}
-                          {condStyle && condStyle.opacity > 0 && paths.crown && (
-                            <path
-                              d={paths.crown.d}
-                              transform={paths.crown.transform || undefined}
-                              fill={condStyle.fill}
-                              fillRule="evenodd"
-                              opacity={condStyle.opacity}
-                              style={{ pointerEvents: 'none' }}
-                            />
-                          )}
-                          {paths.outline && (
-                            <path
-                              d={paths.outline.d}
-                              transform={paths.outline.transform || undefined}
-                              fill="none"
-                              stroke={isSelected ? '#667eea' : '#64748b'}
-                              strokeWidth={isSelected ? '0.6' : '0.3'}
-                              fillRule="evenodd"
-                            />
-                          )}
-                        </g>
-                      </g>
-                    );
-                  })}
-                </g>
+                <g>{ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map(renderTooth)}</g>
 
                 {/* Tooth number labels - Lower */}
                 {ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map((fdi) => {
@@ -495,29 +451,48 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
             <Typography variant="caption" fontWeight={600} sx={{ display: 'block', mb: 1 }}>
               Chart Status Legend:
             </Typography>
-            <Stack direction="row" spacing={2} justifyContent="center" flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2.5} justifyContent="center" flexWrap="wrap" useFlexGap>
+              {/* Colour now means status, not which treatment — the treatment
+                  is shown by where the marking sits on the tooth. A legend of
+                  condition colours would contradict what is drawn. */}
               <Stack direction="row" spacing={0.5} alignItems="center">
-                <Box sx={{ width: 12, height: 12, bgcolor: '#667eea', borderRadius: 0.5 }} />
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: 0.5,
+                    bgcolor: STATUS_COLORS.incomplete,
+                    opacity: 0.8,
+                  }}
+                />
+                <Typography variant="caption">Planned</Typography>
+              </Stack>
+              <Stack direction="row" spacing={0.5} alignItems="center">
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: 0.5,
+                    bgcolor: STATUS_COLORS.completed,
+                    opacity: 0.8,
+                  }}
+                />
+                <Typography variant="caption">Completed</Typography>
+              </Stack>
+              <Stack direction="row" spacing={0.5} alignItems="center">
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: '50%',
+                    border: '2px solid #4f46e5',
+                  }}
+                />
                 <Typography variant="caption">Selected</Typography>
               </Stack>
-              {LEGEND_CONDITIONS.map(({ id, label }) => {
-                const style = CONDITION_COLORS[id];
-                return (
-                  <Stack key={id} direction="row" spacing={0.5} alignItems="center">
-                    <Box
-                      sx={{
-                        width: 12,
-                        height: 12,
-                        borderRadius: 0.5,
-                        bgcolor: style.fill,
-                        opacity: style.opacity || 1,
-                        border: id === 'missing' ? '1px dashed #666' : undefined,
-                      }}
-                    />
-                    <Typography variant="caption">{label}</Typography>
-                  </Stack>
-                );
-              })}
+              <Typography variant="caption" color="text.secondary">
+                Stripes = crown · surface = filling · root = root canal · faded = missing
+              </Typography>
             </Stack>
           </Box>
         </Box>
