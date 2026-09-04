@@ -13,8 +13,8 @@ import {
   Typography,
 } from '@mui/material';
 import { TOOTH_PATHS, TOOTH_LABEL_POSITIONS } from '../PatientDetail/toothPathData';
-import { isConditionDone } from '../../data/toothConditions';
-import { ALL_TOOTH_DEFS, STATUS_COLORS, toCompletedPattern } from '../../data/toothPatterns';
+import { ALL_TOOTH_DEFS, STATUS_COLORS } from '../../data/toothPatterns';
+import Tooth, { toothState, toothOpacity, highlightPath } from './Tooth';
 
 // FDI tooth numbers
 const ALL_TEETH = [
@@ -90,46 +90,23 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
     setSelected(newSelected);
   };
 
-  /**
-   * Every condition on a tooth, keyed by id.
-   *
-   * This used to read conditions[0] and paint one flat colour over the whole
-   * crown, so a tooth that was both filled and crowned showed only the
-   * filling. Each condition is drawn on its own anatomy now, so they all need
-   * to be available.
-   */
-  const marksFor = (fdi) => {
-    const chartData = dentalChart[fdi.toString()];
-    if (!chartData) return {};
-    const list = chartData.conditions?.length
-      ? chartData.conditions
-      : chartData.status
-        ? [{ id: chartData.status, status: 'incomplete' }]
-        : [];
-    return Object.fromEntries(list.map((c) => [c.id, c]));
-  };
-
-  // Red for work still to do, green for work completed — the chart's language.
-  const paint = (cond) =>
-    isConditionDone(cond?.status) ? STATUS_COLORS.completed : STATUS_COLORS.incomplete;
-
-  // One tooth. Upper and lower were byte-identical copies of this, which is
-  // how the two halves of a chart drift apart.
   const renderTooth = (fdi) => {
     const paths = TOOTH_PATHS[fdi];
     if (!paths) return null;
     const isSelected = selected.has(fdi.toString());
     const isHovered = hoveredTooth === fdi;
-    const marks = marksFor(fdi);
-    const bridgeMark = marks.bridge;
-    const isBridgeAbutment = bridgeMark && dentalChart[fdi.toString()]?.bridgeRole === 'abutment';
+    const toothData = dentalChart[fdi.toString()];
+    const state = toothState(toothData);
+    // What a tooth looks like is decided in one place now, shared with the
+    // full dental chart. Only the picking behaviour lives here.
+    const ringPath = highlightPath(state, paths);
 
     return (
       <g
         key={fdi}
         transform={paths.groupTransform}
         style={{ cursor: 'pointer' }}
-        opacity={marks.missing ? 0.3 : marks.extraction ? 0.6 : 1}
+        opacity={toothOpacity(state)}
         onClick={(e) => {
           e.stopPropagation();
           handleToothClick(fdi);
@@ -150,105 +127,22 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
             transition: 'transform 0.15s ease, filter 0.15s ease',
           }}
         >
-          {/* Root — an implant replaces the whole tooth, root and all */}
-          {!marks.implant && paths.root && (
+          <Tooth paths={paths} toothData={toothData} outline="stroke" outlineColor={ink.outline} />
+
+          {/* Selection is a ring around the tooth, not a fill. Colour inside
+              the tooth has to keep meaning "condition", or the two compete. */}
+          {(isSelected || isHovered) && ringPath && (
             <path
-              d={paths.root.d}
-              transform={paths.root.transform || undefined}
-              fill={paths.root.fill || '#fff6d5'}
-              fillRule="evenodd"
-            />
-          )}
-          {/* Crown — an implant replaces it */}
-          {!marks.implant && paths.crown && (
-            <path
-              d={paths.crown.d}
-              transform={paths.crown.transform || undefined}
-              fill={paths.crown.fill || '#ffffff'}
-              fillRule="evenodd"
-            />
-          )}
-          {/* Conditions, drawn on the anatomy they affect and
-                    coloured by whether the work is done — the same
-                    treatment the full chart gives them. */}
-          {marks.filling && !marks.missing && paths.conditionFilling && (
-            <path
-              d={paths.conditionFilling.d}
-              transform={paths.conditionFilling.transform || undefined}
-              fill={paint(marks.filling)}
-              fillRule="evenodd"
-              fillOpacity={0.65}
-              stroke={paint(marks.filling)}
-              strokeWidth="0.3"
-            />
-          )}
-          {marks.rootCanal && !marks.missing && paths.conditionRootCanal && (
-            <path
-              d={paths.conditionRootCanal.d}
-              transform={paths.conditionRootCanal.transform || undefined}
-              fill={paint(marks.rootCanal)}
-              fillRule="evenodd"
-              fillOpacity={0.65}
-              stroke={paint(marks.rootCanal)}
-              strokeWidth="0.3"
-            />
-          )}
-          {(marks.crown || isBridgeAbutment) && !marks.missing && paths.conditionCrown && (
-            <path
-              d={paths.conditionCrown.d}
-              transform={paths.conditionCrown.transform || undefined}
-              fill={
-                isConditionDone((marks.crown || bridgeMark)?.status)
-                  ? toCompletedPattern(paths.conditionCrown.fill) || STATUS_COLORS.completed
-                  : paths.conditionCrown.fill || STATUS_COLORS.incomplete
-              }
-              fillRule="evenodd"
-              fillOpacity={0.65}
-              stroke={paint(marks.crown || bridgeMark)}
-              strokeWidth="0.3"
-            />
-          )}
-          {marks.implant && paths.conditionImplant && (
-            <path
-              d={paths.conditionImplant.d}
-              transform={paths.conditionImplant.transform || undefined}
-              fill={paint(marks.implant)}
-              fillRule="evenodd"
-              fillOpacity={0.65}
-              stroke={paint(marks.implant)}
-              strokeWidth="0.3"
-            />
-          )}
-          {/* Outline — also gone for an implant, or the natural tooth shows
-              around the implant body */}
-          {!marks.implant && paths.outline && (
-            <path
-              d={paths.outline.d}
-              transform={paths.outline.transform || undefined}
+              d={ringPath.d}
+              transform={ringPath.transform || undefined}
               fill="none"
-              stroke={ink.outline}
-              strokeWidth="0.3"
+              stroke={isSelected ? '#4f46e5' : 'rgba(79,70,229,0.45)'}
+              strokeWidth={isSelected ? '1.6' : '0.9'}
+              strokeLinejoin="round"
               fillRule="evenodd"
+              style={{ pointerEvents: 'none' }}
             />
           )}
-          {/* Selection is a ring around the tooth, not a fill.
-                    Colour inside the tooth has to keep meaning
-                    "condition", or the two compete. */}
-          {(isSelected || isHovered) &&
-            (marks.implant ? paths.conditionImplant : paths.outline) && (
-              <path
-                d={(marks.implant ? paths.conditionImplant : paths.outline).d}
-                transform={
-                  (marks.implant ? paths.conditionImplant : paths.outline).transform || undefined
-                }
-                fill="none"
-                stroke={isSelected ? '#4f46e5' : 'rgba(79,70,229,0.45)'}
-                strokeWidth={isSelected ? '1.6' : '0.9'}
-                strokeLinejoin="round"
-                fillRule="evenodd"
-                style={{ pointerEvents: 'none' }}
-              />
-            )}
         </g>
       </g>
     );

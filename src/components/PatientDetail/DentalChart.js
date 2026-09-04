@@ -13,6 +13,7 @@ import {
 import { TOOTH_PATHS, SVG_DEFS } from './toothPathData';
 import { TOOTH_CONDITIONS, EXCLUSIVE_CONDITIONS } from '../../data/toothConditions';
 import { COMPLETED_CROWN_DEFS } from '../../data/toothPatterns';
+import Tooth, { toothState, toothOpacity, highlightPath } from '../Common/Tooth';
 
 // Condition SVG icons (imported as raw SVG strings via asset/source)
 import healthySvg from '../../assets/conditions/healthy.svg';
@@ -142,24 +143,7 @@ const ToothElement = memo(function ToothElement({
   const paths = TOOTH_PATHS[fdi];
   if (!paths) return null;
 
-  const conditions = toothData?.conditions || [];
-  const bridgeRole = toothData?.bridgeRole;
-
-  const isMissing = conditions.some((c) => c.id === 'missing');
-  const hasImplant = conditions.some((c) => c.id === 'implant');
-  const hasExtraction = conditions.find((c) => c.id === 'extraction');
-  const hasFilling = conditions.find((c) => c.id === 'filling');
-  const hasCrown = conditions.find((c) => c.id === 'crown');
-  const hasRootCanal = conditions.find((c) => c.id === 'rootCanal');
-  const hasBridge = conditions.some((c) => c.id === 'bridge');
-
-  const fillColor = (cond) => (cond?.status === 'completed' ? COLORS.completed : COLORS.incomplete);
-  const groupOpacity = isMissing ? 0.3 : hasExtraction ? 0.6 : 1;
-
-  // Bridge rendering
-  const isBridgeAbutment = hasBridge && bridgeRole === 'abutment';
-  const isBridgePontic = hasBridge && bridgeRole === 'pontic';
-  const bridgeCond = conditions.find((c) => c.id === 'bridge');
+  const state = toothState(toothData);
 
   // Determine highlight colors
   const highlightFill = isSelected
@@ -173,13 +157,14 @@ const ToothElement = memo(function ToothElement({
       ? 'rgba(99,102,241,0.50)'
       : 'none';
   const highlightStrokeWidth = isSelected ? '1.5' : isHovered ? '0.8' : '0';
+  const hlPath = highlightPath(state, paths);
 
   return (
     <g
       data-fdi={fdi}
       transform={paths.groupTransform}
       style={{ cursor: 'pointer' }}
-      opacity={groupOpacity}
+      opacity={toothOpacity(state)}
       onClick={(e) => {
         e.stopPropagation();
         onToothClick(fdi, e);
@@ -201,163 +186,24 @@ const ToothElement = memo(function ToothElement({
           transition: 'transform 0.15s ease, filter 0.15s ease',
         }}
       >
-        {/* Selection/hover background glow — use implant path when implant is active */}
-        {(isSelected || isHovered) &&
-          (() => {
-            const hlPath = hasImplant ? paths.conditionImplant : paths.outline;
-            return hlPath ? (
-              <path
-                d={hlPath.d}
-                transform={hlPath.transform || undefined}
-                fill={highlightFill}
-                fillRule="evenodd"
-                stroke={highlightStroke}
-                strokeWidth={highlightStrokeWidth}
-                strokeLinejoin="round"
-                style={{
-                  pointerEvents: 'none',
-                  transition: 'fill 0.15s, stroke 0.15s, stroke-width 0.15s',
-                }}
-              />
-            ) : null;
-          })()}
-
-        {/* Root - hide if implant */}
-        {!hasImplant && paths.root && (
+        {/* Selection/hover glow, behind the tooth so the artwork stays readable */}
+        {(isSelected || isHovered) && hlPath && (
           <path
-            d={paths.root.d}
-            transform={paths.root.transform || undefined}
-            fill={paths.root.fill || '#fff6d5'}
+            d={hlPath.d}
+            transform={hlPath.transform || undefined}
+            fill={highlightFill}
             fillRule="evenodd"
-            opacity={isBridgePontic ? 0.3 : 1}
+            stroke={highlightStroke}
+            strokeWidth={highlightStrokeWidth}
+            strokeLinejoin="round"
+            style={{
+              pointerEvents: 'none',
+              transition: 'fill 0.15s, stroke 0.15s, stroke-width 0.15s',
+            }}
           />
         )}
 
-        {/* Crown - hide if implant */}
-        {!hasImplant && paths.crown && (
-          <path
-            d={paths.crown.d}
-            transform={paths.crown.transform || undefined}
-            fill={paths.crown.fill || '#ffffff'}
-            fillRule="evenodd"
-          />
-        )}
-
-        {/* Condition: Filling */}
-        {hasFilling && !isMissing && paths.conditionFilling && (
-          <path
-            d={paths.conditionFilling.d}
-            transform={paths.conditionFilling.transform || undefined}
-            fill={fillColor(hasFilling)}
-            fillRule="evenodd"
-            fillOpacity={0.65}
-            stroke={fillColor(hasFilling)}
-            strokeWidth="0.3"
-          />
-        )}
-
-        {/* Condition: Root Canal */}
-        {hasRootCanal && !isMissing && paths.conditionRootCanal && (
-          <path
-            d={paths.conditionRootCanal.d}
-            transform={paths.conditionRootCanal.transform || undefined}
-            fill={fillColor(hasRootCanal)}
-            fillRule="evenodd"
-            fillOpacity={0.65}
-            stroke={fillColor(hasRootCanal)}
-            strokeWidth="0.3"
-          />
-        )}
-
-        {/* Condition: Crown — swap pattern URL to green variant when completed */}
-        {hasCrown && !isMissing && paths.conditionCrown && (
-          <path
-            d={paths.conditionCrown.d}
-            transform={paths.conditionCrown.transform || undefined}
-            fill={
-              hasCrown.status === 'completed'
-                ? paths.conditionCrown.fill
-                  ? paths.conditionCrown.fill.replace(/url\(#(pattern\d+)\)/, 'url(#$1c)')
-                  : COLORS.completed
-                : paths.conditionCrown.fill || COLORS.incomplete
-            }
-            fillRule="evenodd"
-            fillOpacity={0.65}
-            stroke={hasCrown.status === 'completed' ? COLORS.completed : COLORS.incomplete}
-            strokeWidth="0.3"
-          />
-        )}
-
-        {/* Bridge Abutment — same pattern swap logic */}
-        {isBridgeAbutment && !isMissing && paths.conditionCrown && (
-          <path
-            d={paths.conditionCrown.d}
-            transform={paths.conditionCrown.transform || undefined}
-            fill={
-              bridgeCond?.status === 'completed'
-                ? paths.conditionCrown.fill
-                  ? paths.conditionCrown.fill.replace(/url\(#(pattern\d+)\)/, 'url(#$1c)')
-                  : COLORS.completed
-                : paths.conditionCrown.fill || COLORS.incomplete
-            }
-            fillRule="evenodd"
-            fillOpacity={0.65}
-            stroke={bridgeCond?.status === 'completed' ? COLORS.completed : COLORS.incomplete}
-            strokeWidth="0.3"
-          />
-        )}
-
-        {/* Condition: Implant */}
-        {hasImplant && !isMissing && paths.conditionImplant && (
-          <path
-            d={paths.conditionImplant.d}
-            transform={paths.conditionImplant.transform || undefined}
-            fill={fillColor(conditions.find((c) => c.id === 'implant'))}
-            fillRule="evenodd"
-            fillOpacity={0.65}
-            stroke={fillColor(conditions.find((c) => c.id === 'implant'))}
-            strokeWidth="0.3"
-          />
-        )}
-
-        {/* Condition: Extraction — color tint + dashed stroke */}
-        {hasExtraction &&
-          paths.outline &&
-          (() => {
-            const extColor = hasExtraction.status === 'completed' ? COLORS.completed : '#991B1B';
-            return (
-              <g style={{ pointerEvents: 'none' }}>
-                <path
-                  d={paths.outline.d}
-                  transform={paths.outline.transform || undefined}
-                  fill={extColor}
-                  fillRule="evenodd"
-                  fillOpacity={0.35}
-                />
-                <path
-                  d={paths.outline.d}
-                  transform={paths.outline.transform || undefined}
-                  fill="none"
-                  fillRule="evenodd"
-                  stroke={extColor}
-                  strokeWidth={paths.outline.transform ? '4' : '1.2'}
-                  strokeDasharray={paths.outline.transform ? '6,4' : '2,1.5'}
-                  strokeLinejoin="round"
-                  opacity={0.8}
-                />
-              </g>
-            );
-          })()}
-
-        {/* Outline — rendered last so tooth borders sit on top of conditions */}
-        {!hasImplant && paths.outline && (
-          <path
-            d={paths.outline.d}
-            transform={paths.outline.transform || undefined}
-            fill="#1a1a1a"
-            fillRule="evenodd"
-          />
-        )}
+        <Tooth paths={paths} toothData={toothData} outline="filled" />
       </g>
     </g>
   );
