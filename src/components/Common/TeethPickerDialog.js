@@ -12,6 +12,11 @@ import {
   Typography,
 } from '@mui/material';
 import { TOOTH_PATHS, SVG_DEFS, TOOTH_LABEL_POSITIONS } from '../PatientDetail/toothPathData';
+import {
+  TOOTH_CONDITIONS,
+  LEGEND_CONDITIONS,
+  conditionOverlayOpacity,
+} from '../../data/toothConditions';
 
 // FDI tooth numbers
 const ALL_TEETH = [
@@ -19,35 +24,16 @@ const ALL_TEETH = [
   41, 42, 43, 44, 45, 46, 47, 48,
 ];
 
-// Every condition the chart can paint. The legend listed four of these while
-// CONDITION_COLORS defines eight, so a root-canalled or extracted tooth showed
-// a colour with nothing to explain it. Driven from the same source now, so the
-// two cannot drift.
-const LEGEND_ITEMS = [
-  { id: 'decay', label: 'Decay' },
-  { id: 'filling', label: 'Filling' },
-  { id: 'crown', label: 'Crown' },
-  { id: 'rootCanal', label: 'Root canal' },
-  { id: 'implant', label: 'Implant' },
-  { id: 'extraction', label: 'For extraction' },
-  { id: 'missing', label: 'Missing' },
-];
-
 // One line for each arch, so the numbers read as a row rather than tracking
 // the curve of the teeth.
 const UPPER_LABEL_Y = 22;
 const LOWER_LABEL_Y = 206; // clear of the LOWER JAW caption at y=218
 
-const CONDITION_COLORS = {
-  missing: { fill: '#9e9e9e', opacity: 0.3 },
-  decay: { fill: '#fee2e2', opacity: 1 },
-  filling: { fill: '#8B5CF6', opacity: 0.5 },
-  crown: { fill: '#F59E0B', opacity: 0.5 },
-  rootCanal: { fill: '#EC4899', opacity: 0.5 },
-  extraction: { fill: '#991B1B', opacity: 0.5 },
-  implant: { fill: '#06B6D4', opacity: 0.5 },
-  healthy: { fill: '#10B981', opacity: 0 },
-};
+// Colours and opacities are derived from the shared vocabulary, so the picker
+// cannot show a tooth differently from the chart it mirrors.
+const CONDITION_COLORS = Object.fromEntries(
+  TOOTH_CONDITIONS.map((c) => [c.id, { fill: c.color, opacity: conditionOverlayOpacity(c.id) }])
+);
 
 function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dentalChart = {} }) {
   const [selected, setSelected] = useState(new Set());
@@ -514,7 +500,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 <Box sx={{ width: 12, height: 12, bgcolor: '#667eea', borderRadius: 0.5 }} />
                 <Typography variant="caption">Selected</Typography>
               </Stack>
-              {LEGEND_ITEMS.map(({ id, label }) => {
+              {LEGEND_CONDITIONS.map(({ id, label }) => {
                 const style = CONDITION_COLORS[id];
                 return (
                   <Stack key={id} direction="row" spacing={0.5} alignItems="center">

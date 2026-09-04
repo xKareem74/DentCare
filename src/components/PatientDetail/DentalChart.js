@@ -11,6 +11,7 @@ import {
   getTreatmentPlansAsync,
 } from '../../services/database';
 import { TOOTH_PATHS, SVG_DEFS } from './toothPathData';
+import { TOOTH_CONDITIONS, EXCLUSIVE_CONDITIONS } from '../../data/toothConditions';
 
 // Condition SVG icons (imported as raw SVG strings via asset/source)
 import healthySvg from '../../assets/conditions/healthy.svg';
@@ -67,51 +68,21 @@ const COLORS = {
   completed: '#22C55E',
 };
 
-const CONDITIONS = [
-  {
-    id: 'healthy',
-    label: 'Healthy',
-    icon: '✓',
-    svgIcon: healthySvg,
-    color: '#10B981',
-    shortcut: 'H',
-  },
-  {
-    id: 'filling',
-    label: 'Filling',
-    icon: '■',
-    svgIcon: fillingSvg,
-    color: '#8B5CF6',
-    shortcut: 'F',
-  },
-  { id: 'crown', label: 'Crown', icon: '♛', svgIcon: crownSvg, color: '#F59E0B', shortcut: 'C' },
-  { id: 'missing', label: 'Missing', icon: '✕', color: '#6B7280', shortcut: 'M' },
-  {
-    id: 'implant',
-    label: 'Implant',
-    icon: '⬢',
-    svgIcon: implantSvg,
-    color: '#06B6D4',
-    shortcut: 'I',
-  },
-  {
-    id: 'extraction',
-    label: 'Extraction',
-    icon: '⊗',
-    svgIcon: extractionSvg,
-    color: '#991B1B',
-    shortcut: 'E',
-  },
-  {
-    id: 'rootCanal',
-    label: 'Root Canal',
-    icon: '⚕',
-    svgIcon: rootCanalSvg,
-    color: '#EC4899',
-    shortcut: 'R',
-  },
-  { id: 'bridge', label: 'Bridge', icon: '⌒', svgIcon: bridgeSvg, color: '#F97316', shortcut: 'B' },
-];
+// Presentation that only this screen needs: the inline SVG and the keyboard
+// shortcut. What the conditions ARE — their ids, labels and colours — comes
+// from the shared vocabulary, so the chart and the tooth picker cannot drift.
+const CHART_PRESENTATION = {
+  healthy: { icon: '✓', svgIcon: healthySvg, shortcut: 'H' },
+  filling: { icon: '■', svgIcon: fillingSvg, shortcut: 'F' },
+  crown: { icon: '♛', svgIcon: crownSvg, shortcut: 'C' },
+  rootCanal: { icon: '⚕', svgIcon: rootCanalSvg, shortcut: 'R' },
+  bridge: { icon: '⌒', svgIcon: bridgeSvg, shortcut: 'B' },
+  implant: { icon: '⬢', svgIcon: implantSvg, shortcut: 'I' },
+  extraction: { icon: '⊗', svgIcon: extractionSvg, shortcut: 'E' },
+  missing: { icon: '✕', shortcut: 'M' },
+};
+
+const CONDITIONS = TOOTH_CONDITIONS.map((c) => ({ ...c, ...CHART_PRESENTATION[c.id] }));
 
 // Helper to render SVG icon inline or fall back to emoji
 function ConditionIcon({ cond, size = 15 }) {
@@ -130,9 +101,6 @@ function ConditionIcon({ cond, size = 15 }) {
   }
   return <span style={{ fontSize: size }}>{cond?.icon}</span>;
 }
-
-// Conditions that are exclusive — they replace all other conditions on a tooth
-const EXCLUSIVE_CONDITIONS = ['missing', 'implant', 'extraction'];
 
 const TOOTH_NAMES = {
   18: 'Upper Right 3rd Molar',
