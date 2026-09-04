@@ -63,11 +63,11 @@ import {
   deleteTreatmentPlan,
   addBillingItemAsync,
   getDentalChartAsync,
-  upsertDentalChart,
   getProcedureTemplatesAsync,
   getPatientByIdAsync,
 } from '../../services/database';
 import { getPriceForProcedure } from '../Settings/PriceListManagement';
+import { syncChartCondition as syncChartConditionShared } from '../../services/chartSync';
 import { getChartCondition } from '../../data/procedures';
 import { downloadPDF } from '../../utils/pdfUtils';
 import ConfirmDialog from '../Common/ConfirmDialog';
@@ -576,48 +576,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     }
   };
 
-  // Sync dental chart condition for given teeth, checking ALL plans for that tooth+condition
-  const syncChartCondition = async (condition, teeth) => {
-    if (!condition || !teeth) return;
-
-    const allPlans = await getTreatmentPlansAsync(patientId);
-    const chart = await getDentalChartAsync(patientId);
-    const updatedChart = { ...(chart || {}) };
-
-    teeth
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .forEach((toothNum) => {
-        // Find all plans that affect this tooth and map to the same condition
-        const matchingPlans = allPlans.filter((plan) => {
-          if (!plan.teeth) return false;
-          const planTeeth = plan.teeth.split(',').map((t) => t.trim());
-          if (!planTeeth.includes(toothNum)) return false;
-          const tmpl = templateForCode(plan.procedure_code);
-          return getChartCondition(plan.procedure_code, tmpl?.chart_condition) === condition;
-        });
-
-        if (matchingPlans.length === 0) return;
-
-        // Only 'done' when ALL matching plans are completed
-        const allCompleted = matchingPlans.every((p) => p.status === 'completed');
-        const targetStatus = allCompleted ? 'done' : 'needs';
-
-        const existing = updatedChart[toothNum] || { conditions: [], bridgeRole: null, notes: '' };
-        const conditions = [...(existing.conditions || [])];
-        const idx = conditions.findIndex((c) => c.id === condition);
-
-        if (idx >= 0) {
-          conditions[idx] = { ...conditions[idx], status: targetStatus };
-        } else {
-          conditions.push({ id: condition, status: targetStatus });
-        }
-        updatedChart[toothNum] = { ...existing, conditions };
-      });
-
-    upsertDentalChart(patientId, updatedChart);
-  };
+  // Shared with the quick-action path, and it now also clears a condition when
+  // the last plan needing it is deleted. See services/chartSync.js.
+  const syncChartCondition = (condition, teeth) =>
+    syncChartConditionShared(patientId, condition, teeth);
 
   const handleSaveStep = async () => {
     const stepData = {
@@ -810,9 +772,23 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     loadData();
   };
 
-  const handleDeleteConfirm = () => {
+  const handleDeleteConfirm = async () => {
     if (deleteDialog.id) {
+      // Capture what it charted before it goes, so the condition can be
+      // cleared if nothing else plans it.
+      const removed = planSteps.find((i) => i.id === deleteDialog.id);
+      const removedCondition = removed
+        ? getChartCondition(
+            removed.procedure_code,
+            templateForCode(removed.procedure_code)?.chart_condition
+          )
+        : null;
+
       deleteTreatmentPlan(deleteDialog.id);
+
+      if (removedCondition && removed?.teeth) {
+        await syncChartCondition(removedCondition, removed.teeth);
+      }
       setSnackbar({
         open: true,
         message: `${deleteDialog.type === 'step' ? 'Step' : 'Procedure'} deleted`,

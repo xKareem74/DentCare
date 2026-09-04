@@ -40,6 +40,7 @@ import {
 } from '../../services/database';
 import { getCategoryColor } from '../../data/procedures';
 import TeethPickerDialog from '../Common/TeethPickerDialog';
+import { syncChartForPlan } from '../../services/chartSync';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 import TimeSlotGrid from '../Common/TimeSlotGrid';
 
@@ -238,11 +239,20 @@ function QuickActions({ patient, onActionComplete }) {
 
   // Procedure
   const handleProcedureSubmit = async () => {
-    addTreatmentPlan(patient.id, {
+    const plan = {
       ...procedureForm,
       type: 'procedure',
       status: 'completed',
-    });
+    };
+    addTreatmentPlan(patient.id, plan);
+
+    // Recording a procedure here never marked the tooth. The treatment plan
+    // screen has always done this; the quick action simply did not.
+    try {
+      await syncChartForPlan(patient.id, plan);
+    } catch (e) {
+      console.warn('Could not update the dental chart:', e);
+    }
 
     // Also add to billing
     if (procedureForm.cost) {
