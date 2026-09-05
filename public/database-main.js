@@ -22,48 +22,6 @@ let Database = null;
 let db = null;
 let dataPath = null;
 
-// Seed data for initial database
-const seedData = [
-  {
-    patient_code: 'PT-0001',
-    first_name: 'Amira',
-    last_name: 'Hassan',
-    dob: '1988-03-12',
-    phone: '555-0101',
-    email: 'amira.hassan@example.com',
-    address: '12 Elm St',
-    medical_history: 'Allergic to penicillin',
-    allergies: 'Penicillin',
-    last_visit: '2026-01-05',
-    balance: 120
-  },
-  {
-    patient_code: 'PT-0002',
-    first_name: 'David',
-    last_name: 'Nguyen',
-    dob: '1992-07-24',
-    phone: '555-0102',
-    email: 'david.nguyen@example.com',
-    address: '99 Lake Ave',
-    medical_history: 'Diabetic',
-    medical_alerts: 'Type 2 diabetes',
-    last_visit: '2026-01-12',
-    balance: 0
-  },
-  {
-    patient_code: 'PT-0003',
-    first_name: 'Leila',
-    last_name: 'Omar',
-    dob: '1979-11-08',
-    phone: '555-0103',
-    email: 'leila.omar@example.com',
-    address: '7 Oak Ln',
-    medical_history: 'Hypertension',
-    medical_alerts: 'Hypertension',
-    last_visit: '2026-01-09',
-    balance: 75
-  }
-];
 
 /**
  * Initialize the database
@@ -499,7 +457,9 @@ function initDatabase(userDataPath) {
     reportForeignKeyViolations();
 
     // Seed initial data if empty
-    seedPatients();
+    // No sample patients. A clinic's list starts empty — three invented
+    // people with invented allergies and balances is not a helpful default
+    // when the next name typed in is a real one.
     seedExpenseCategories();
     seedDefaultUser();
 
@@ -834,31 +794,6 @@ function migrateSchema() {
 
   // Columns may have changed; force getTableColumns() to re-read the schema.
   tableColumnsCache.clear();
-}
-
-function seedPatients() {
-  const count = db.prepare('SELECT COUNT(*) as count FROM patients').get().count;
-  if (count > 0) return;
-
-  const insert = db.prepare(
-    `INSERT INTO patients (patient_code, first_name, last_name, dob, phone, email, address, medical_history, last_visit, balance)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-
-  seedData.forEach((patient) => {
-    insert.run(
-      patient.patient_code,
-      patient.first_name,
-      patient.last_name,
-      patient.dob,
-      patient.phone,
-      patient.email,
-      patient.address,
-      patient.medical_history,
-      patient.last_visit,
-      patient.balance
-    );
-  });
 }
 
 function seedExpenseCategories() {
