@@ -63,6 +63,7 @@ import LabelIcon from '@mui/icons-material/Label';
 import PeopleIcon from '@mui/icons-material/People';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import SecurityIcon from '@mui/icons-material/Security';
+import WifiIcon from '@mui/icons-material/Wifi';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import LockResetIcon from '@mui/icons-material/LockReset';
@@ -92,6 +93,7 @@ import UserManagement from './UserManagement';
 import AuditLogCard from './AuditLogCard';
 import ProviderManagement from './ProviderManagement';
 import PriceListManagement from './PriceListManagement';
+import NetworkAccessCard from './NetworkAccessCard';
 import ListAltIcon from '@mui/icons-material/ListAlt';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -781,6 +783,7 @@ function Settings() {
                 { label: 'Price Lists', icon: <ListAltIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Reminders', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Security', icon: <SecurityIcon sx={{ fontSize: 20 }} /> },
+                { label: 'Network', icon: <WifiIcon sx={{ fontSize: 20 }} /> },
                 ...(hasPermission('all')
                   ? [{ label: 'Users', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }]
                   : []),
@@ -2289,7 +2292,9 @@ function Settings() {
             )}
 
             {/* Users Tab */}
-            {activeTab === 6 && hasPermission('all') && <UserManagement />}
+            {activeTab === 6 && <NetworkAccessCard />}
+
+            {activeTab === 7 && hasPermission('all') && <UserManagement />}
           </motion.div>
         </Box>{' '}
         {/* end right content */}

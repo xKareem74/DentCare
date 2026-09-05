@@ -1,4 +1,12 @@
-const { app, BrowserWindow, ipcMain, Notification, safeStorage, dialog, shell } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Notification,
+  safeStorage,
+  dialog,
+  shell,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 const nodemailer = require('nodemailer');
@@ -31,7 +39,7 @@ let reminderInterval = null;
 let reminderSettings = {
   enabled: true,
   reminderMinutes: 15, // Minutes before appointment to remind
-  checkIntervalMs: 60000 // Check every minute
+  checkIntervalMs: 60000, // Check every minute
 };
 let notifiedAppointments = new Set(); // Track appointments we've already notified about
 
@@ -127,10 +135,10 @@ function log(level, message) {
   ensureLogDirectory();
   const timestamp = new Date().toISOString();
   const logMessage = `[${timestamp}] [${level.toUpperCase()}] ${message}\n`;
-  
+
   // Write to file
   fs.appendFileSync(logFile, logMessage);
-  
+
   // Also log to console in development
   if (!app.isPackaged) {
     console.log(logMessage.trim());
@@ -149,24 +157,26 @@ function getDataPath() {
 function createWindow() {
   // Get icon path - prefer ICO on Windows for better taskbar/desktop display
   const isWindows = process.platform === 'win32';
-  const possibleIconPaths = isWindows ? [
-    // Windows: prefer .ico for proper taskbar/desktop scaling
-    path.join(__dirname, 'icon.ico'),
-    path.join(__dirname, '..', 'build', 'icon.ico'),
-    path.join(process.resourcesPath || '', 'build', 'icon.ico'),
-    path.join(__dirname, 'icon.png'),
-    path.join(__dirname, '..', 'build', 'icon.png'),
-    path.join(process.resourcesPath || '', 'build', 'icon.png')
-  ] : [
-    // macOS/Linux: prefer .png
-    path.join(__dirname, 'icon.png'),
-    path.join(__dirname, '..', 'build', 'icon.png'),
-    path.join(process.resourcesPath || '', 'build', 'icon.png'),
-    path.join(__dirname, 'icon.ico'),
-    path.join(__dirname, '..', 'build', 'icon.ico'),
-    path.join(process.resourcesPath || '', 'build', 'icon.ico')
-  ];
-  const iconPath = possibleIconPaths.find(p => fs.existsSync(p));
+  const possibleIconPaths = isWindows
+    ? [
+        // Windows: prefer .ico for proper taskbar/desktop scaling
+        path.join(__dirname, 'icon.ico'),
+        path.join(__dirname, '..', 'build', 'icon.ico'),
+        path.join(process.resourcesPath || '', 'build', 'icon.ico'),
+        path.join(__dirname, 'icon.png'),
+        path.join(__dirname, '..', 'build', 'icon.png'),
+        path.join(process.resourcesPath || '', 'build', 'icon.png'),
+      ]
+    : [
+        // macOS/Linux: prefer .png
+        path.join(__dirname, 'icon.png'),
+        path.join(__dirname, '..', 'build', 'icon.png'),
+        path.join(process.resourcesPath || '', 'build', 'icon.png'),
+        path.join(__dirname, 'icon.ico'),
+        path.join(__dirname, '..', 'build', 'icon.ico'),
+        path.join(process.resourcesPath || '', 'build', 'icon.ico'),
+      ];
+  const iconPath = possibleIconPaths.find((p) => fs.existsSync(p));
 
   const win = new BrowserWindow({
     width: 1400,
@@ -185,8 +195,8 @@ function createWindow() {
       sandbox: false, // Required for better-sqlite3
       // preload cannot call app.getPath, and re-deriving the directory from a
       // hardcoded app name got it wrong on Linux. Hand it the real one.
-      additionalArguments: [`--dentcare-user-data=${app.getPath('userData')}`]
-    }
+      additionalArguments: [`--dentcare-user-data=${app.getPath('userData')}`],
+    },
   });
 
   // Remove menu bar
@@ -233,7 +243,7 @@ function createWindow() {
 // Initialize database in main process
 function initializeDatabase() {
   if (dbInitialized) return true;
-  
+
   try {
     dbModule = require('./database-main.js');
     const success = dbModule.initDatabase(app.getPath('userData'));
@@ -287,10 +297,7 @@ function currentSession() {
 }
 
 function denied(decision, channel) {
-  log(
-    'warn',
-    `[Security] ${decision.error} on ${channel} (session user ${currentSessionUserId})`
-  );
+  log('warn', `[Security] ${decision.error} on ${channel} (session user ${currentSessionUserId})`);
   const err = new Error(decision.error);
   err.code = decision.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN';
   return err;
@@ -327,7 +334,7 @@ function recordAudit(method, args) {
       username: user?.username || String(session.userId),
       action: method,
       description: detail || null,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     });
   } catch (e) {
     // An audit failure must never take a successful write down with it.
@@ -397,6 +404,37 @@ function handleWrite(channel, handler) {
   writeHandlers.set(channel, audited);
   ipcMain.handle(channel, audited);
 }
+
+// The LAN server's address, for the Network access panel in Settings.
+//
+// Reception needs to type this into a browser on another machine, and it is
+// otherwise only written to the log at startup. It can also change when the
+// router hands out a new address, so the panel reads it live rather than
+// remembering what it was.
+const NETWORK_PORT = 3000;
+let networkServerRunning = false;
+let networkServerError = null;
+
+function lanAddresses() {
+  const interfaces = require('os').networkInterfaces();
+  const found = [];
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name] || []) {
+      // Skip loopback: another device cannot reach 127.0.0.1.
+      if (iface.family === 'IPv4' && !iface.internal) {
+        found.push({ address: iface.address, adapter: name });
+      }
+    }
+  }
+  return found;
+}
+
+ipcMain.handle('get-network-info', () => ({
+  running: networkServerRunning,
+  error: networkServerError,
+  port: NETWORK_PORT,
+  addresses: lanAddresses(),
+}));
 
 // Read counterpart to handleWrite; every db-* read is registered through it.
 function handleRead(channel, handler) {
@@ -495,7 +533,8 @@ handleRead('db-get-patient-by-id', (event, id) => {
 handleWrite('db-add-patient', (event, patient) => {
   if (!dbModule) return null;
   if (!patient || typeof patient !== 'object') throw new Error('Invalid patient data');
-  if (!patient.first_name || !patient.last_name) throw new Error('Patient first and last name are required');
+  if (!patient.first_name || !patient.last_name)
+    throw new Error('Patient first and last name are required');
   return dbModule.addPatient(patient);
 });
 
@@ -934,7 +973,7 @@ function readBackupSettings() {
       enabled: dbModule.getSetting('auto_backup_enabled') === 'true',
       everyDays: Number(dbModule.getSetting('auto_backup_every_days') || 1),
       keep: Number(dbModule.getSetting('auto_backup_keep') || 7),
-      lastAt: dbModule.getSetting('auto_backup_last_at')
+      lastAt: dbModule.getSetting('auto_backup_last_at'),
     };
   } catch {
     return null;
@@ -1005,7 +1044,10 @@ ipcMain.handle('set-backup-schedule', (event, settings) => {
 function assertBackupPermission() {
   const session = currentSession();
   if (!roleHas(session?.role, 'manage_settings')) {
-    throw denied({ error: 'Changing the backup schedule requires manage_settings', status: 403 }, 'set-backup-schedule');
+    throw denied(
+      { error: 'Changing the backup schedule requires manage_settings', status: 403 },
+      'set-backup-schedule'
+    );
   }
 }
 
@@ -1016,7 +1058,7 @@ ipcMain.handle('backup-database', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const chosen = await dialog.showOpenDialog(win, {
     title: 'Choose where to save the backup',
-    properties: ['openDirectory', 'createDirectory']
+    properties: ['openDirectory', 'createDirectory'],
   });
   if (chosen.canceled || !chosen.filePaths.length) return { success: false, canceled: true };
   return writeBackup(chosen.filePaths[0]);
@@ -1028,7 +1070,7 @@ ipcMain.handle('choose-backup-folder', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const chosen = await dialog.showOpenDialog(win, {
     title: 'Choose a folder for automatic backups',
-    properties: ['openDirectory', 'createDirectory']
+    properties: ['openDirectory', 'createDirectory'],
   });
   if (chosen.canceled || !chosen.filePaths.length) return { canceled: true };
   return { canceled: false, path: chosen.filePaths[0] };
@@ -1056,7 +1098,7 @@ ipcMain.handle('print-html', async (event, html, options = {}) => {
 
   const printWindow = new BrowserWindow({
     show: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
   });
 
   try {
@@ -1069,7 +1111,7 @@ ipcMain.handle('print-html', async (event, html, options = {}) => {
         {
           silent: false,
           printBackground: true,
-          landscape: Boolean(options.landscape)
+          landscape: Boolean(options.landscape),
         },
         (success, failureReason) => resolve({ success, failureReason })
       );
@@ -1083,7 +1125,11 @@ ipcMain.handle('print-html', async (event, html, options = {}) => {
     return { success: false, failureReason: err.message };
   } finally {
     if (!printWindow.isDestroyed()) printWindow.destroy();
-    try { fs.unlinkSync(file); } catch { /* temp file */ }
+    try {
+      fs.unlinkSync(file);
+    } catch {
+      /* temp file */
+    }
   }
 });
 
@@ -1114,7 +1160,7 @@ ipcMain.handle('pick-avatar', async (event, patientId) => {
   const result = await dialog.showOpenDialog(win, {
     title: 'Select Patient Photo',
     filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }],
-    properties: ['openFile']
+    properties: ['openFile'],
   });
   if (result.canceled || !result.filePaths.length) return null;
 
@@ -1132,7 +1178,14 @@ ipcMain.handle('pick-avatar', async (event, patientId) => {
 
   // Return as base64 data URL
   const buf = fs.readFileSync(destPath);
-  const mime = ext === '.png' ? 'image/png' : ext === '.gif' ? 'image/gif' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+  const mime =
+    ext === '.png'
+      ? 'image/png'
+      : ext === '.gif'
+        ? 'image/gif'
+        : ext === '.webp'
+          ? 'image/webp'
+          : 'image/jpeg';
   return `data:${mime};base64,${buf.toString('base64')}`;
 });
 
@@ -1142,7 +1195,14 @@ ipcMain.handle('get-avatar', (event, avatarPath) => {
   try {
     const buf = fs.readFileSync(avatarPath);
     const ext = path.extname(avatarPath).toLowerCase();
-    const mime = ext === '.png' ? 'image/png' : ext === '.gif' ? 'image/gif' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    const mime =
+      ext === '.png'
+        ? 'image/png'
+        : ext === '.gif'
+          ? 'image/gif'
+          : ext === '.webp'
+            ? 'image/webp'
+            : 'image/jpeg';
     return `data:${mime};base64,${buf.toString('base64')}`;
   } catch {
     return null;
@@ -1152,16 +1212,23 @@ ipcMain.handle('get-avatar', (event, avatarPath) => {
 ipcMain.handle('remove-avatar', (event, patientId, avatarPath) => {
   requireSession('remove-avatar');
   if (avatarPath && fs.existsSync(avatarPath)) {
-    try { fs.unlinkSync(avatarPath); } catch { /* ignore */ }
+    try {
+      fs.unlinkSync(avatarPath);
+    } catch {
+      /* ignore */
+    }
   }
   if (dbModule) dbModule.updatePatient(patientId, { avatar_path: null });
   return true;
 });
 
-handleRead('db-check-appointment-conflict', (event, date, time, duration, excludeId, providerId) => {
-  if (!dbModule) return null;
-  return dbModule.checkAppointmentConflict(date, time, duration, excludeId, providerId);
-});
+handleRead(
+  'db-check-appointment-conflict',
+  (event, date, time, duration, excludeId, providerId) => {
+    if (!dbModule) return null;
+    return dbModule.checkAppointmentConflict(date, time, duration, excludeId, providerId);
+  }
+);
 
 handleRead('db-get-patient-notes', (event, patientId) => {
   if (!dbModule) return [];
@@ -1552,7 +1619,8 @@ handleWrite('db-change-password', async (event, userId, currentPassword, newPass
 handleWrite('db-add-user', async (event, user) => {
   if (!dbModule) return null;
   if (!user || typeof user !== 'object') throw new Error('Invalid user data');
-  if (!user.username || !user.password || !user.role) throw new Error('username, password, and role are required');
+  if (!user.username || !user.password || !user.role)
+    throw new Error('username, password, and role are required');
   const validRoles = ['admin', 'provider', 'receptionist'];
   if (!validRoles.includes(user.role)) throw new Error('Invalid role');
   return await dbModule.addUser(user);
@@ -1567,7 +1635,10 @@ handleWrite('db-update-user', async (event, id, user) => {
   if (user?.role) {
     const session = currentSession();
     if (!roleHas(session?.role, 'manage_users')) {
-      throw denied({ error: 'Changing a role requires manage_users', status: 403 }, 'db-update-user');
+      throw denied(
+        { error: 'Changing a role requires manage_users', status: 403 },
+        'db-update-user'
+      );
     }
     const validRoles = ['admin', 'provider', 'receptionist'];
     if (!validRoles.includes(user.role)) throw new Error('Invalid role');
@@ -1736,11 +1807,11 @@ function setupAutoUpdater(win) {
     autoUpdater = updater;
     autoUpdater.setFeedURL(feed);
     log('info', `Update feed: ${feed.provider}`);
-    
+
     autoUpdater.logger = {
       info: (msg) => log('info', `[AutoUpdater] ${msg}`),
       warn: (msg) => log('warn', `[AutoUpdater] ${msg}`),
-      error: (msg) => log('error', `[AutoUpdater] ${msg}`)
+      error: (msg) => log('error', `[AutoUpdater] ${msg}`),
     };
 
     autoUpdater.on('update-available', (info) => {
@@ -1793,11 +1864,11 @@ function checkUpcomingAppointments() {
 
     // Get today's appointments
     const appointments = dbModule.getAppointments();
-    const todayAppointments = appointments.filter(apt =>
-      apt.appointment_date === today && apt.status === 'scheduled'
+    const todayAppointments = appointments.filter(
+      (apt) => apt.appointment_date === today && apt.status === 'scheduled'
     );
 
-    todayAppointments.forEach(apt => {
+    todayAppointments.forEach((apt) => {
       // Create unique ID for this appointment notification
       const notificationId = `${apt.id}-${apt.appointment_date}-${apt.appointment_time}`;
 
@@ -1835,7 +1906,9 @@ function checkUpcomingAppointments() {
 <p>If you need to reschedule, please contact the clinic.</p>
 <p>Thank you,<br/>The Dental Team</p>`,
                 text: `Dear ${patient.first_name}, this is a reminder of your appointment today at ${time12h}.`,
-              }).catch((err) => log('warn', `Email reminder failed for patient ${apt.patient_id}: ${err.message}`));
+              }).catch((err) =>
+                log('warn', `Email reminder failed for patient ${apt.patient_id}: ${err.message}`)
+              );
             }
           } catch (err) {
             log('warn', `Could not send email reminder: ${err.message}`);
@@ -1868,7 +1941,7 @@ function showAppointmentNotification(appointment, minutesUntil) {
     body: `${patientName} - ${type} in ${minutesUntil} minutes at ${time12h}`,
     icon: path.join(__dirname, 'icon.png'),
     silent: false,
-    urgency: 'normal'
+    urgency: 'normal',
   });
 
   notification.on('click', () => {
@@ -1887,7 +1960,7 @@ function showAppointmentNotification(appointment, minutesUntil) {
 function formatTime12h(time24) {
   if (!time24) return '';
   const [hours, minutes] = time24.split(':').map(Number);
-  const h12 = hours > 12 ? hours - 12 : (hours === 0 ? 12 : hours);
+  const h12 = hours > 12 ? hours - 12 : hours === 0 ? 12 : hours;
   const period = hours >= 12 ? 'PM' : 'AM';
   return `${h12}:${minutes.toString().padStart(2, '0')} ${period}`;
 }
@@ -1902,7 +1975,10 @@ function startReminderService() {
 
   // Then check periodically
   reminderInterval = setInterval(checkUpcomingAppointments, reminderSettings.checkIntervalMs);
-  log('info', `Reminder service started (checking every ${reminderSettings.checkIntervalMs / 1000}s)`);
+  log(
+    'info',
+    `Reminder service started (checking every ${reminderSettings.checkIntervalMs / 1000}s)`
+  );
 }
 
 function stopReminderService() {
@@ -1940,7 +2016,7 @@ ipcMain.handle('test-notification', () => {
   const notification = new Notification({
     title: 'DentCare Test Notification',
     body: 'Notifications are working! You will receive appointment reminders.',
-    icon: path.join(__dirname, 'icon.png')
+    icon: path.join(__dirname, 'icon.png'),
   });
 
   notification.show();
@@ -2003,20 +2079,16 @@ app.whenReady().then(() => {
         }
       };
 
-      const result = startServer(dbModule, 3000, onWrite, log);
+      const result = startServer(dbModule, NETWORK_PORT, onWrite, log);
       broadcast = result.broadcast;
+      networkServerRunning = true;
 
       // Log the LAN URL for the user
-      const os = require('os');
-      const interfaces = os.networkInterfaces();
-      for (const name of Object.keys(interfaces)) {
-        for (const iface of interfaces[name]) {
-          if (iface.family === 'IPv4' && !iface.internal) {
-            log('info', `Network server started at http://${iface.address}:3000`);
-          }
-        }
+      for (const { address } of lanAddresses()) {
+        log('info', `Network server started at http://${address}:${NETWORK_PORT}`);
       }
     } catch (err) {
+      networkServerError = err.message;
       log('warn', `Failed to start network server: ${err.message}`);
     }
   }

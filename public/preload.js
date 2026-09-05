@@ -28,7 +28,10 @@ function getUserDataPath() {
   const appName = 'dentcare';
   switch (process.platform) {
     case 'win32':
-      return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), appName);
+      return path.join(
+        process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
+        appName
+      );
     case 'darwin':
       return path.join(os.homedir(), 'Library', 'Application Support', appName);
     default: // linux and others
@@ -52,10 +55,7 @@ function isPathSafe(targetPath) {
   const resolvedPath = path.resolve(targetPath);
   return [getDataPath(), getUserDataPath()].some((base) => {
     const relative = path.relative(base, resolvedPath);
-    return (
-      relative === '' ||
-      (!relative.startsWith('..') && !path.isAbsolute(relative))
-    );
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
   });
 }
 
@@ -72,7 +72,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     join: (...args) => path.join(...args),
     dirname: (p) => path.dirname(p),
     basename: (p, ext) => path.basename(p, ext),
-    resolve: (...args) => path.resolve(...args)
+    resolve: (...args) => path.resolve(...args),
   },
 
   // File system utilities - SCOPED to app data directory only.
@@ -107,7 +107,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         throw new Error('Access denied: path outside app data directory');
       }
       return fs.unlinkSync(p);
-    }
+    },
   },
 
   // Helper to sanitize filenames
@@ -116,18 +116,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Process info
   process: {
     cwd: () => process.cwd(),
-    platform: process.platform
+    platform: process.platform,
   },
 
   // IPC methods for main process communication
   getAppPath: (name) => ipcRenderer.invoke('get-app-path', name),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  // Where other devices on the clinic network reach this machine.
+  getNetworkInfo: () => ipcRenderer.invoke('get-network-info'),
   getDataPathAsync: () => ipcRenderer.invoke('get-data-path'),
-  
+
   // Synchronous data path (for database initialization)
   getDataPath: () => getDataPath(),
   getUserDataPath: () => getUserDataPath(),
-  
+
   // Session state. Main owns this: it is established by a successful sign-in
   // inside the main process, never asserted by the renderer.
   getSession: () => ipcRenderer.invoke('get-session'),
@@ -137,7 +139,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   log: {
     info: (message) => ipcRenderer.send('log', 'info', message),
     warn: (message) => ipcRenderer.send('log', 'warn', message),
-    error: (message) => ipcRenderer.send('log', 'error', message)
+    error: (message) => ipcRenderer.send('log', 'error', message),
   },
 
   // Auto-updater events
@@ -155,7 +157,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setSetting: (key, value) => ipcRenderer.invoke('db-set-setting', key, value),
 
     // Patients
-    findDuplicatePatients: (firstName, lastName, phone) => ipcRenderer.invoke('db-find-duplicate-patients', firstName, lastName, phone),
+    findDuplicatePatients: (firstName, lastName, phone) =>
+      ipcRenderer.invoke('db-find-duplicate-patients', firstName, lastName, phone),
     getPatients: () => ipcRenderer.invoke('db-get-patients'),
     getPatientById: (id) => ipcRenderer.invoke('db-get-patient-by-id', id),
     addPatient: (patient) => ipcRenderer.invoke('db-add-patient', patient),
@@ -164,58 +167,69 @@ contextBridge.exposeInMainWorld('electronAPI', {
     restorePatient: (id) => ipcRenderer.invoke('db-restore-patient', id),
     getArchivedPatients: () => ipcRenderer.invoke('db-get-archived-patients'),
     deletePatient: (id) => ipcRenderer.invoke('db-delete-patient', id),
-    
+
     // Dental Charts
     getDentalChart: (patientId) => ipcRenderer.invoke('db-get-dental-chart', patientId),
     getAllDentalCharts: () => ipcRenderer.invoke('db-get-all-dental-charts'),
-    upsertDentalChart: (patientId, chartData) => ipcRenderer.invoke('db-upsert-dental-chart', patientId, chartData),
+    upsertDentalChart: (patientId, chartData) =>
+      ipcRenderer.invoke('db-upsert-dental-chart', patientId, chartData),
 
     // Treatment Plans
     getTreatmentPlans: (patientId) => ipcRenderer.invoke('db-get-treatment-plans', patientId),
     getAllTreatmentPlans: () => ipcRenderer.invoke('db-get-all-treatment-plans'),
-    addTreatmentPlan: (patientId, plan) => ipcRenderer.invoke('db-add-treatment-plan', patientId, plan),
+    addTreatmentPlan: (patientId, plan) =>
+      ipcRenderer.invoke('db-add-treatment-plan', patientId, plan),
     updateTreatmentPlan: (id, plan) => ipcRenderer.invoke('db-update-treatment-plan', id, plan),
     deleteTreatmentPlan: (id) => ipcRenderer.invoke('db-delete-treatment-plan', id),
-    
+
     // Prescriptions
     getPrescriptions: (patientId) => ipcRenderer.invoke('db-get-prescriptions', patientId),
     getAllPrescriptions: () => ipcRenderer.invoke('db-get-all-prescriptions'),
-    addPrescription: (patientId, prescription) => ipcRenderer.invoke('db-add-prescription', patientId, prescription),
-    updatePrescription: (id, prescription) => ipcRenderer.invoke('db-update-prescription', id, prescription),
+    addPrescription: (patientId, prescription) =>
+      ipcRenderer.invoke('db-add-prescription', patientId, prescription),
+    updatePrescription: (id, prescription) =>
+      ipcRenderer.invoke('db-update-prescription', id, prescription),
     deletePrescription: (id) => ipcRenderer.invoke('db-delete-prescription', id),
-    
+
     // Billing
     getBillingItems: (patientId) => ipcRenderer.invoke('db-get-billing-items', patientId),
     addBillingItem: (patientId, item) => ipcRenderer.invoke('db-add-billing-item', patientId, item),
     updateBillingItem: (id, updates) => ipcRenderer.invoke('db-update-billing-item', id, updates),
-    updateBillingStatus: (id, status, paidAmount) => ipcRenderer.invoke('db-update-billing-status', id, status, paidAmount),
+    updateBillingStatus: (id, status, paidAmount) =>
+      ipcRenderer.invoke('db-update-billing-status', id, status, paidAmount),
     deleteBillingItem: (id) => ipcRenderer.invoke('db-delete-billing-item', id),
     getBillingBalance: (id) => ipcRenderer.invoke('db-get-billing-balance', id),
 
     // Payments
     getPayments: (billingId) => ipcRenderer.invoke('db-get-payments', billingId),
-    getPaymentsByPatient: (patientId) => ipcRenderer.invoke('db-get-payments-by-patient', patientId),
+    getPaymentsByPatient: (patientId) =>
+      ipcRenderer.invoke('db-get-payments-by-patient', patientId),
     getRevenueByDate: (range) => ipcRenderer.invoke('db-get-revenue-by-date', range),
     getRevenueTotal: (range) => ipcRenderer.invoke('db-get-revenue-total', range),
-    recordPayment: (billingId, payment) => ipcRenderer.invoke('db-record-payment', billingId, payment),
+    recordPayment: (billingId, payment) =>
+      ipcRenderer.invoke('db-record-payment', billingId, payment),
     deletePayment: (id) => ipcRenderer.invoke('db-delete-payment', id),
-    
+
     // Patient Images
     getPatientImages: (patientId) => ipcRenderer.invoke('db-get-patient-images', patientId),
     getAllPatientImages: () => ipcRenderer.invoke('db-get-all-patient-images'),
-    addPatientImage: (patientId, image) => ipcRenderer.invoke('db-add-patient-image', patientId, image),
+    addPatientImage: (patientId, image) =>
+      ipcRenderer.invoke('db-add-patient-image', patientId, image),
     deletePatientImage: (id) => ipcRenderer.invoke('db-delete-patient-image', id),
-    
+
     // Appointments
     getAppointments: (date) => ipcRenderer.invoke('db-get-appointments', date),
-    getAppointmentsByPatient: (patientId) => ipcRenderer.invoke('db-get-appointments-by-patient', patientId),
-    setAppointmentArrival: (id, stage) => ipcRenderer.invoke('db-set-appointment-arrival', id, stage),
+    getAppointmentsByPatient: (patientId) =>
+      ipcRenderer.invoke('db-get-appointments-by-patient', patientId),
+    setAppointmentArrival: (id, stage) =>
+      ipcRenderer.invoke('db-set-appointment-arrival', id, stage),
     getWaitingRoom: (date) => ipcRenderer.invoke('db-get-waiting-room', date),
     getCompletedAppointmentsToday: () => ipcRenderer.invoke('db-get-completed-appointments-today'),
     getWeeklyRevenue: (range) => ipcRenderer.invoke('db-get-weekly-revenue', range),
     getInsuranceClaims: (status) => ipcRenderer.invoke('db-get-insurance-claims', status),
     getInsuranceClaimSummary: () => ipcRenderer.invoke('db-get-insurance-claim-summary'),
-    updateClaimStatus: (billingId, status, extra) => ipcRenderer.invoke('db-update-claim-status', billingId, status, extra),
+    updateClaimStatus: (billingId, status, extra) =>
+      ipcRenderer.invoke('db-update-claim-status', billingId, status, extra),
     getConsentForms: (patientId) => ipcRenderer.invoke('db-get-consent-forms', patientId),
     addConsentForm: (form) => ipcRenderer.invoke('db-add-consent-form', form),
     updateConsentForm: (id, updates) => ipcRenderer.invoke('db-update-consent-form', id, updates),
@@ -223,42 +237,61 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getWaitlist: (status) => ipcRenderer.invoke('db-get-waitlist', status),
     getWaitlistCount: () => ipcRenderer.invoke('db-get-waitlist-count'),
     addToWaitlist: (entry) => ipcRenderer.invoke('db-add-to-waitlist', entry),
-    updateWaitlistEntry: (id, updates) => ipcRenderer.invoke('db-update-waitlist-entry', id, updates),
-    resolveWaitlistEntry: (id, status) => ipcRenderer.invoke('db-resolve-waitlist-entry', id, status),
+    updateWaitlistEntry: (id, updates) =>
+      ipcRenderer.invoke('db-update-waitlist-entry', id, updates),
+    resolveWaitlistEntry: (id, status) =>
+      ipcRenderer.invoke('db-resolve-waitlist-entry', id, status),
     deleteWaitlistEntry: (id) => ipcRenderer.invoke('db-delete-waitlist-entry', id),
     getPatientsDueForRecall: (asOf) => ipcRenderer.invoke('db-get-patients-due-for-recall', asOf),
     createRecallReminders: (asOf) => ipcRenderer.invoke('db-create-recall-reminders', asOf),
     addAppointment: (appointment) => ipcRenderer.invoke('db-add-appointment', appointment),
-    addAppointmentSeries: (appointments) => ipcRenderer.invoke('db-add-appointment-series', appointments),
+    addAppointmentSeries: (appointments) =>
+      ipcRenderer.invoke('db-add-appointment-series', appointments),
     updateAppointment: (id, updates) => ipcRenderer.invoke('db-update-appointment', id, updates),
-    toggleAppointmentConfirmed: (id, confirmed) => ipcRenderer.invoke('db-toggle-appointment-confirmed', id, confirmed),
+    toggleAppointmentConfirmed: (id, confirmed) =>
+      ipcRenderer.invoke('db-toggle-appointment-confirmed', id, confirmed),
     deleteAppointment: (id) => ipcRenderer.invoke('db-delete-appointment', id),
-    getAppointmentsBySeries: (seriesId) => ipcRenderer.invoke('db-get-appointments-by-series', seriesId),
-    updateAppointmentSeries: (seriesId, updates, fromDate) => ipcRenderer.invoke('db-update-appointment-series', seriesId, updates, fromDate),
-    deleteAppointmentSeries: (seriesId, fromDate) => ipcRenderer.invoke('db-delete-appointment-series', seriesId, fromDate),
+    getAppointmentsBySeries: (seriesId) =>
+      ipcRenderer.invoke('db-get-appointments-by-series', seriesId),
+    updateAppointmentSeries: (seriesId, updates, fromDate) =>
+      ipcRenderer.invoke('db-update-appointment-series', seriesId, updates, fromDate),
+    deleteAppointmentSeries: (seriesId, fromDate) =>
+      ipcRenderer.invoke('db-delete-appointment-series', seriesId, fromDate),
     checkAppointmentConflict: (date, time, duration, excludeId, providerId) =>
-      ipcRenderer.invoke('db-check-appointment-conflict', date, time, duration, excludeId, providerId),
-    
+      ipcRenderer.invoke(
+        'db-check-appointment-conflict',
+        date,
+        time,
+        duration,
+        excludeId,
+        providerId
+      ),
+
     // Patient Notes
     getPatientNotes: (patientId) => ipcRenderer.invoke('db-get-patient-notes', patientId),
     addPatientNote: (patientId, note) => ipcRenderer.invoke('db-add-patient-note', patientId, note),
-    updatePatientNote: (noteId, updates) => ipcRenderer.invoke('db-update-patient-note', noteId, updates),
+    updatePatientNote: (noteId, updates) =>
+      ipcRenderer.invoke('db-update-patient-note', noteId, updates),
     deletePatientNote: (noteId) => ipcRenderer.invoke('db-delete-patient-note', noteId),
 
     // Patient Instructions
-    getPatientInstructions: (patientId) => ipcRenderer.invoke('db-get-patient-instructions', patientId),
-    addPatientInstruction: (patientId, record) => ipcRenderer.invoke('db-add-patient-instruction', patientId, record),
+    getPatientInstructions: (patientId) =>
+      ipcRenderer.invoke('db-get-patient-instructions', patientId),
+    addPatientInstruction: (patientId, record) =>
+      ipcRenderer.invoke('db-add-patient-instruction', patientId, record),
     deletePatientInstruction: (id) => ipcRenderer.invoke('db-delete-patient-instruction', id),
 
     // Patient Reminders
     getPatientReminders: (patientId) => ipcRenderer.invoke('db-get-patient-reminders', patientId),
     getAllPendingReminders: () => ipcRenderer.invoke('db-get-all-pending-reminders'),
     getPendingReminderCount: () => ipcRenderer.invoke('db-get-pending-reminder-count'),
-    addPatientReminder: (patientId, reminder) => ipcRenderer.invoke('db-add-patient-reminder', patientId, reminder),
-    updateReminderStatus: (id, status) => ipcRenderer.invoke('db-update-reminder-status', id, status),
+    addPatientReminder: (patientId, reminder) =>
+      ipcRenderer.invoke('db-add-patient-reminder', patientId, reminder),
+    updateReminderStatus: (id, status) =>
+      ipcRenderer.invoke('db-update-reminder-status', id, status),
     updateReminder: (id, updates) => ipcRenderer.invoke('db-update-reminder', id, updates),
     deleteReminder: (id) => ipcRenderer.invoke('db-delete-reminder', id),
-    
+
     // Analytics
     getPatientCount: () => ipcRenderer.invoke('db-get-patient-count'),
     getTodayAppointmentCount: () => ipcRenderer.invoke('db-get-today-appointment-count'),
@@ -269,49 +302,56 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getBillingStats: () => ipcRenderer.invoke('db-get-billing-stats'),
     getAppointmentStats: () => ipcRenderer.invoke('db-get-appointment-stats'),
     getTreatmentStats: () => ipcRenderer.invoke('db-get-treatment-stats'),
-    
+
     // Procedure Templates
     getProcedureTemplates: () => ipcRenderer.invoke('db-get-procedure-templates'),
-    getProcedureTemplateByCode: (code) => ipcRenderer.invoke('db-get-procedure-template-by-code', code),
+    getProcedureTemplateByCode: (code) =>
+      ipcRenderer.invoke('db-get-procedure-template-by-code', code),
     addProcedureTemplate: (template) => ipcRenderer.invoke('db-add-procedure-template', template),
-    updateProcedureTemplate: (id, template) => ipcRenderer.invoke('db-update-procedure-template', id, template),
+    updateProcedureTemplate: (id, template) =>
+      ipcRenderer.invoke('db-update-procedure-template', id, template),
     deleteProcedureTemplate: (id) => ipcRenderer.invoke('db-delete-procedure-template', id),
-    deleteBuiltInProcedureTemplates: () => ipcRenderer.invoke('db-delete-builtin-procedure-templates'),
+    deleteBuiltInProcedureTemplates: () =>
+      ipcRenderer.invoke('db-delete-builtin-procedure-templates'),
     getProcedureTemplateCount: () => ipcRenderer.invoke('db-get-procedure-template-count'),
-    seedProcedureTemplates: (procedures) => ipcRenderer.invoke('db-seed-procedure-templates', procedures),
-    
+    seedProcedureTemplates: (procedures) =>
+      ipcRenderer.invoke('db-seed-procedure-templates', procedures),
+
     // Inventory
     getInventoryItems: () => ipcRenderer.invoke('db-get-inventory-items'),
     getInventoryItemById: (id) => ipcRenderer.invoke('db-get-inventory-item-by-id', id),
     addInventoryItem: (item) => ipcRenderer.invoke('db-add-inventory-item', item),
     updateInventoryItem: (id, item) => ipcRenderer.invoke('db-update-inventory-item', id, item),
     deleteInventoryItem: (id) => ipcRenderer.invoke('db-delete-inventory-item', id),
-    adjustInventoryStock: (id, adjustment) => ipcRenderer.invoke('db-adjust-inventory-stock', id, adjustment),
+    adjustInventoryStock: (id, adjustment) =>
+      ipcRenderer.invoke('db-adjust-inventory-stock', id, adjustment),
     getLowStockItems: () => ipcRenderer.invoke('db-get-low-stock-items'),
-    
+
     // Expense Categories
     getExpenseCategories: () => ipcRenderer.invoke('db-get-expense-categories'),
     addExpenseCategory: (category) => ipcRenderer.invoke('db-add-expense-category', category),
-    updateExpenseCategory: (id, category) => ipcRenderer.invoke('db-update-expense-category', id, category),
+    updateExpenseCategory: (id, category) =>
+      ipcRenderer.invoke('db-update-expense-category', id, category),
     deleteExpenseCategory: (id) => ipcRenderer.invoke('db-delete-expense-category', id),
-    
+
     // Expenses
     getExpenses: (dateRange) => ipcRenderer.invoke('db-get-expenses', dateRange),
     getExpenseById: (id) => ipcRenderer.invoke('db-get-expense-by-id', id),
     addExpense: (expense) => ipcRenderer.invoke('db-add-expense', expense),
     updateExpense: (id, expense) => ipcRenderer.invoke('db-update-expense', id, expense),
     deleteExpense: (id) => ipcRenderer.invoke('db-delete-expense', id),
-    getExpensesByCategory: (category, dateRange) => ipcRenderer.invoke('db-get-expenses-by-category', category, dateRange),
+    getExpensesByCategory: (category, dateRange) =>
+      ipcRenderer.invoke('db-get-expenses-by-category', category, dateRange),
     getExpenseSummary: (dateRange) => ipcRenderer.invoke('db-get-expense-summary', dateRange),
     getTotalExpenses: (dateRange) => ipcRenderer.invoke('db-get-total-expenses', dateRange),
-    
+
     // Labs
     getLabs: () => ipcRenderer.invoke('db-get-labs'),
     getLabById: (id) => ipcRenderer.invoke('db-get-lab-by-id', id),
     addLab: (lab) => ipcRenderer.invoke('db-add-lab', lab),
     updateLab: (id, lab) => ipcRenderer.invoke('db-update-lab', id, lab),
     deleteLab: (id) => ipcRenderer.invoke('db-delete-lab', id),
-    
+
     // Lab Requests
     getLabRequests: (patientId) => ipcRenderer.invoke('db-get-lab-requests', patientId),
     getLabRequestById: (id) => ipcRenderer.invoke('db-get-lab-request-by-id', id),
@@ -333,7 +373,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getUserByUsername: (username) => ipcRenderer.invoke('db-get-user-by-username', username),
     authenticateUser: (username, password, remember) =>
       ipcRenderer.invoke('db-authenticate-user', username, password, remember),
-    changePassword: (userId, currentPassword, newPassword) => ipcRenderer.invoke('db-change-password', userId, currentPassword, newPassword),
+    changePassword: (userId, currentPassword, newPassword) =>
+      ipcRenderer.invoke('db-change-password', userId, currentPassword, newPassword),
     addUser: (user) => ipcRenderer.invoke('db-add-user', user),
     updateUser: (id, user) => ipcRenderer.invoke('db-update-user', id, user),
     deleteUser: (id) => ipcRenderer.invoke('db-delete-user', id),
@@ -342,9 +383,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getRememberedDevices: () => ipcRenderer.invoke('db-get-remembered-devices'),
     forgetDeviceByHash: (tokenHash) => ipcRenderer.invoke('db-forget-device-by-hash', tokenHash),
     logActivity: (activity) => ipcRenderer.invoke('db-log-activity', activity),
-    getActivityLog: (limit, userId, action, offset) => ipcRenderer.invoke('db-get-activity-log', limit, userId, action, offset),
-    countActivityLog: (userId, action) => ipcRenderer.invoke('db-count-activity-log', userId, action),
-    getOverdueBillingPatients: (daysPastDue) => ipcRenderer.invoke('db-get-overdue-billing-patients', daysPastDue),
+    getActivityLog: (limit, userId, action, offset) =>
+      ipcRenderer.invoke('db-get-activity-log', limit, userId, action, offset),
+    countActivityLog: (userId, action) =>
+      ipcRenderer.invoke('db-count-activity-log', userId, action),
+    getOverdueBillingPatients: (daysPastDue) =>
+      ipcRenderer.invoke('db-get-overdue-billing-patients', daysPastDue),
 
     // Providers
     getProviders: () => ipcRenderer.invoke('db-get-providers'),
@@ -360,11 +404,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     updatePaymentPlan: (id, plan) => ipcRenderer.invoke('db-update-payment-plan', id, plan),
     deletePaymentPlan: (id) => ipcRenderer.invoke('db-delete-payment-plan', id),
     getPaymentInstallments: (planId) => ipcRenderer.invoke('db-get-payment-installments', planId),
-    addPaymentInstallment: (installment) => ipcRenderer.invoke('db-add-payment-installment', installment),
-    updatePaymentInstallment: (id, installment) => ipcRenderer.invoke('db-update-payment-installment', id, installment),
+    addPaymentInstallment: (installment) =>
+      ipcRenderer.invoke('db-add-payment-installment', installment),
+    updatePaymentInstallment: (id, installment) =>
+      ipcRenderer.invoke('db-update-payment-installment', id, installment),
 
     // Global Search
-    globalSearch: (query, limit) => ipcRenderer.invoke('db-global-search', query, limit)
+    globalSearch: (query, limit) => ipcRenderer.invoke('db-global-search', query, limit),
   },
 
   // Data sync: listen for changes from other clients
@@ -374,7 +420,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   reminders: {
     getSettings: () => ipcRenderer.invoke('get-reminder-settings'),
     setSettings: (settings) => ipcRenderer.invoke('set-reminder-settings', settings),
-    testNotification: () => ipcRenderer.invoke('test-notification')
+    testNotification: () => ipcRenderer.invoke('test-notification'),
   },
 
   // Email / SMTP
@@ -388,7 +434,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Printing and external links. Both need main: popups are denied and the
   // renderer cannot navigate away from file:.
   print: {
-    html: (html, options) => ipcRenderer.invoke('print-html', html, options)
+    html: (html, options) => ipcRenderer.invoke('print-html', html, options),
   },
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
@@ -408,7 +454,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     pick: (patientId) => ipcRenderer.invoke('pick-avatar', patientId),
     get: (avatarPath) => ipcRenderer.invoke('get-avatar', avatarPath),
     remove: (patientId, avatarPath) => ipcRenderer.invoke('remove-avatar', patientId, avatarPath),
-  }
+  },
 });
 
 // Note: Database operations now run in the main process via IPC

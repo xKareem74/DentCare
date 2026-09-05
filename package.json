@@ -50,6 +50,7 @@
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.0",
     "nodemailer": "^8.0.1",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0"
@@ -102,7 +103,7 @@
   "build": {
     "appId": "com.dentcare.app",
     "productName": "DentCare",
-    "copyright": "Copyright \u00a9 2026 DentCare",
+    "copyright": "Copyright © 2026 DentCare",
     "directories": {
       "output": "dist",
       "buildResources": "build"
