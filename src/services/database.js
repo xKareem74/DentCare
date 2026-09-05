@@ -173,10 +173,22 @@ if (typeof window !== 'undefined' && window.electronAPI?.getAuthToken) {
   connectEventStream(); // a reload with a still-valid token
 }
 
-// Electron mode: listen for IPC 'data-changed' events (from browser writes via server)
+// Electron mode: listen for IPC 'data-changed' events. Main sends one after
+// every successful write, whether it came from this window or from a browser
+// on the LAN.
+//
+// Debounced for the same reason as the SSE stream above: one of these arrives
+// per write, so importing two hundred patients would otherwise reload every
+// listening screen two hundred times. Short enough that a single write still
+// feels immediate.
 if (typeof window !== 'undefined' && window.electronAPI?.onDataChanged) {
+  let pending = null;
   window.electronAPI.onDataChanged(() => {
-    window.dispatchEvent(new CustomEvent('db-changed'));
+    if (pending) return;
+    pending = setTimeout(() => {
+      pending = null;
+      window.dispatchEvent(new CustomEvent('db-changed'));
+    }, 150);
   });
 }
 

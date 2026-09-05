@@ -364,6 +364,24 @@ function requireSession(channel) {
 // without accessing private ipcMain internals. The stored reference is the
 // guarded one, so the broadcast rewrap below cannot strip the check.
 const writeHandlers = new Map();
+
+// Tell every open window the database changed.
+//
+// A write from a browser on the LAN already did this, and a write from the
+// desktop app already told the browsers — but a write from the desktop app
+// told the desktop app nothing. Each screen was left to announce its own
+// writes, and 59 of the 78 write functions never did, so anything watching
+// from elsewhere went stale: marking a reminder done left the sidebar badge
+// showing it for up to a minute, until the next sixty-second poll.
+//
+// Doing it here means every write says so, including the ones nobody
+// remembered to wire up and any added later.
+function notifyRenderers() {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('data-changed');
+  }
+}
+
 function handleWrite(channel, handler) {
   const guarded = guardDb(channel, handler);
   // Audited after the handler returns, so a refused or failed write leaves no
@@ -371,6 +389,9 @@ function handleWrite(channel, handler) {
   const audited = async (event, ...args) => {
     const result = await guarded(event, ...args);
     recordAudit(methodForChannel(channel), args);
+    // Same reasoning as the audit: only a write that actually happened is
+    // announced, because a throw above leaves this unreached.
+    notifyRenderers();
     return result;
   };
   writeHandlers.set(channel, audited);
