@@ -446,8 +446,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   chooseBackupFolder: () => ipcRenderer.invoke('choose-backup-folder'),
   getBackupSchedule: () => ipcRenderer.invoke('get-backup-schedule'),
   setBackupSchedule: (settings) => ipcRenderer.invoke('set-backup-schedule', settings),
-  onBackupCompleted: (callback) =>
-    ipcRenderer.on('backup-completed', (event, result) => callback(result)),
+  // Returns an unsubscribe. A component that mounts and unmounts as the user
+  // navigates would otherwise stack up a listener per visit.
+  onBackupCompleted: (callback) => {
+    const handler = (event, result) => callback(result);
+    ipcRenderer.on('backup-completed', handler);
+    return () => ipcRenderer.removeListener('backup-completed', handler);
+  },
 
   // Avatar / photo management
   avatar: {

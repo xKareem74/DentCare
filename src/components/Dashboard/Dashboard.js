@@ -62,6 +62,7 @@ import StatCard from './StatCard';
 import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import ActivityFeed from './ActivityFeed';
 import ConfirmDialog from '../Common/ConfirmDialog';
+import BackupWarning from './BackupWarning';
 import { useDataSync } from '../../hooks/useDataSync';
 
 // Use enhanced animations from theme
@@ -531,6 +532,9 @@ function Dashboard() {
           </Alert>
         </motion.div>
       )}
+      {/* Above the money warning: losing the records outranks chasing them. */}
+      <BackupWarning />
+
       {overdueBalances.patientCount > 0 && (
         <motion.div {...itemOnMount}>
           <Alert
