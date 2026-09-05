@@ -126,7 +126,7 @@ export default function PatientReminders({ patientId, onCountChange }) {
     setDialogOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!form.title.trim() || !form.due_date) return;
     const payload = {
       type: form.type,
@@ -137,18 +137,19 @@ export default function PatientReminders({ patientId, onCountChange }) {
       notes: form.notes.trim() || null,
     };
     if (editingId) {
-      updateReminder(editingId, payload);
+      // Awaited, or the reload below reads the database before the write lands.
+      await updateReminder(editingId, payload);
       setSnackbar({ open: true, message: 'Reminder updated.', severity: 'success' });
     } else {
-      addPatientReminder(patientId, { ...payload, created_by: user?.id || null });
+      await addPatientReminder(patientId, { ...payload, created_by: user?.id || null });
       setSnackbar({ open: true, message: 'Reminder added.', severity: 'success' });
     }
     setDialogOpen(false);
     load();
   };
 
-  const handleStatus = (id, status) => {
-    updateReminderStatus(id, status);
+  const handleStatus = async (id, status) => {
+    await updateReminderStatus(id, status);
     load();
     setSnackbar({
       open: true,

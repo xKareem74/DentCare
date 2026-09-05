@@ -1276,39 +1276,38 @@ export const getPendingReminderCountAsync = async () => {
   return 0;
 };
 
+// These four return their promise so a caller that reloads a list afterwards
+// can wait for the write to land first. Reading straight after calling one —
+// which both reminder screens did — reads the database before the write has
+// arrived, so a new reminder was missing from the list until something else
+// reloaded it. Existing callers that ignore the return value behave as before,
+// since a failure is still reported here rather than rejecting.
 export const addPatientReminder = (patientId, reminder) => {
-  if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
-      .addPatientReminder(patientId, reminder)
-      .catch((e) => reportWriteFailure('addPatientReminder', e));
-  }
+  if (!hasIPC || ipcDbAvailable === false) return Promise.resolve();
+  return window.electronAPI.database
+    .addPatientReminder(patientId, reminder)
+    .catch((e) => reportWriteFailure('addPatientReminder', e));
 };
 
 export const updateReminderStatus = (id, status) => {
-  const numId = toNumber(id);
-  if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
-      .updateReminderStatus(numId, status)
-      .catch((e) => reportWriteFailure('updateReminderStatus', e));
-  }
+  if (!hasIPC || ipcDbAvailable === false) return Promise.resolve();
+  return window.electronAPI.database
+    .updateReminderStatus(toNumber(id), status)
+    .catch((e) => reportWriteFailure('updateReminderStatus', e));
 };
 
 export const updateReminder = (id, updates) => {
-  const numId = toNumber(id);
-  if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
-      .updateReminder(numId, updates)
-      .catch((e) => reportWriteFailure('updateReminder', e));
-  }
+  if (!hasIPC || ipcDbAvailable === false) return Promise.resolve();
+  return window.electronAPI.database
+    .updateReminder(toNumber(id), updates)
+    .catch((e) => reportWriteFailure('updateReminder', e));
 };
 
 export const deleteReminder = (id) => {
-  const numId = toNumber(id);
-  if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
-      .deleteReminder(numId)
-      .catch((e) => reportWriteFailure('deleteReminder', e));
-  }
+  if (!hasIPC || ipcDbAvailable === false) return Promise.resolve();
+  return window.electronAPI.database
+    .deleteReminder(toNumber(id))
+    .catch((e) => reportWriteFailure('deleteReminder', e));
 };
 
 export const getUpcomingAppointments = async (limit = 5) => {

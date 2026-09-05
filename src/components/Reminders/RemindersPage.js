@@ -182,7 +182,7 @@ export default function RemindersPage() {
     setDialogOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!form.title.trim() || !form.due_date) return;
     const payload = {
       type: form.type,
@@ -193,11 +193,13 @@ export default function RemindersPage() {
       notes: form.notes.trim() || null,
     };
     if (editingId) {
-      updateReminder(editingId, payload);
+      // Awaited, or the reload below reads the database before the write lands
+      // and the list comes back without the change.
+      await updateReminder(editingId, payload);
       setSnackbar({ open: true, message: 'Reminder updated.', severity: 'success' });
     } else {
       if (!form.patient_id) return;
-      addPatientReminder(form.patient_id, { ...payload, created_by: user?.id || null });
+      await addPatientReminder(form.patient_id, { ...payload, created_by: user?.id || null });
       setSnackbar({ open: true, message: 'Reminder added.', severity: 'success' });
     }
     setDialogOpen(false);
