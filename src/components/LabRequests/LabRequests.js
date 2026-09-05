@@ -109,11 +109,11 @@ function LabRequests() {
     setEditorOpen(true);
   };
 
-  const handleSave = (request) => {
+  const handleSave = async (request) => {
     if (editingRequest) {
-      updateLabRequest(editingRequest.id, request);
+      await updateLabRequest(editingRequest.id, request);
     } else {
-      addLabRequest(request);
+      await addLabRequest(request);
     }
     setEditorOpen(false);
     setEditingRequest(null);
@@ -124,9 +124,9 @@ function LabRequests() {
     setDeleteDialog({ open: true, request });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteDialog.request) {
-      deleteLabRequest(deleteDialog.request.id);
+      await deleteLabRequest(deleteDialog.request.id);
       loadData();
     }
     setDeleteDialog({ open: false, request: null });
@@ -152,7 +152,7 @@ function LabRequests() {
     }
   };
 
-  const handleStatusChange = (request, newStatus) => {
+  const handleStatusChange = async (request, newStatus) => {
     const updates = { ...request, status: newStatus };
     if (newStatus === 'sent' && !request.sent_date) {
       updates.sent_date = format(new Date(), 'yyyy-MM-dd');
@@ -160,7 +160,7 @@ function LabRequests() {
     if (newStatus === 'received' && !request.received_date) {
       updates.received_date = format(new Date(), 'yyyy-MM-dd');
     }
-    updateLabRequest(request.id, updates);
+    await updateLabRequest(request.id, updates);
     loadData();
   };
 

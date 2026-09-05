@@ -65,7 +65,7 @@ function PatientImages({ patientId }) {
     if (!file) return;
 
     const stored = await savePatientImage(patientId, file, category);
-    addPatientImage(patientId, stored);
+    await addPatientImage(patientId, stored);
     loadImages();
     event.target.value = '';
   };
@@ -97,9 +97,9 @@ function PatientImages({ patientId }) {
     setDeleteDialog({ open: true, id });
   };
 
-  const handleDeleteConfirm = () => {
+  const handleDeleteConfirm = async () => {
     if (deleteDialog.id) {
-      deletePatientImage(deleteDialog.id);
+      await deletePatientImage(deleteDialog.id);
       loadImages();
     }
     setDeleteDialog({ open: false, id: null });

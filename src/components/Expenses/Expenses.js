@@ -124,11 +124,11 @@ function Expenses() {
     setEditorOpen(true);
   };
 
-  const handleSave = (expense) => {
+  const handleSave = async (expense) => {
     if (editingExpense) {
-      updateExpense(editingExpense.id, expense);
+      await updateExpense(editingExpense.id, expense);
     } else {
-      addExpense(expense);
+      await addExpense(expense);
     }
     setEditorOpen(false);
     setEditingExpense(null);
@@ -139,9 +139,9 @@ function Expenses() {
     setDeleteDialog({ open: true, expense });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteDialog.expense) {
-      deleteExpense(deleteDialog.expense.id);
+      await deleteExpense(deleteDialog.expense.id);
       loadData();
     }
     setDeleteDialog({ open: false, expense: null });

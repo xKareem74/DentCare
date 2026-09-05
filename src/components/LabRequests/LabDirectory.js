@@ -79,9 +79,9 @@ function LabDirectory({ open, onClose, onLabsChange }) {
     setDeleteDialog({ open: true, lab });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteDialog.lab) {
-      deleteLab(deleteDialog.lab.id);
+      await deleteLab(deleteDialog.lab.id);
       loadLabs();
       if (onLabsChange) onLabsChange();
     }
@@ -97,13 +97,13 @@ function LabDirectory({ open, onClose, onLabsChange }) {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!validate()) return;
 
     if (editingLab) {
-      updateLab(editingLab.id, form);
+      await updateLab(editingLab.id, form);
     } else {
-      addLab(form);
+      await addLab(form);
     }
     setEditorOpen(false);
     setEditingLab(null);

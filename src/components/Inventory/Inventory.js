@@ -96,11 +96,11 @@ function Inventory() {
     setEditorOpen(true);
   };
 
-  const handleSave = (item) => {
+  const handleSave = async (item) => {
     if (editingItem) {
-      updateInventoryItem(editingItem.id, item);
+      await updateInventoryItem(editingItem.id, item);
     } else {
-      addInventoryItem(item);
+      await addInventoryItem(item);
     }
     setEditorOpen(false);
     setEditingItem(null);
@@ -111,16 +111,16 @@ function Inventory() {
     setDeleteDialog({ open: true, item });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteDialog.item) {
-      deleteInventoryItem(deleteDialog.item.id);
+      await deleteInventoryItem(deleteDialog.item.id);
       loadData();
     }
     setDeleteDialog({ open: false, item: null });
   };
 
-  const handleQuickAdjust = (item, adjustment) => {
-    adjustInventoryStock(item.id, adjustment);
+  const handleQuickAdjust = async (item, adjustment) => {
+    await adjustInventoryStock(item.id, adjustment);
     loadData();
   };
 

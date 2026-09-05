@@ -190,9 +190,9 @@ function Billing({ patientId }) {
     setEditItem(null);
   };
 
-  const handleDeleteConfirm = () => {
+  const handleDeleteConfirm = async () => {
     if (deleteDialog.id) {
-      deleteBillingItem(deleteDialog.id);
+      await deleteBillingItem(deleteDialog.id);
       loadItems();
     }
     setDeleteDialog({ open: false, id: null });

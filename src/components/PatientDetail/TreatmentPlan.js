@@ -766,8 +766,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     loadData();
   };
 
-  const handleStartStep = (step) => {
-    updateTreatmentPlan(step.id, { ...step, status: 'in_progress' });
+  const handleStartStep = async (step) => {
+    await updateTreatmentPlan(step.id, { ...step, status: 'in_progress' });
     setSnackbar({ open: true, message: 'Step started', severity: 'info' });
     loadData();
   };
@@ -1115,8 +1115,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                         onDelete={() => setDeleteDialog({ open: true, id: step.id, type: 'step' })}
                         onStart={() => handleStartStep(step)}
                         onComplete={() => handleCompleteStep(step)}
-                        onCancel={() => {
-                          updateTreatmentPlan(step.id, { ...step, status: 'cancelled' });
+                        onCancel={async () => {
+                          await updateTreatmentPlan(step.id, { ...step, status: 'cancelled' });
                           setSnackbar({ open: true, message: 'Step cancelled', severity: 'info' });
                           loadData();
                         }}

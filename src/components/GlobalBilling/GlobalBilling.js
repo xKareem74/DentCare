@@ -364,9 +364,9 @@ function GlobalBilling() {
     setPaymentOpen(true);
   };
 
-  const handlePaymentSubmit = () => {
+  const handlePaymentSubmit = async () => {
     if (!selectedItem || !paymentAmount) return;
-    updateBillingStatus(selectedItem.id, null, parseFloat(paymentAmount));
+    await updateBillingStatus(selectedItem.id, null, parseFloat(paymentAmount));
     loadData();
     setPaymentOpen(false);
     setSelectedItem(null);

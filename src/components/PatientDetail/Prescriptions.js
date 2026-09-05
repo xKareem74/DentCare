@@ -80,11 +80,11 @@ function Prescriptions({ patientId, patientName, patient }) {
     loadItems();
   }, [loadItems]);
 
-  const handleSave = (prescription, prescriptionId) => {
+  const handleSave = async (prescription, prescriptionId) => {
     if (prescriptionId) {
-      updatePrescription(prescriptionId, prescription);
+      await updatePrescription(prescriptionId, prescription);
     } else {
-      addPrescription(patientId, prescription);
+      await addPrescription(patientId, prescription);
     }
     loadItems();
     setOpen(false);
@@ -110,9 +110,9 @@ function Prescriptions({ patientId, patientName, patient }) {
     setDeleteDialog({ open: true, id });
   };
 
-  const handleDeleteConfirm = () => {
+  const handleDeleteConfirm = async () => {
     if (deleteDialog.id) {
-      deletePrescription(deleteDialog.id);
+      await deletePrescription(deleteDialog.id);
       loadItems();
       setSnackbar({ open: true, message: 'Prescription deleted', severity: 'info' });
     }

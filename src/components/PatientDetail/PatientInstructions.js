@@ -70,9 +70,9 @@ export default function PatientInstructions({ patientId, patient, suggestedTempl
     });
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (deleteDialog.id) {
-      deletePatientInstruction(deleteDialog.id);
+      await deletePatientInstruction(deleteDialog.id);
       loadRecords();
       setSnackbar({ open: true, message: 'Record deleted.', severity: 'info' });
     }

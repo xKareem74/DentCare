@@ -196,17 +196,23 @@ if (typeof window !== 'undefined' && window.electronAPI?.onDataChanged) {
 // Write failure reporting
 // ============================================
 
-// Many writes below are fire-and-forget: they are synchronous functions whose
-// callers never await, so a rejected IPC call has nowhere to go. They used to
-// end in `.catch(() => {})`, which meant a failed write — a refused
-// permission, a bad parameter, a locked database — left the UI showing
-// success while nothing reached SQLite. That is how the patient insurance,
-// tags, last-visit and photo bugs went unnoticed for several releases.
+// The writes below handle their own failures rather than rejecting, because
+// most callers do not wrap them in a try. They used to end in
+// `.catch(() => {})`, which meant a failed write — a refused permission, a bad
+// parameter, a locked database — left the UI showing success while nothing
+// reached SQLite. That is how the patient insurance, tags, last-visit and
+// photo bugs went unnoticed for several releases.
 //
 // Failures now surface: logged to the console, written to the app log, and
 // raised as 'db-write-failed' for WriteFailureToasts to show the user.
 // Repeats of the same failure are collapsed so a failing bulk action produces
 // one toast rather than fifty.
+//
+// Each write also hands back its promise, so a caller that reloads a list
+// afterwards can wait for the write to land first. They used not to, and a
+// screen that saved and then re-read on the next line read the database before
+// the write arrived — the change was missing until something else reloaded.
+// Callers that ignore the return value are unaffected.
 const recentFailures = new Map();
 const FAILURE_REPEAT_MS = 3000;
 
@@ -417,7 +423,7 @@ export const updatePatient = (id, updates) => {
   const patientId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updatePatient(patientId, updates)
       .catch((e) => reportWriteFailure('updatePatient', e));
   }
@@ -450,7 +456,7 @@ export const deletePatient = (id) => {
   const patientId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deletePatient(patientId)
       .catch((e) => reportWriteFailure('deletePatient', e));
   }
@@ -490,7 +496,7 @@ export const upsertDentalChart = (patientId, chartData) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .upsertDentalChart(id, chartData)
       .catch((e) => reportWriteFailure('upsertDentalChart', e));
   }
@@ -540,7 +546,7 @@ export const addTreatmentPlan = (patientId, plan) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addTreatmentPlan(id, plan)
       .catch((e) => reportWriteFailure('addTreatmentPlan', e));
   }
@@ -550,7 +556,7 @@ export const updateTreatmentPlan = (id, plan) => {
   const planId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateTreatmentPlan(planId, plan)
       .catch((e) => reportWriteFailure('updateTreatmentPlan', e));
   }
@@ -560,7 +566,7 @@ export const deleteTreatmentPlan = (id) => {
   const planId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteTreatmentPlan(planId)
       .catch((e) => reportWriteFailure('deleteTreatmentPlan', e));
   }
@@ -596,7 +602,7 @@ export const addPrescription = (patientId, prescription) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addPrescription(id, prescription)
       .catch((e) => reportWriteFailure('addPrescription', e));
   }
@@ -606,7 +612,7 @@ export const updatePrescription = (id, prescription) => {
   const prescriptionId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updatePrescription(prescriptionId, prescription)
       .catch((e) => reportWriteFailure('updatePrescription', e));
   }
@@ -616,7 +622,7 @@ export const deletePrescription = (id) => {
   const prescriptionId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deletePrescription(prescriptionId)
       .catch((e) => reportWriteFailure('deletePrescription', e));
   }
@@ -639,7 +645,7 @@ export const addBillingItem = (patientId, item) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addBillingItem(id, item)
       .catch((e) => reportWriteFailure('addBillingItem', e));
   }
@@ -699,7 +705,7 @@ export const updateBillingStatus = (id, status, paidAmount = null) => {
   const billingId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateBillingStatus(billingId, status, paidAmount)
       .catch((e) => reportWriteFailure('updateBillingStatus', e));
   }
@@ -710,7 +716,7 @@ export const updateBillingItem = (id, updates) => {
   const billingId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateBillingItem(billingId, updates)
       .catch((e) => reportWriteFailure('updateBillingItem', e));
   }
@@ -731,7 +737,7 @@ export const deleteBillingItem = (id) => {
   const billingId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteBillingItem(billingId)
       .catch((e) => reportWriteFailure('deleteBillingItem', e));
   }
@@ -770,7 +776,7 @@ export const addPatientImage = (patientId, image) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addPatientImage(id, image)
       .catch((e) => reportWriteFailure('addPatientImage', e));
   }
@@ -780,7 +786,7 @@ export const deletePatientImage = (id) => {
   const imageId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deletePatientImage(imageId)
       .catch((e) => reportWriteFailure('deletePatientImage', e));
   }
@@ -834,7 +840,7 @@ export const updateAppointment = (id, updates) => {
   const appointmentId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateAppointment(appointmentId, updates)
       .catch((e) => reportWriteFailure('updateAppointment', e));
   }
@@ -844,7 +850,7 @@ export const deleteAppointment = (id) => {
   const appointmentId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteAppointment(appointmentId)
       .catch((e) => reportWriteFailure('deleteAppointment', e));
   }
@@ -1182,7 +1188,7 @@ export const addPatientNote = (patientId, note) => {
   const id = toNumber(patientId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addPatientNote(id, note)
       .catch((e) => reportWriteFailure('addPatientNote', e));
   }
@@ -1192,7 +1198,7 @@ export const updatePatientNote = (noteId, updates) => {
   const id = toNumber(noteId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updatePatientNote(id, updates)
       .catch((e) => reportWriteFailure('updatePatientNote', e));
   }
@@ -1202,7 +1208,7 @@ export const deletePatientNote = (noteId) => {
   const id = toNumber(noteId);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deletePatientNote(id)
       .catch((e) => reportWriteFailure('deletePatientNote', e));
   }
@@ -1226,7 +1232,7 @@ export const getPatientInstructionsAsync = async (patientId) => {
 export const addPatientInstruction = (patientId, record) => {
   const id = toNumber(patientId);
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addPatientInstruction(id, record)
       .catch((e) => reportWriteFailure('addPatientInstruction', e));
   }
@@ -1235,7 +1241,7 @@ export const addPatientInstruction = (patientId, record) => {
 export const deletePatientInstruction = (id) => {
   const numId = toNumber(id);
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deletePatientInstruction(numId)
       .catch((e) => reportWriteFailure('deletePatientInstruction', e));
   }
@@ -1362,7 +1368,7 @@ export const getProcedureTemplatesAsync = async () => {
 
 export const addProcedureTemplate = (template) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addProcedureTemplate(template)
       .catch((e) => reportWriteFailure('addProcedureTemplate', e));
   }
@@ -1372,7 +1378,7 @@ export const updateProcedureTemplate = (id, template) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateProcedureTemplate(templateId, template)
       .catch((e) => reportWriteFailure('updateProcedureTemplate', e));
   }
@@ -1382,7 +1388,7 @@ export const deleteProcedureTemplate = (id) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteProcedureTemplate(templateId)
       .catch((e) => reportWriteFailure('deleteProcedureTemplate', e));
   }
@@ -1402,12 +1408,11 @@ export const deleteBuiltInProcedureTemplates = async () => {
 // forwards. It used to run its own count against the renderer's shadow store.
 export const seedProcedureTemplates = (procedures) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .seedProcedureTemplates(procedures)
       .catch((e) => reportWriteFailure('seedProcedureTemplates', e));
-    return true;
   }
-  return false;
+  return Promise.resolve();
 };
 
 // ============================================
@@ -1476,7 +1481,7 @@ export const getInventoryItemByIdAsync = async (id) => {
 
 export const addInventoryItem = (item) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addInventoryItem(item)
       .catch((e) => reportWriteFailure('addInventoryItem', e));
   }
@@ -1484,7 +1489,7 @@ export const addInventoryItem = (item) => {
 
 export const updateInventoryItem = (id, item) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateInventoryItem(id, item)
       .catch((e) => reportWriteFailure('updateInventoryItem', e));
   }
@@ -1492,7 +1497,7 @@ export const updateInventoryItem = (id, item) => {
 
 export const deleteInventoryItem = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteInventoryItem(id)
       .catch((e) => reportWriteFailure('deleteInventoryItem', e));
   }
@@ -1500,7 +1505,7 @@ export const deleteInventoryItem = (id) => {
 
 export const adjustInventoryStock = (id, adjustment) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .adjustInventoryStock(id, adjustment)
       .catch((e) => reportWriteFailure('adjustInventoryStock', e));
   }
@@ -1537,7 +1542,7 @@ export const getExpenseCategoriesAsync = async () => {
 
 export const addExpenseCategory = (category) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addExpenseCategory(category)
       .catch((e) => reportWriteFailure('addExpenseCategory', e));
   }
@@ -1545,7 +1550,7 @@ export const addExpenseCategory = (category) => {
 
 export const updateExpenseCategory = (id, category) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateExpenseCategory(id, category)
       .catch((e) => reportWriteFailure('updateExpenseCategory', e));
   }
@@ -1553,7 +1558,7 @@ export const updateExpenseCategory = (id, category) => {
 
 export const deleteExpenseCategory = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteExpenseCategory(id)
       .catch((e) => reportWriteFailure('deleteExpenseCategory', e));
   }
@@ -1586,7 +1591,7 @@ export const getExpenseByIdAsync = async (id) => {
 
 export const addExpense = (expense) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addExpense(expense)
       .catch((e) => reportWriteFailure('addExpense', e));
   }
@@ -1594,7 +1599,7 @@ export const addExpense = (expense) => {
 
 export const updateExpense = (id, expense) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateExpense(id, expense)
       .catch((e) => reportWriteFailure('updateExpense', e));
   }
@@ -1602,7 +1607,7 @@ export const updateExpense = (id, expense) => {
 
 export const deleteExpense = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteExpense(id)
       .catch((e) => reportWriteFailure('deleteExpense', e));
   }
@@ -1661,19 +1666,23 @@ export const getLabByIdAsync = async (id) => {
 
 export const addLab = (lab) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.addLab(lab).catch((e) => reportWriteFailure('addLab', e));
+    return window.electronAPI.database.addLab(lab).catch((e) => reportWriteFailure('addLab', e));
   }
 };
 
 export const updateLab = (id, lab) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.updateLab(id, lab).catch((e) => reportWriteFailure('updateLab', e));
+    return window.electronAPI.database
+      .updateLab(id, lab)
+      .catch((e) => reportWriteFailure('updateLab', e));
   }
 };
 
 export const deleteLab = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database.deleteLab(id).catch((e) => reportWriteFailure('deleteLab', e));
+    return window.electronAPI.database
+      .deleteLab(id)
+      .catch((e) => reportWriteFailure('deleteLab', e));
   }
 };
 
@@ -1702,7 +1711,7 @@ export const getLabRequestByIdAsync = async (id) => {
 
 export const addLabRequest = (request) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addLabRequest(request)
       .catch((e) => reportWriteFailure('addLabRequest', e));
   }
@@ -1710,7 +1719,7 @@ export const addLabRequest = (request) => {
 
 export const updateLabRequest = (id, request) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updateLabRequest(id, request)
       .catch((e) => reportWriteFailure('updateLabRequest', e));
   }
@@ -1718,7 +1727,7 @@ export const updateLabRequest = (id, request) => {
 
 export const deleteLabRequest = (id) => {
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deleteLabRequest(id)
       .catch((e) => reportWriteFailure('deleteLabRequest', e));
   }
@@ -1869,7 +1878,7 @@ export const addPrescriptionTemplate = (template) => {
   };
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .addPrescriptionTemplate?.(newTemplate)
       .catch((e) => reportWriteFailure('addPrescriptionTemplate', e));
   }
@@ -1879,7 +1888,7 @@ export const updatePrescriptionTemplate = (id, template) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .updatePrescriptionTemplate?.(templateId, template)
       .catch((e) => reportWriteFailure('updatePrescriptionTemplate', e));
   }
@@ -1889,7 +1898,7 @@ export const deletePrescriptionTemplate = (id) => {
   const templateId = toNumber(id);
 
   if (hasIPC && ipcDbAvailable !== false) {
-    window.electronAPI.database
+    return window.electronAPI.database
       .deletePrescriptionTemplate?.(templateId)
       .catch((e) => reportWriteFailure('deletePrescriptionTemplate', e));
   }

@@ -72,12 +72,12 @@ function PatientLabRequests({ patientId, patientName }) {
     setEditorOpen(true);
   };
 
-  const handleSave = (request) => {
+  const handleSave = async (request) => {
     const requestWithPatient = { ...request, patient_id: patientId };
     if (editingRequest) {
-      updateLabRequest(editingRequest.id, requestWithPatient);
+      await updateLabRequest(editingRequest.id, requestWithPatient);
     } else {
-      addLabRequest(requestWithPatient);
+      await addLabRequest(requestWithPatient);
     }
     setEditorOpen(false);
     setEditingRequest(null);
@@ -88,9 +88,9 @@ function PatientLabRequests({ patientId, patientName }) {
     setDeleteDialog({ open: true, request });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteDialog.request) {
-      deleteLabRequest(deleteDialog.request.id);
+      await deleteLabRequest(deleteDialog.request.id);
       loadData();
     }
     setDeleteDialog({ open: false, request: null });
@@ -100,7 +100,7 @@ function PatientLabRequests({ patientId, patientName }) {
     printLabRequest({ ...request, patient_name: patientName }, clinicInfo);
   };
 
-  const handleStatusChange = (request, newStatus) => {
+  const handleStatusChange = async (request, newStatus) => {
     const updates = { ...request, status: newStatus };
     if (newStatus === 'sent' && !request.sent_date) {
       updates.sent_date = format(new Date(), 'yyyy-MM-dd');
@@ -108,7 +108,7 @@ function PatientLabRequests({ patientId, patientName }) {
     if (newStatus === 'received' && !request.received_date) {
       updates.received_date = format(new Date(), 'yyyy-MM-dd');
     }
-    updateLabRequest(request.id, updates);
+    await updateLabRequest(request.id, updates);
     loadData();
   };
 

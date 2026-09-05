@@ -490,7 +490,7 @@ function Settings() {
     setProcedureDialogOpen(true);
   };
 
-  const handleSaveProcedure = () => {
+  const handleSaveProcedure = async () => {
     if (!procedureForm.code || !procedureForm.name) {
       setMessage({ type: 'error', text: 'Code and name are required' });
       return;
@@ -498,10 +498,10 @@ function Settings() {
 
     try {
       if (editingProcedure) {
-        updateProcedureTemplate(editingProcedure.id, procedureForm);
+        await updateProcedureTemplate(editingProcedure.id, procedureForm);
         setMessage({ type: 'success', text: 'Procedure updated successfully' });
       } else {
-        addProcedureTemplate({ ...procedureForm, is_custom: 1 });
+        await addProcedureTemplate({ ...procedureForm, is_custom: 1 });
         setMessage({ type: 'success', text: 'Procedure added successfully' });
       }
       setProcedureDialogOpen(false);
@@ -511,9 +511,9 @@ function Settings() {
     }
   };
 
-  const handleDeleteProcedure = (procedure) => {
+  const handleDeleteProcedure = async (procedure) => {
     if (window.confirm(`Delete procedure "${procedure.name}"?`)) {
-      deleteProcedureTemplate(procedure.id);
+      await deleteProcedureTemplate(procedure.id);
       setMessage({ type: 'success', text: 'Procedure deleted' });
       loadProcedures();
     }

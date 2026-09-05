@@ -83,7 +83,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
     try {
       await updateAppointmentAsync(apt.id, { ...apt, status: newStatus });
       if (newStatus === 'completed') {
-        updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
+        await updatePatient(apt.patient_id, { last_visit: apt.appointment_date });
       }
       loadAppointments();
     } catch (e) {

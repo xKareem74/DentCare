@@ -307,7 +307,7 @@ function PatientNotes({ patientId, noteTrigger }) {
     }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (isSaveDisabled()) return;
 
     const payload = {
@@ -321,7 +321,7 @@ function PatientNotes({ patientId, noteTrigger }) {
       updatePatientNote(editingNote.id, payload);
       setSnackbar({ open: true, message: 'Note updated successfully' });
     } else {
-      addPatientNote(patientId, payload);
+      await addPatientNote(patientId, payload);
       setSnackbar({ open: true, message: 'Note added successfully' });
     }
 
@@ -329,9 +329,9 @@ function PatientNotes({ patientId, noteTrigger }) {
     loadNotes();
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (deleteDialog.id) {
-      deletePatientNote(deleteDialog.id);
+      await deletePatientNote(deleteDialog.id);
       loadNotes();
       setSnackbar({ open: true, message: 'Note deleted' });
     }
