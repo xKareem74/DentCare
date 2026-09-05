@@ -4,6 +4,7 @@ import {
   formatDateEn,
   formatTime12h,
   toWhatsAppNumber,
+  isInternationalNumber,
 } from '../appointmentMessages';
 
 const appointment = {
@@ -106,5 +107,32 @@ describe('buildAppointmentReminder', () => {
   it('does not throw on an empty call', () => {
     expect(() => buildAppointmentReminder()).not.toThrow();
     expect(buildAppointmentReminder()).toContain('DentCare');
+  });
+});
+
+describe('isInternationalNumber', () => {
+  // The real failure: this clinic's patient numbers are stored the Egyptian
+  // local way, and with no country code set they went to wa.me untouched. The
+  // link opened an empty chat while the app said it would open the patient's.
+  it('rejects a local number that never got a country code', () => {
+    expect(isInternationalNumber('01550002530')).toBe(false);
+    expect(isInternationalNumber(toWhatsAppNumber('01550002530', ''))).toBe(false);
+  });
+
+  it('accepts the same number once the country code is applied', () => {
+    expect(toWhatsAppNumber('01550002530', '20')).toBe('201550002530');
+    expect(isInternationalNumber('201550002530')).toBe(true);
+  });
+
+  it('rejects nothing, and obvious nonsense', () => {
+    expect(isInternationalNumber('')).toBe(false);
+    expect(isInternationalNumber(undefined)).toBe(false);
+    expect(isInternationalNumber('123')).toBe(false);
+    expect(isInternationalNumber('1234567890123456')).toBe(false);
+  });
+
+  it('accepts other countries', () => {
+    expect(isInternationalNumber('447700900123')).toBe(true); // UK
+    expect(isInternationalNumber('971501234567')).toBe(true); // UAE
   });
 });

@@ -26,6 +26,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { INSTRUCTION_TEMPLATES, TEMPLATE_ICONS } from '../../data/instructionTemplates';
 import { shareToWhatsApp } from '../../utils/pdfUtils';
+import { toWhatsAppNumber, isInternationalNumber } from '../../utils/appointmentMessages';
 import { printInstruction, downloadInstructionPDF, buildWhatsAppMessage } from './InstructionPrint';
 
 export default function InstructionIssueDialog({
@@ -94,11 +95,20 @@ export default function InstructionIssueDialog({
     }
   };
 
+  // A patient number is stored the local way — "01550002530" — so it needs the
+  // clinic's country code before wa.me can find the chat. This used to strip
+  // the number to digits and send it as-is, which opened an empty chat while
+  // reporting success.
+  const whatsappDigits = toWhatsAppNumber(whatsappPhone, clinicInfo?.countryCode);
+  const whatsappDialable = isInternationalNumber(whatsappDigits);
+
   const handleWhatsApp = () => {
-    const phone = whatsappPhone.replace(/\D/g, '');
     const message = buildWhatsAppMessage(patient, selectedTemplate, language, clinicInfo);
-    shareToWhatsApp(message, phone);
-    setAlert({ severity: 'success', message: 'WhatsApp opened with the message pre-filled.' });
+    shareToWhatsApp(message, whatsappDigits);
+    setAlert({
+      severity: 'success',
+      message: `WhatsApp opened with the message pre-filled for +${whatsappDigits}.`,
+    });
   };
 
   const handleIssueAndRecord = () => {
@@ -320,6 +330,14 @@ export default function InstructionIssueDialog({
                     value={whatsappPhone}
                     onChange={(e) => setWhatsappPhone(e.target.value)}
                     sx={{ flex: 1 }}
+                    error={Boolean(whatsappPhone.trim()) && !whatsappDialable}
+                    helperText={
+                      !whatsappPhone.trim()
+                        ? ' '
+                        : whatsappDialable
+                          ? `Opens the chat for +${whatsappDigits}.`
+                          : 'Not an international number — set the clinic country code in Settings → General.'
+                    }
                     InputProps={{
                       startAdornment: (
                         <Box component="span" sx={{ color: '#25D366', mr: 0.5, fontSize: 16 }}>
@@ -334,7 +352,7 @@ export default function InstructionIssueDialog({
                     variant="contained"
                     startIcon={<WhatsAppIcon />}
                     onClick={handleWhatsApp}
-                    disabled={!whatsappPhone.trim()}
+                    disabled={!whatsappDialable}
                     sx={{
                       borderRadius: 2,
                       textTransform: 'none',

@@ -93,6 +93,17 @@ export const toWhatsAppNumber = (phone, countryCode = '') => {
 };
 
 /**
+ * Could this be dialled internationally?
+ *
+ * wa.me silently accepts anything and opens a dead chat, so a number that
+ * never had a country code applied — an Egyptian "01550002530", say — produced
+ * a broken link while the app said it would open the chat for "+01550002530".
+ * A country code never starts with zero and no real number is three digits, so
+ * both mistakes are catchable before anything opens.
+ */
+export const isInternationalNumber = (digits) => /^[1-9]\d{7,14}$/.test(String(digits || ''));
+
+/**
  * The reminder itself.
  *
  * @param {object} options

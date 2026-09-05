@@ -18,7 +18,11 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import { shareToWhatsApp } from '../../utils/pdfUtils';
-import { buildAppointmentReminder, toWhatsAppNumber } from '../../utils/appointmentMessages';
+import {
+  buildAppointmentReminder,
+  toWhatsAppNumber,
+  isInternationalNumber,
+} from '../../utils/appointmentMessages';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
 /**
@@ -60,6 +64,7 @@ function RemindDialog({ open, onClose, appointment, patient, onSent }) {
   }, [generated, edited]);
 
   const digits = toWhatsAppNumber(phone, clinicInfo?.countryCode);
+  const dialable = isInternationalNumber(digits);
 
   const handleSend = () => {
     shareToWhatsApp(message, digits);
@@ -129,10 +134,15 @@ function RemindDialog({ open, onClose, appointment, patient, onSent }) {
             onChange={(event) => setPhone(event.target.value)}
             size="small"
             fullWidth
+            error={Boolean(digits) && !dialable}
             helperText={
-              digits
-                ? `WhatsApp will open the chat for +${digits}. Check the country code is right.`
-                : 'Enter the number including its country code.'
+              !digits
+                ? 'Enter the number including its country code.'
+                : dialable
+                  ? `WhatsApp will open the chat for +${digits}. Check the country code is right.`
+                  : 'This is not an international number, so WhatsApp would open an empty chat. ' +
+                    'Set the clinic country code in Settings → General (20 for Egypt), or type ' +
+                    'the full number here.'
             }
           />
 
@@ -168,7 +178,7 @@ function RemindDialog({ open, onClose, appointment, patient, onSent }) {
           <Button
             variant="contained"
             onClick={handleSend}
-            disabled={!digits || !message.trim()}
+            disabled={!dialable || !message.trim()}
             startIcon={<WhatsAppIcon />}
             sx={{ textTransform: 'none', bgcolor: '#25D366', '&:hover': { bgcolor: '#1da851' } }}
           >
