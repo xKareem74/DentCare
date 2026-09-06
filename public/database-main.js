@@ -575,15 +575,23 @@ function getSchemaVersion() {
 function migrateSchema() {
   // Whitelist of valid table names to prevent SQL injection
   const VALID_TABLES = ['patients', 'dental_charts', 'treatment_plans', 'prescriptions',
-                        'patient_notes', 'billing', 'patient_images', 'appointments',
-                        'procedure_templates', 'inventory', 'expense_categories',
-                        'expenses', 'labs', 'lab_requests'];
+                        'patient_notes', 'billing', 'payments', 'patient_images',
+                        'appointments', 'procedure_templates', 'inventory',
+                        'expense_categories', 'expenses', 'labs', 'lab_requests',
+                        'users', 'providers', 'payment_plans', 'payment_installments',
+                        'consent_forms', 'waitlist', 'patient_reminders', 'contact_log',
+                        'patient_instructions', 'remembered_devices', 'activity_log',
+                        'settings'];
 
   const columnExists = (tableName, columnName) => {
     // Validate tableName against whitelist to prevent SQL injection
     if (!VALID_TABLES.includes(tableName)) {
-      console.error(`[Database] Invalid table name: ${tableName}`);
-      return false;
+      // Not a caller's mistake to survive: saying "no such column" makes the
+      // migration add it again on the next launch, and SQLite rejects the
+      // duplicate. Better to fail loudly here than to break every future start.
+      throw new Error(
+        `[Database] migrateSchema: '${tableName}' is missing from VALID_TABLES — add it there.`
+      );
     }
     const tableInfo = db.prepare(`PRAGMA table_info(${tableName})`).all();
     return tableInfo.some((col) => col.name === columnName);
@@ -796,8 +804,11 @@ function migrateSchema() {
   // real figure and rises as the practice grows.
   if (!columnExists('patients', 'registered_at')) {
     db.prepare('ALTER TABLE patients ADD COLUMN registered_at TEXT').run();
-    backfillRegisteredAt();
   }
+  // Every start, not just the one that adds the column: it only touches rows
+  // with no date, so it is cheap, and it repairs the blanks an earlier version
+  // of this wrote before the empty-string bug was found.
+  backfillRegisteredAt();
 
   // Archiving replaces deletion for patients: clinical and financial records
   // should not vanish because somebody clicked the wrong row.
@@ -1065,19 +1076,27 @@ function addPatient(patient) {
  */
 function earliestActivityFor(patientId) {
   const id = toNumber(patientId);
+  // NULLIF everywhere: these columns hold '' as often as NULL, and an empty
+  // string is not ignored by MIN the way NULL is — it sorts before every real
+  // date and wins. A patient with a blank last_visit would take '' as their
+  // joining date, which is how the first run of this filled 16 of 17 rows with
+  // nothing at all.
   const row = db
     .prepare(
-      `SELECT MIN(first_seen) AS first_seen FROM (
-         SELECT MIN(appointment_date) AS first_seen FROM appointments WHERE patient_id = ?
-         UNION ALL
-         SELECT MIN(SUBSTR(COALESCE(service_date, created_at), 1, 10)) FROM billing
+      `SELECT MIN(NULLIF(first_seen, '')) AS first_seen FROM (
+         SELECT MIN(NULLIF(appointment_date, '')) AS first_seen FROM appointments
            WHERE patient_id = ?
          UNION ALL
-         SELECT MIN(SUBSTR(created_at, 1, 10)) FROM treatment_plans WHERE patient_id = ?
+         SELECT MIN(NULLIF(SUBSTR(COALESCE(NULLIF(service_date, ''), created_at), 1, 10), ''))
+           FROM billing WHERE patient_id = ?
          UNION ALL
-         SELECT MIN(SUBSTR(created_at, 1, 10)) FROM patient_notes WHERE patient_id = ?
+         SELECT MIN(NULLIF(SUBSTR(created_at, 1, 10), '')) FROM treatment_plans
+           WHERE patient_id = ?
          UNION ALL
-         SELECT last_visit FROM patients WHERE id = ?
+         SELECT MIN(NULLIF(SUBSTR(created_at, 1, 10), '')) FROM patient_notes
+           WHERE patient_id = ?
+         UNION ALL
+         SELECT NULLIF(last_visit, '') FROM patients WHERE id = ?
        )`
     )
     .get(id, id, id, id, id);
@@ -1089,7 +1108,9 @@ function earliestActivityFor(patientId) {
  * Only fills blanks, so it is safe to run again.
  */
 function backfillRegisteredAt() {
-  const pending = db.prepare('SELECT id FROM patients WHERE registered_at IS NULL').all();
+  const pending = db
+    .prepare("SELECT id FROM patients WHERE registered_at IS NULL OR registered_at = ''")
+    .all();
   const setDate = db.prepare('UPDATE patients SET registered_at = ? WHERE id = ?');
   let filled = 0;
   db.transaction(() => {

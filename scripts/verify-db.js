@@ -875,6 +875,16 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('a treatment plan recorded today does not either',
     db.earliestActivityFor(legacy), '2023-06-15');
 
+  // Found by running the real app: these columns hold '' as often as NULL, and
+  // MIN ignores NULL but happily returns '' — which sorts before every date.
+  const blanks = db.addPatient({ first_name: 'Blank', last_name: 'Fields', last_visit: '' });
+  db.addAppointment({
+    patient_id: blanks, appointment_date: '2025-05-05',
+    appointment_time: '09:00', duration: 30, status: 'completed'
+  });
+  check('an empty last visit does not beat a real appointment date',
+    db.earliestActivityFor(blanks), '2025-05-05');
+
   const earliest = db.addPatient({ first_name: 'Very', last_name: 'Old', last_visit: '2019-03-01' });
   check('a last visit counts when it is all there is',
     db.earliestActivityFor(earliest), '2019-03-01');
@@ -882,6 +892,8 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   console.log('\n--- the back-fill only fills blanks ---');
   const first = db.backfillRegisteredAt();
   check('nothing is left to fill once everyone is stamped', first.filled, 0);
+  check('a joining date is never stored as an empty string',
+    db.getPatients().filter((p) => p.registered_at === '').length, 0);
   check('running it again changes nothing', db.backfillRegisteredAt().filled, 0);
   check('the stamped dates survive it',
     db.getPatientById(freshPatient).registered_at, todayForReg);
