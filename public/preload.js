@@ -408,6 +408,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('db-add-payment-installment', installment),
     updatePaymentInstallment: (id, installment) =>
       ipcRenderer.invoke('db-update-payment-installment', id, installment),
+    getAppointmentsToConfirm: (date) =>
+      ipcRenderer.invoke('db-get-appointments-to-confirm', date),
+    countAppointmentsToConfirm: (date) =>
+      ipcRenderer.invoke('db-count-appointments-to-confirm', date),
+    getContactLog: (appointmentId) => ipcRenderer.invoke('db-get-contact-log', appointmentId),
+    getContactLogByPatient: (patientId, limit) =>
+      ipcRenderer.invoke('db-get-contact-log-by-patient', patientId, limit),
+    addContactLog: (entry) => ipcRenderer.invoke('db-add-contact-log', entry),
+    payInstallment: (id, payment) => ipcRenderer.invoke('db-pay-installment', id, payment),
+    unpayInstallment: (id) => ipcRenderer.invoke('db-unpay-installment', id),
 
     // Global Search
     globalSearch: (query, limit) => ipcRenderer.invoke('db-global-search', query, limit),

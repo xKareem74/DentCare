@@ -22,6 +22,7 @@ const Reports = lazy(() => import('./components/Reports/Reports'));
 const Settings = lazy(() => import('./components/Settings/Settings'));
 const RemindersPage = lazy(() => import('./components/Reminders/RemindersPage'));
 const WaitingRoom = lazy(() => import('./components/WaitingRoom/WaitingRoom'));
+const ToConfirm = lazy(() => import('./components/ToConfirm/ToConfirm'));
 
 function ProtectedRoutes() {
   const location = useLocation();
@@ -37,6 +38,7 @@ function ProtectedRoutes() {
             <Routes location={location} key={location.pathname}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/waiting-room" element={<WaitingRoom />} />
+              <Route path="/to-confirm" element={<ToConfirm />} />
               <Route path="/patients" element={<PatientList />} />
               <Route path="/patients/:patientId" element={<PatientDetail />} />
               <Route path="/appointments" element={<Appointments />} />

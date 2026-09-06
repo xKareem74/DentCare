@@ -28,7 +28,10 @@ import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import BadgeIcon from '@mui/icons-material/Badge';
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import PercentIcon from '@mui/icons-material/Percent';
-import { parseISO, isValid, differenceInYears } from 'date-fns';
+import EventRepeatIcon from '@mui/icons-material/EventRepeat';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
+import MenuItem from '@mui/material/MenuItem';
+import { parseISO, isValid, differenceInYears, addMonths, format } from 'date-fns';
 import { motion } from 'framer-motion';
 import { updatePatient } from '../../services/database';
 import { gradients } from '../../theme';
@@ -38,6 +41,11 @@ import MedicalAlertBanner, {
   hasMedicalAlerts,
   parseAlertList,
 } from '../Common/MedicalAlertBanner';
+
+// How often this patient should be seen. Blank means "whatever the clinic
+// default is", which is what almost everyone should be on; the override exists
+// for the few who need watching more closely.
+const RECALL_OPTIONS = [3, 4, 6, 9, 12, 18, 24];
 
 // Patient tags - managed in Settings
 const getPatientTags = () => {
@@ -100,6 +108,21 @@ function PatientInfo({ patient, onUpdated }) {
     tags: parseTags(patient.tags),
   });
 
+  // The clinic default, so the "use the default" option can name the number it
+  // will actually use rather than leaving the user to guess.
+  const [clinicRecall, setClinicRecall] = useState(6);
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const value = await window.electronAPI?.database?.getSetting?.('default_recall_months');
+        const months = Number(value);
+        if (Number.isFinite(months) && months > 0) setClinicRecall(months);
+      } catch {
+        // Falls back to six months, the same figure the database uses.
+      }
+    })();
+  }, []);
+
   // Reset form when patient changes
   React.useEffect(() => {
     setForm({
@@ -118,6 +141,33 @@ function PatientInfo({ patient, onUpdated }) {
     onUpdated({ ...dataToSave, id: patient.id });
     setOpen(false);
   };
+
+  // "Every 6 months · next due 12 Mar 2027" — the interval on its own does not
+  // answer the question anyone actually has about a patient in front of them.
+  const recallMonths = patient.recall_interval_months || clinicRecall;
+  const recallSummary = (() => {
+    const interval = `${recallMonths} months`;
+    if (!patient.last_visit) return `${interval} · no visit recorded yet`;
+    try {
+      const last = parseISO(patient.last_visit);
+      if (!isValid(last)) return interval;
+      return `${interval} · next due ${format(addMonths(last, recallMonths), 'd MMM yyyy')}`;
+    } catch {
+      return interval;
+    }
+  })();
+
+  // Estimated for anyone on file before joining dates were recorded — their
+  // earliest appointment or charge — so say so rather than implying precision.
+  const registeredLabel = (() => {
+    if (!patient.registered_at) return null;
+    try {
+      const joined = parseISO(patient.registered_at);
+      return isValid(joined) ? format(joined, 'd MMM yyyy') : patient.registered_at;
+    } catch {
+      return patient.registered_at;
+    }
+  })();
 
   const getAge = (dob) => {
     if (!dob) return null;
@@ -193,6 +243,22 @@ function PatientInfo({ patient, onUpdated }) {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <InfoItem icon={HomeIcon} label="Address" value={patient.address} color="#10b981" />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InfoItem
+                  icon={EventRepeatIcon}
+                  label="Check-up every"
+                  value={recallSummary}
+                  color="#0ea5e9"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InfoItem
+                  icon={HowToRegIcon}
+                  label="Patient since"
+                  value={registeredLabel}
+                  color="#14b8a6"
+                />
               </Grid>
               {/* Tags Section */}
               {patient.tags &&
@@ -499,6 +565,38 @@ function PatientInfo({ patient, onUpdated }) {
               InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
               helperText="Percentage of charges covered by insurance"
             />
+
+            {/* Recall */}
+            <Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}
+              >
+                Check-up interval
+              </Typography>
+            </Box>
+            <TextField
+              select
+              label="Due for a check-up every"
+              value={form.recall_interval_months ?? ''}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  recall_interval_months: e.target.value === '' ? null : Number(e.target.value),
+                })
+              }
+              fullWidth
+              size="small"
+              helperText="Drives the recall list. Leave on the clinic default unless this patient needs watching more closely."
+            >
+              <MenuItem value="">Clinic default ({clinicRecall} months)</MenuItem>
+              {RECALL_OPTIONS.map((months) => (
+                <MenuItem key={months} value={months}>
+                  {months} months
+                </MenuItem>
+              ))}
+            </TextField>
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>

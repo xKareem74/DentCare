@@ -1,6 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
+import {
+  resolveRange,
+  isInRange as isInDateRange,
+  procedureDate,
+  chargeDate,
+} from '../../utils/dateRange';
 import { printHtml } from '../../utils/printHtml';
 import {
   totalBilled as sumBilled,
@@ -60,7 +66,8 @@ import {
   getAppointmentsAsync,
   getAllBillingItemsAsync,
   getPatientsAsync,
-  getTreatmentPlansAsync,
+  getAllTreatmentPlansAsync,
+  getRevenueByDateAsync,
 } from '../../services/database';
 import ChartCard from './ChartCard';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -113,47 +120,27 @@ function Reports() {
   const [data, setData] = useState({
     patientCount: 0,
     appointmentStats: { total: 0, completed: 0, cancelled: 0 },
-    billingStats: { totalOutstanding: 0, paidThisMonth: 0, totalRevenue: 0 },
+    billingStats: { totalOutstanding: 0, paidThisMonth: 0, totalRevenue: 0, totalBilled: 0 },
     treatmentStats: [],
     patientBalances: [],
     productionByProcedure: [],
     collectionReport: [],
+    collectionTotals: { collected: 0, count: 0 },
+    collectionTruncated: false,
   });
 
-  // Calculate date range based on preset
-  const getDateRange = () => {
-    const now = new Date();
-    switch (datePreset) {
-      case '7d':
-        return { start: subDays(now, 7), end: now };
-      case '30d':
-        return { start: subDays(now, 30), end: now };
-      case 'month':
-        return { start: startOfMonth(now), end: endOfMonth(now) };
-      case '3m':
-        return { start: subMonths(now, 3), end: now };
-      case 'custom':
-        return {
-          start: parseISO(customDateRange.start),
-          end: parseISO(customDateRange.end),
-        };
-      default:
-        return null; // All time
-    }
-  };
+  // Period filtering lives in src/utils/dateRange.js, where it can be tested —
+  // it was inline here, and the bug that let every un-dated record into every
+  // report sat in it unnoticed.
+  const getDateRange = useCallback(
+    () => resolveRange(datePreset, customDateRange),
+    [datePreset, customDateRange]
+  );
 
-  // Check if a date is within range
-  const isInRange = (dateStr) => {
-    if (datePreset === 'all' || !dateStr) return true;
-    const range = getDateRange();
-    if (!range) return true;
-    try {
-      const date = parseISO(dateStr);
-      return isWithinInterval(date, { start: range.start, end: range.end });
-    } catch {
-      return true;
-    }
-  };
+  const isInRange = useCallback(
+    (dateStr) => (datePreset === 'all' ? true : isInDateRange(dateStr, getDateRange())),
+    [datePreset, getDateRange]
+  );
 
   const loadData = useCallback(async () => {
     const patients = await getPatientsAsync();
@@ -161,7 +148,7 @@ function Reports() {
     const allAppointments = await getAppointmentsAsync();
 
     // Filter data by date range
-    const billingItems = allBillingItems.filter((item) => isInRange(item.created_at));
+    const billingItems = allBillingItems.filter((item) => isInRange(chargeDate(item)));
     const appointments = allAppointments.filter((apt) => isInRange(apt.appointment_date));
 
     // Calculate patient balances
@@ -196,24 +183,21 @@ function Reports() {
       cancelled: appointments.filter((apt) => apt.status === 'cancelled').length,
     };
 
-    // Calculate billing stats from filtered data
-    const totalOutstanding = billingItems
-      .filter((item) => item.status !== 'paid')
-      .reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
-    const totalRevenue = billingItems
-      .filter((item) => item.status === 'paid')
-      .reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+    // The shared definitions, the same ones the Monthly Summary and the patient
+    // billing tab use. Counting only fully-paid rows at their full amount made
+    // a 90%-paid invoice contribute nothing to revenue while showing its whole
+    // value as outstanding, and ignored discounts on both sides.
+    const totalBilled = sumBilled(billingItems);
+    const totalRevenue = sumCollected(billingItems);
+    const totalOutstanding = sumOutstanding(billingItems);
 
-    // Get treatment stats from filtered date range
-    const allTreatments = [];
-    for (const p of patients) {
-      const treatments = await getTreatmentPlansAsync(p.id);
-      treatments.forEach((t) => {
-        if (isInRange(t.created_at) || isInRange(t.date_performed) || isInRange(t.planned_date)) {
-          allTreatments.push(t);
-        }
-      });
-    }
+    // One query for the lot. This used to ask for one patient's treatment plans
+    // at a time, in sequence, on every load and again on every data change —
+    // so a clinic with several hundred patients paid for several hundred round
+    // trips to draw one chart.
+    const allTreatments = (await getAllTreatmentPlansAsync()).filter((t) =>
+      isInRange(procedureDate(t))
+    );
 
     const procedureCounts = {};
     allTreatments.forEach((t) => {
@@ -241,32 +225,39 @@ function Reports() {
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 10);
 
-    // Collection report (payments by date)
-    const collectionByDate = {};
-    billingItems
-      .filter((item) => item.status === 'paid')
-      .forEach((item) => {
-        const date = item.created_at?.split('T')[0] || 'Unknown';
-        if (!collectionByDate[date]) {
-          collectionByDate[date] = { date, collected: 0, count: 0 };
-        }
-        collectionByDate[date].collected += parseFloat(item.amount) || 0;
-        collectionByDate[date].count++;
-      });
-    const collectionReport = Object.values(collectionByDate)
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, 30);
+    // Money by the day it actually arrived, read from the payments table.
+    // This used to bucket fully-paid invoices by the day the charge was raised,
+    // so a March invoice settled in September was reported as March income —
+    // and part payments never appeared at all.
+    const range = getDateRange();
+    const collectionDays = (
+      await getRevenueByDateAsync(
+        range
+          ? { start: format(range.start, 'yyyy-MM-dd'), end: format(range.end, 'yyyy-MM-dd') }
+          : {}
+      )
+    ).map((row) => ({ date: row.date, collected: row.total, count: row.count }));
+
+    // Totals come from every day in the period, not just the ones the table has
+    // room for, so the footer cannot disagree with the card above it.
+    const collectionTotals = collectionDays.reduce(
+      (acc, day) => ({ collected: acc.collected + day.collected, count: acc.count + day.count }),
+      { collected: 0, count: 0 }
+    );
+    const collectionReport = collectionDays.slice(0, 180);
 
     setData({
       patientCount: await getPatientCountAsync(),
       appointmentStats,
-      billingStats: { totalOutstanding, paidThisMonth: totalRevenue, totalRevenue },
+      billingStats: { totalOutstanding, paidThisMonth: totalRevenue, totalRevenue, totalBilled },
       treatmentStats,
       patientBalances,
       productionByProcedure,
       collectionReport,
+      collectionTotals,
+      collectionTruncated: collectionDays.length > collectionReport.length,
     });
-  }, [datePreset, customDateRange]);
+  }, [isInRange, getDateRange]);
 
   useEffect(() => {
     loadData();
@@ -302,27 +293,22 @@ function Reports() {
       const allAppointments = await getAppointmentsAsync();
 
       // Patients section
-      const newPatients = patients.filter(
-        (p) => inSummaryRange(p.last_visit) || inSummaryRange(p.created_at)
-      ).length;
+      // Patients who joined in the period. This used to count anyone whose last
+      // visit fell in it — every returning patient — and also checked a
+      // created_at column that patients never had, so that half never fired.
+      const newPatients = patients.filter((p) => inSummaryRange(p.registered_at)).length;
       const periodAppointments = allAppointments.filter((a) => inSummaryRange(a.appointment_date));
       const totalVisits = periodAppointments.length;
       const uniquePatientVisits = new Set(periodAppointments.map((a) => a.patient_id)).size;
       const visitsPerPatient = uniquePatientVisits > 0 ? totalVisits / uniquePatientVisits : 0;
 
       // Procedures section
-      const allTreatments = [];
-      for (const p of patients) {
-        const treatments = await getTreatmentPlansAsync(p.id);
-        treatments.forEach((t) => {
-          if (
-            (t.status === 'completed' || t.status === 'Completed') &&
-            (inSummaryRange(t.date_performed) || inSummaryRange(t.created_at))
-          ) {
-            allTreatments.push(t);
-          }
-        });
-      }
+      // One query, as on the other tabs.
+      const allTreatments = (await getAllTreatmentPlansAsync()).filter(
+        (t) =>
+          (t.status === 'completed' || t.status === 'Completed') &&
+          (inSummaryRange(t.date_performed) || inSummaryRange(t.created_at))
+      );
       const totalProcedures = allTreatments.length;
       const procedureRevenue = allTreatments.reduce((sum, t) => sum + (parseFloat(t.cost) || 0), 0);
       const avgPerProcedure = totalProcedures > 0 ? procedureRevenue / totalProcedures : 0;
@@ -385,18 +371,80 @@ function Reports() {
     loadSummary();
   }, [activeTab, summaryMonth, summaryYear, summaryMode, summaryCustomRange]);
 
-  const exportToCSV = async () => {
-    const billingItems = await getAllBillingItemsAsync();
-    const headers = ['Date', 'Patient', 'Description', 'Amount', 'Status'];
-    const rows = billingItems.map((item) => [
-      item.created_at || '',
-      item.patient_name || '',
-      item.description || '',
-      item.amount || 0,
-      item.status || '',
-    ]);
+  // The period the Monthly Summary tab is showing, which is picked separately
+  // from the range at the top of the page.
+  const summaryLabel = () =>
+    summaryMode === 'month'
+      ? format(new Date(summaryYear, summaryMonth, 1), 'MMMM yyyy')
+      : `${summaryCustomRange.start} to ${summaryCustomRange.end}`;
 
-    downloadCsv(`billing_report_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+  /**
+   * Export what is on screen, for the period on screen.
+   *
+   * This used to re-fetch every billing row and write the lot, ignoring the
+   * date picker entirely — and it wrote billing whichever tab you were on, so
+   * exporting from Production or Collections handed you all-time invoices.
+   */
+  const exportToCSV = async () => {
+    const range = getDateRange();
+    const periodLabel = range
+      ? `${format(range.start, 'yyyy-MM-dd')}_to_${format(range.end, 'yyyy-MM-dd')}`
+      : 'all-time';
+
+    if (activeTab === 1) {
+      downloadCsv(
+        `production_${periodLabel}.csv`,
+        ['Procedure', 'Count', 'Revenue'],
+        data.productionByProcedure.map((p) => [p.name, p.count, p.revenue.toFixed(2)])
+      );
+      return;
+    }
+
+    if (activeTab === 2) {
+      downloadCsv(
+        `collections_${periodLabel}.csv`,
+        ['Date received', 'Payments', 'Collected'],
+        data.collectionReport.map((r) => [r.date, r.count, Number(r.collected).toFixed(2)])
+      );
+      return;
+    }
+
+    if (activeTab === 3) {
+      downloadCsv(
+        `monthly_summary_${summaryLabel().replace(/\s+/g, '_')}.csv`,
+        ['Procedure', 'Count', 'Revenue'],
+        summaryData.procedureBreakdown.map((p) => [p.name, p.count, p.revenue.toFixed(2)])
+      );
+      return;
+    }
+
+    // Overview: the invoices behind the figures, filtered to the same period.
+    const billingItems = (await getAllBillingItemsAsync()).filter((item) =>
+      isInRange(chargeDate(item))
+    );
+    downloadCsv(
+      `billing_report_${periodLabel}.csv`,
+      [
+        'Date',
+        'Patient',
+        'Description',
+        'Amount',
+        'Discount',
+        'Collected',
+        'Outstanding',
+        'Status',
+      ],
+      billingItems.map((item) => [
+        chargeDate(item) || '',
+        item.patient_name || '',
+        item.description || '',
+        Number(item.amount || 0).toFixed(2),
+        Number(item.discount || 0).toFixed(2),
+        collectedFor(item).toFixed(2),
+        outstandingFor(item).toFixed(2),
+        item.status || '',
+      ])
+    );
   };
 
   const exportToPDF = () => {
@@ -1301,7 +1349,7 @@ function Reports() {
                     <Table>
                       <TableHead>
                         <TableRow>
-                          <TableCell sx={{ fontWeight: 700 }}>Date</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Date Received</TableCell>
                           <TableCell align="center" sx={{ fontWeight: 700 }}>
                             Payments
                           </TableCell>
@@ -1339,16 +1387,12 @@ function Reports() {
                             </Typography>
                           </TableCell>
                           <TableCell align="center">
-                            <Typography fontWeight={700}>
-                              {data.collectionReport.reduce((sum, d) => sum + d.count, 0)}
-                            </Typography>
+                            <Typography fontWeight={700}>{data.collectionTotals.count}</Typography>
                           </TableCell>
                           <TableCell align="right">
                             <Typography fontWeight={700} color="success.main">
                               {currencySymbol()}
-                              {data.collectionReport
-                                .reduce((sum, d) => sum + d.collected, 0)
-                                .toLocaleString()}
+                              {data.collectionTotals.collected.toLocaleString()}
                             </Typography>
                           </TableCell>
                         </TableRow>

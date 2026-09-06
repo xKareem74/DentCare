@@ -183,6 +183,16 @@ const DB_METHODS = {
   deletePaymentPlan: permW('manage_billing'),
   addPaymentInstallment: permW('manage_billing'),
   updatePaymentInstallment: permW('manage_billing'),
+  // Confirming bookings is front-desk work: any signed-in user may read the
+  // list and record what happened when they rang.
+  getAppointmentsToConfirm: R,
+  countAppointmentsToConfirm: R,
+  getContactLog: R,
+  getContactLogByPatient: R,
+  addContactLog: W,
+
+  payInstallment: permW('manage_billing'),
+  unpayInstallment: permW('manage_billing'),
 
   // --- labs --------------------------------------------------------------
   getLabs: R,

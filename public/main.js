@@ -90,6 +90,36 @@ function loadSmtpConfig() {
   } catch {}
 }
 
+/**
+ * Reminder settings survive a restart.
+ *
+ * They were held in memory and nowhere else, so whatever the clinic chose in
+ * Settings quietly went back to "on, 15 minutes" at every launch — and since
+ * the screen reads the same in-memory copy, it showed the default back as
+ * though it had been saved.
+ */
+/** Today where the clinic is, which is not always today in UTC. */
+function localDateStr(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function loadReminderSettings() {
+  if (!dbModule) return;
+  try {
+    const raw = dbModule.getSetting('reminder_settings');
+    if (raw) reminderSettings = { ...reminderSettings, ...JSON.parse(raw) };
+  } catch {
+    // Unreadable value: keep the defaults rather than refusing to start.
+  }
+}
+
+function saveReminderSettings(settings) {
+  reminderSettings = { ...reminderSettings, ...settings };
+  if (dbModule) dbModule.setSetting('reminder_settings', JSON.stringify(reminderSettings));
+}
+
 function saveSmtpConfig(config) {
   smtpConfig = { ...smtpConfig, ...config };
   const toStore = { ...smtpConfig };
@@ -251,6 +281,7 @@ function initializeDatabase() {
     if (success) {
       log('info', 'Database initialized successfully in main process');
       loadSmtpConfig();
+      loadReminderSettings();
 
       // If this machine was told to stay signed in, restore that session now
       // so nobody has to type anything on launch.
@@ -1750,6 +1781,43 @@ handleWrite('db-update-payment-installment', (event, id, installment) => {
   return dbModule.updatePaymentInstallment(id, installment);
 });
 
+handleRead('db-get-appointments-to-confirm', (event, date) => {
+  if (!dbModule) return [];
+  return dbModule.getAppointmentsToConfirm(date);
+});
+
+handleRead('db-count-appointments-to-confirm', (event, date) => {
+  if (!dbModule) return 0;
+  return dbModule.countAppointmentsToConfirm(date);
+});
+
+handleRead('db-get-contact-log', (event, appointmentId) => {
+  if (!dbModule) return [];
+  return dbModule.getContactLog(appointmentId);
+});
+
+handleRead('db-get-contact-log-by-patient', (event, patientId, limit) => {
+  if (!dbModule) return [];
+  return dbModule.getContactLogByPatient(patientId, limit);
+});
+
+handleWrite('db-add-contact-log', (event, entry) => {
+  if (!dbModule) return null;
+  // Who made the call comes from the session, not the renderer.
+  return dbModule.addContactLog({ ...entry, created_by: currentSessionUserId });
+});
+
+handleWrite('db-pay-installment', (event, id, payment) => {
+  if (!dbModule) return null;
+  // Same rule as db-record-payment: who took it comes from the session.
+  return dbModule.payInstallment(id, { ...payment, created_by: currentSessionUserId });
+});
+
+handleWrite('db-unpay-installment', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.unpayInstallment(id);
+});
+
 // Global Search
 handleRead('db-global-search', (event, query, limit) => {
   if (!dbModule) return { patients: [], appointments: [], billing: [] };
@@ -1860,7 +1928,11 @@ function checkUpcomingAppointments() {
 
   try {
     const now = new Date();
-    const today = now.toISOString().split('T')[0]; // YYYY-MM-DD format
+    // Local, not UTC. toISOString() converts first, so east of Greenwich the
+    // small hours of the morning resolve to yesterday's date and the service
+    // spends them reading the wrong day's appointments. Every other date in
+    // the app is already local; this was the last one that was not.
+    const today = localDateStr(now);
 
     // Get today's appointments
     const appointments = dbModule.getAppointments();
@@ -1995,7 +2067,7 @@ ipcMain.handle('get-reminder-settings', () => {
 });
 
 ipcMain.handle('set-reminder-settings', (event, settings) => {
-  reminderSettings = { ...reminderSettings, ...settings };
+  saveReminderSettings(settings);
   log('info', `Reminder settings updated: ${JSON.stringify(reminderSettings)}`);
 
   // Restart service with new settings

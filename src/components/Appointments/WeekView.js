@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { clickable } from '../../utils/clickable';
 import { useStatusStyles } from '../../theme/statusTokens';
-import { Box, Chip, IconButton, Stack, Typography } from '@mui/material';
+import { Box, Chip, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { format, addWeeks, subWeeks, eachDayOfInterval, addDays, isToday } from 'date-fns';
@@ -438,17 +439,32 @@ function WeekView({
                                     alignItems="center"
                                     spacing={0.5}
                                   >
-                                    <Typography
-                                      noWrap
-                                      sx={{
-                                        fontSize: 10,
-                                        fontWeight: 600,
-                                        color: 'text.secondary',
-                                        lineHeight: 1.2,
-                                      }}
+                                    <Stack
+                                      direction="row"
+                                      spacing={0.25}
+                                      alignItems="center"
+                                      sx={{ minWidth: 0 }}
                                     >
-                                      {formatTime12(apt.appointment_time)}
-                                    </Typography>
+                                      <Typography
+                                        noWrap
+                                        sx={{
+                                          fontSize: 10,
+                                          fontWeight: 600,
+                                          color: 'text.secondary',
+                                          lineHeight: 1.2,
+                                        }}
+                                      >
+                                        {formatTime12(apt.appointment_time)}
+                                      </Typography>
+                                      {/* Read-only here — the blocks are too
+                                          small to click accurately. Toggling
+                                          lives on the day and agenda cards. */}
+                                      {Boolean(apt.confirmed) && (
+                                        <Tooltip title="Patient confirmed">
+                                          <HowToRegIcon sx={{ fontSize: 11, color: 'info.main' }} />
+                                        </Tooltip>
+                                      )}
+                                    </Stack>
                                     <Chip
                                       label={apt.status}
                                       size="small"

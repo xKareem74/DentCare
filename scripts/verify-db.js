@@ -638,6 +638,254 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('a payment adds to the week', db.getWeeklyRevenue({ start: todayStr, end: todayStr }) - revenueBefore, 120);
   check('  ...and not to a window that excludes it', db.getWeeklyRevenue({ start: '2000-01-01', end: '2000-01-07' }), 0);
 
+  console.log('\n--- an instalment marked paid actually takes the money ---');
+  const planPatient = db.addPatient({ first_name: 'Plan', last_name: 'Payer' });
+  const planBill = db.addBillingItem(planPatient, { description: 'Crown', amount: 900, status: 'unpaid' });
+  const planId = db.addPaymentPlan({
+    patient_id: planPatient,
+    billing_id: planBill,
+    total_amount: 900,
+    installments: 3,
+    installment_amount: 300,
+    frequency: 'monthly',
+    start_date: todayStr,
+    status: 'active'
+  });
+  [1, 2, 3].forEach(() =>
+    db.addPaymentInstallment({ plan_id: planId, amount: 300, due_date: todayStr, status: 'pending' })
+  );
+  const insts = db.getPaymentInstallments(planId);
+  check('three instalments were created', insts.length, 3);
+  check('the bill starts unpaid', db.getBillingItems(planPatient)[0].paid_amount, 0);
+
+  const firstPay = db.payInstallment(insts[0].id, { paid_at: todayStr, method: 'cash' });
+  check('paying one is accepted', firstPay.accepted, 300);
+  check('  ...and says it reached a bill', firstPay.linkedToBill, true);
+  check('the bill now shows the money', db.getBillingItems(planPatient)[0].paid_amount, 300);
+  check('  ...and reads as part-paid', db.getBillingItems(planPatient)[0].status, 'partial');
+  check('the plan counts one paid', firstPay.paid_installments, 1);
+  check('a payment row exists for it', db.getPayments(planBill).length, 1);
+  check('  ...naming who took it', 'taken_by' in db.getPayments(planBill)[0], true);
+
+  check('paying the same one twice is refused', db.payInstallment(insts[0].id).alreadyPaid, true);
+  check('  ...and does not double-charge the bill', db.getBillingItems(planPatient)[0].paid_amount, 300);
+
+  db.payInstallment(insts[1].id, { paid_at: todayStr, method: 'cash' });
+  const finalPay = db.payInstallment(insts[2].id, { paid_at: todayStr, method: 'cash' });
+  check('the last one closes the plan', finalPay.status, 'completed');
+  check('  ...and settles the bill', db.getBillingItems(planPatient)[0].status, 'paid');
+
+  const reversed = db.unpayInstallment(insts[2].id);
+  check('undoing an instalment reopens the plan', reversed.status, 'active');
+  check('  ...takes the money back off the bill', db.getBillingItems(planPatient)[0].paid_amount, 600);
+  check('  ...and removes its payment row', db.getPayments(planBill).length, 2);
+
+  const strayPayment = db.getPayments(planBill)[0];
+  db.deletePayment(strayPayment.id);
+  check('deleting a payment frees the instalment it settled',
+    db.getPaymentInstallments(planId).filter((i) => i.status === 'paid').length, 1);
+  check('  ...and the plan agrees', db.getPaymentPlans(planPatient)[0].paid_installments, 1);
+
+  const orphanPlan = db.addPaymentPlan({
+    patient_id: planPatient, billing_id: null, total_amount: 100,
+    installments: 2, installment_amount: 50, frequency: 'monthly',
+    start_date: todayStr, status: 'active'
+  });
+  db.addPaymentInstallment({ plan_id: orphanPlan, amount: 50, due_date: todayStr, status: 'pending' });
+  const orphanInst = db.getPaymentInstallments(orphanPlan)[0];
+  const orphanResult = db.payInstallment(orphanInst.id, { paid_at: todayStr });
+  check('a plan with no charge says so rather than losing the money',
+    { paid: orphanResult.paid, linked: orphanResult.linkedToBill, accepted: orphanResult.accepted },
+    { paid: true, linked: false, accepted: 0 });
+
+  console.log('\n--- a patient can be recalled on their own interval ---');
+  const recallToday = '2026-09-06';
+  const seenLongAgo = '2026-01-06'; // eight months back
+  const rcPatient = db.addPatient({
+    first_name: 'Recall',
+    last_name: 'Case',
+    last_visit: seenLongAgo
+  });
+
+  db.setSetting('default_recall_months', '12');
+  check('on a 12-month default, eight months is not yet due',
+    db.getPatientsDueForRecall(recallToday).some((p) => p.id === rcPatient), false);
+
+  check('the override saves', db.updatePatient(rcPatient, { recall_interval_months: 3 }), 1);
+  check('  ...and reads back', db.getPatientById(rcPatient).recall_interval_months, 3);
+
+  const dueNow = db.getPatientsDueForRecall(recallToday).find((p) => p.id === rcPatient);
+  check('a 3-month patient is due', Boolean(dueNow), true);
+  check('  ...on their own interval, not the clinic one', dueNow && dueNow.recall_months, 3);
+  check('  ...dated from their last visit', dueNow && dueNow.recall_due_date, '2026-04-06');
+
+  const made = db.createRecallReminders(recallToday, null);
+  check('a reminder is raised for them', made.created >= 1, true);
+  check('running it again raises no duplicate', db.createRecallReminders(recallToday, null).created, 0);
+
+  db.addAppointment({
+    patient_id: rcPatient,
+    appointment_date: '2026-09-20',
+    appointment_time: '10:00',
+    duration: 30,
+    status: 'scheduled'
+  });
+  check('someone already booked in drops off the recall list',
+    db.getPatientsDueForRecall(recallToday).some((p) => p.id === rcPatient), false);
+
+  check('clearing the override returns them to the clinic default',
+    db.updatePatient(rcPatient, { recall_interval_months: null }), 1);
+  check('  ...which is stored as nothing, not zero',
+    db.getPatientById(rcPatient).recall_interval_months, null);
+  db.setSetting('default_recall_months', '6');
+
+  console.log('\n--- the day chasing list, and what happened when we rang ---');
+  const confDay = '2026-10-01';
+  const ccPatient = db.addPatient({ first_name: 'Chase', last_name: 'Me', phone: '0100 123 4567' });
+  const ccApt = db.addAppointment({
+    patient_id: ccPatient,
+    appointment_date: confDay,
+    appointment_time: '09:00',
+    duration: 30,
+    status: 'scheduled'
+  });
+
+  let toConfirm = db.getAppointmentsToConfirm(confDay);
+  check('an unconfirmed booking is on the list', toConfirm.length, 1);
+  check('  ...carrying the phone number, so nobody opens the patient record',
+    toConfirm[0].phone, '0100 123 4567');
+  check('  ...and the name', toConfirm[0].patient_name, 'Chase Me');
+  check('  ...with no attempts yet', toConfirm[0].attempts, 0);
+  check('the badge agrees', db.countAppointmentsToConfirm(confDay), 1);
+
+  db.addContactLog({ patient_id: ccPatient, appointment_id: ccApt, channel: 'phone', outcome: 'no_answer' });
+  toConfirm = db.getAppointmentsToConfirm(confDay);
+  check('a failed attempt keeps them on the list', toConfirm.length, 1);
+  check('  ...but records that we tried', toConfirm[0].attempts, 1);
+  check('  ...and how it went', toConfirm[0].last_outcome, 'no_answer');
+  check('  ...by which means', toConfirm[0].last_channel, 'phone');
+
+  db.addContactLog({ patient_id: ccPatient, appointment_id: ccApt, channel: 'whatsapp', outcome: 'sent' });
+  check('the newest attempt is the one shown',
+    db.getAppointmentsToConfirm(confDay)[0].last_outcome, 'sent');
+  check('every attempt is kept', db.getContactLog(ccApt).length, 2);
+  check('  ...newest first', db.getContactLog(ccApt)[0].outcome, 'sent');
+
+  db.addContactLog({ patient_id: ccPatient, appointment_id: ccApt, channel: 'phone', outcome: 'confirmed' });
+  check('confirming takes them off the list', db.getAppointmentsToConfirm(confDay).length, 0);
+  check('  ...and the badge with them', db.countAppointmentsToConfirm(confDay), 0);
+  check('  ...because the booking itself is now confirmed',
+    db.getAppointments(confDay).find((a) => a.id === ccApt).confirmed, 1);
+  check('the whole history survives confirming', db.getContactLog(ccApt).length, 3);
+  check('a patient-wide view finds them too', db.getContactLogByPatient(ccPatient).length, 3);
+
+  const cancelled = db.addAppointment({
+    patient_id: ccPatient,
+    appointment_date: confDay,
+    appointment_time: '10:00',
+    duration: 30,
+    status: 'scheduled'
+  });
+  db.updateAppointment(cancelled, { status: 'cancelled' });
+  check('a cancelled booking is nobody to chase', db.getAppointmentsToConfirm(confDay).length, 0);
+
+  const junk = db.addContactLog({
+    patient_id: ccPatient, appointment_id: ccApt, channel: 'carrier-pigeon', outcome: 'vibes'
+  });
+  check('an unknown channel and outcome fall back rather than being stored raw',
+    { channel: db.getContactLog(ccApt)[0].channel, outcome: db.getContactLog(ccApt)[0].outcome },
+    { channel: 'other', outcome: 'no_answer' });
+  check('  ...and it still logged', junk.logged, true);
+
+  console.log('\n--- money is reported on the day it arrived, not the day it was charged ---');
+  const revPatient = db.addPatient({ first_name: 'Late', last_name: 'Payer' });
+  const marchBill = db.addBillingItem(revPatient, {
+    description: 'Crown fitted in March',
+    amount: 500,
+    status: 'unpaid',
+    service_date: '2026-03-10'
+  });
+  db.recordPayment(marchBill, { amount: 500, paid_at: '2026-09-04', method: 'cash' });
+
+  const marchWindow = db.getRevenueByDate({ start: '2026-03-01', end: '2026-03-31' });
+  check('the month the work was charged reports nothing',
+    marchWindow.reduce((sum, r) => sum + r.total, 0), 0);
+
+  const septWindow = db.getRevenueByDate({ start: '2026-09-01', end: '2026-09-30' });
+  const septRow = septWindow.find((r) => r.date === '2026-09-04');
+  check('the month the money arrived reports it', Boolean(septRow), true);
+  check('  ...for the right amount', septRow && septRow.total, 500);
+  check('  ...counted once', septRow && septRow.count, 1);
+
+  // A part payment is money too; bucketing by "fully paid invoices" missed it.
+  const partBill = db.addBillingItem(revPatient, {
+    description: 'Bridge, paying in bits',
+    amount: 1000,
+    status: 'unpaid',
+    service_date: '2026-09-02'
+  });
+  db.recordPayment(partBill, { amount: 250, paid_at: '2026-09-05', method: 'cash' });
+  const withPart = db.getRevenueByDate({ start: '2026-09-05', end: '2026-09-05' });
+  check('a part payment still counts as money received',
+    withPart.reduce((sum, r) => sum + r.total, 0), 250);
+  check('  ...while the bill is still not settled',
+    db.getBillingItems(revPatient).find((b) => b.id === partBill).status, 'partial');
+
+  console.log('\n--- when a patient joined, recorded rather than inferred from their last visit ---');
+  const todayForReg = new Date().toISOString().slice(0, 10);
+
+  const freshPatient = db.addPatient({ first_name: 'Brand', last_name: 'New' });
+  check('a new patient is stamped with today',
+    db.getPatientById(freshPatient).registered_at, todayForReg);
+
+  // The edit screen posts the whole patient object back, so the joining date
+  // has to be unwritable or a stray value would move it.
+  db.updatePatient(freshPatient, {
+    first_name: 'Brand',
+    last_name: 'New',
+    phone: '0100 000 0000',
+    registered_at: '1999-01-01'
+  });
+  check('editing a patient cannot rewrite it',
+    db.getPatientById(freshPatient).registered_at, todayForReg);
+  check('  ...while the rest of the edit still applies',
+    db.getPatientById(freshPatient).phone, '0100 000 0000');
+
+  console.log('\n--- the estimate used for patients who predate the column ---');
+  const legacy = db.addPatient({ first_name: 'Long', last_name: 'Standing' });
+  check('a patient with nothing on file gets no guess', db.earliestActivityFor(legacy), null);
+
+  db.addBillingItem(legacy, {
+    description: 'Filling', amount: 100, status: 'paid', service_date: '2024-02-08'
+  });
+  check('a charge is enough to place them', db.earliestActivityFor(legacy), '2024-02-08');
+
+  db.addAppointment({
+    patient_id: legacy, appointment_date: '2023-06-15',
+    appointment_time: '10:00', duration: 30, status: 'completed'
+  });
+  check('an earlier appointment wins', db.earliestActivityFor(legacy), '2023-06-15');
+
+  db.addPatientNote(legacy, { note: 'First consultation', note_type: 'clinical' });
+  check('a note written today does not beat it', db.earliestActivityFor(legacy), '2023-06-15');
+
+  db.addTreatmentPlan(legacy, {
+    procedure_name: 'Crown', status: 'planned', planned_date: '2022-01-04', cost: 500
+  });
+  check('a treatment plan recorded today does not either',
+    db.earliestActivityFor(legacy), '2023-06-15');
+
+  const earliest = db.addPatient({ first_name: 'Very', last_name: 'Old', last_visit: '2019-03-01' });
+  check('a last visit counts when it is all there is',
+    db.earliestActivityFor(earliest), '2019-03-01');
+
+  console.log('\n--- the back-fill only fills blanks ---');
+  const first = db.backfillRegisteredAt();
+  check('nothing is left to fill once everyone is stamped', first.filled, 0);
+  check('running it again changes nothing', db.backfillRegisteredAt().filled, 0);
+  check('the stamped dates survive it',
+    db.getPatientById(freshPatient).registered_at, todayForReg);
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);

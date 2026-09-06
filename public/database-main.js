@@ -414,6 +414,25 @@ function initDatabase(userDataPath) {
         completed_at TEXT,
         FOREIGN KEY (patient_id) REFERENCES patients(id)
       );
+
+      -- Every attempt to reach a patient about a booking. The clinic confirms
+      -- by phone and WhatsApp by hand, so the app cannot know an attempt
+      -- happened unless someone records it -- and without that record the desk
+      -- either rings the same person twice or skips them assuming a colleague
+      -- did it. Kept as a log rather than a flag so "never picks up" is a
+      -- visible pattern rather than folklore.
+      CREATE TABLE IF NOT EXISTS contact_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        appointment_id INTEGER,
+        channel TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (patient_id) REFERENCES patients(id),
+        FOREIGN KEY (appointment_id) REFERENCES appointments(id)
+      );
     `);
 
     // Backup database before running migrations (only when DB already exists)
@@ -505,6 +524,8 @@ function createIndexes() {
     CREATE INDEX IF NOT EXISTS idx_expenses_inventory        ON expenses(inventory_id);
     CREATE INDEX IF NOT EXISTS idx_activity_log_timestamp    ON activity_log(timestamp);
     CREATE INDEX IF NOT EXISTS idx_activity_log_user         ON activity_log(user_id);
+    CREATE INDEX IF NOT EXISTS idx_contact_log_appointment   ON contact_log(appointment_id);
+    CREATE INDEX IF NOT EXISTS idx_contact_log_patient       ON contact_log(patient_id);
   `);
 }
 
@@ -760,6 +781,24 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
 
+  // An instalment marked paid now records real money, and this is the link back
+  // to the payment row it created — so deleting that payment can put the
+  // instalment back to pending instead of leaving the two views disagreeing.
+  if (!columnExists('payment_installments', 'payment_id')) {
+    db.prepare('ALTER TABLE payment_installments ADD COLUMN payment_id INTEGER').run();
+  }
+
+  // When a patient joined the practice.
+  //
+  // Nothing recorded this before, so the Monthly Summary's "New Patients"
+  // counted anyone whose *last visit* fell in the period — every returning
+  // patient, in other words, which in a settled clinic is several times the
+  // real figure and rises as the practice grows.
+  if (!columnExists('patients', 'registered_at')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN registered_at TEXT').run();
+    backfillRegisteredAt();
+  }
+
   // Archiving replaces deletion for patients: clinical and financial records
   // should not vanish because somebody clicked the wrong row.
   if (!columnExists('patients', 'archived_at')) {
@@ -985,9 +1024,11 @@ function collectFields(table, source, exclude = []) {
   return { columns, values };
 }
 
-// `balance` is derived from billing (see getPatients); writing the stale
-// stored column back would only spread confusion.
-const collectPatientFields = (source) => collectFields('patients', source, ['balance']);
+// `balance` is derived (above). `registered_at` is set once, when the patient
+// is first added — an edit screen posts the whole patient object back, so
+// leaving it writable would let a stray value overwrite the joining date.
+const collectPatientFields = (source) =>
+  collectFields('patients', source, ['balance', 'registered_at']);
 
 function addPatient(patient) {
   if (!patient || typeof patient !== 'object') {
@@ -997,6 +1038,12 @@ function addPatient(patient) {
     ...patient,
     patient_code: patient.patient_code || generatePatientCode()
   });
+  // Stamped here rather than left to the caller, so every route that creates a
+  // patient — the form, the CSV import, the appointment editor — records the
+  // same thing without anyone remembering to.
+  columns.push('registered_at');
+  values.push(patient.registered_at || localDateStr());
+
   const result = db
     .prepare(
       `INSERT INTO patients (${columns.join(', ')})
@@ -1004,6 +1051,57 @@ function addPatient(patient) {
     )
     .run(...values);
   return result.lastInsertRowid;
+}
+
+/**
+ * The earliest trace of a patient on the system.
+ *
+ * A patient record is created when someone first books or attends, so their
+ * first appointment, charge, treatment or note is a sound estimate of when
+ * they joined — good enough to report on, and drawn from real dates rather
+ * than invented. Returns null when there is nothing on file at all, which
+ * correctly means "not a new patient in any period" rather than dumping every
+ * legacy record into the month the column was added.
+ */
+function earliestActivityFor(patientId) {
+  const id = toNumber(patientId);
+  const row = db
+    .prepare(
+      `SELECT MIN(first_seen) AS first_seen FROM (
+         SELECT MIN(appointment_date) AS first_seen FROM appointments WHERE patient_id = ?
+         UNION ALL
+         SELECT MIN(SUBSTR(COALESCE(service_date, created_at), 1, 10)) FROM billing
+           WHERE patient_id = ?
+         UNION ALL
+         SELECT MIN(SUBSTR(created_at, 1, 10)) FROM treatment_plans WHERE patient_id = ?
+         UNION ALL
+         SELECT MIN(SUBSTR(created_at, 1, 10)) FROM patient_notes WHERE patient_id = ?
+         UNION ALL
+         SELECT last_visit FROM patients WHERE id = ?
+       )`
+    )
+    .get(id, id, id, id, id);
+  return row?.first_seen || null;
+}
+
+/**
+ * Give every patient without a joining date the best estimate available.
+ * Only fills blanks, so it is safe to run again.
+ */
+function backfillRegisteredAt() {
+  const pending = db.prepare('SELECT id FROM patients WHERE registered_at IS NULL').all();
+  const setDate = db.prepare('UPDATE patients SET registered_at = ? WHERE id = ?');
+  let filled = 0;
+  db.transaction(() => {
+    for (const patient of pending) {
+      const estimate = earliestActivityFor(patient.id);
+      if (estimate) {
+        setDate.run(estimate, patient.id);
+        filled += 1;
+      }
+    }
+  })();
+  return { considered: pending.length, filled };
 }
 
 function updatePatient(id, updates) {
@@ -1337,8 +1435,18 @@ function syncBillingFromPayments(billingId) {
 }
 
 function getPayments(billingId) {
+  // The name comes back with the row: resolving created_by in the renderer
+  // would mean calling getUsers, which only an admin may do, so everyone else
+  // would see a blank where the cashier's name should be.
   return db
-    .prepare('SELECT * FROM payments WHERE billing_id = ? ORDER BY paid_at DESC, id DESC')
+    .prepare(
+      `SELECT payments.*,
+              COALESCE(users.name, users.username) AS taken_by
+       FROM payments
+       LEFT JOIN users ON payments.created_by = users.id
+       WHERE payments.billing_id = ?
+       ORDER BY payments.paid_at DESC, payments.id DESC`
+    )
     .all(toNumber(billingId));
 }
 
@@ -1360,6 +1468,21 @@ function deletePayment(id) {
     const row = db.prepare('SELECT billing_id FROM payments WHERE id = ?').get(paymentId);
     if (!row) return { deleted: false };
     db.prepare('DELETE FROM payments WHERE id = ?').run(paymentId);
+
+    // An instalment that was paid by this payment goes back to pending, or the
+    // plan would keep showing money the ledger no longer has.
+    const inst = db
+      .prepare('SELECT id, plan_id FROM payment_installments WHERE payment_id = ?')
+      .get(paymentId);
+    if (inst) {
+      db.prepare(
+        `UPDATE payment_installments
+         SET status = 'pending', paid_date = NULL, payment_id = NULL
+         WHERE id = ?`
+      ).run(inst.id);
+      syncPlanProgress(inst.plan_id);
+    }
+
     return { deleted: true, ...syncBillingFromPayments(row.billing_id) };
   })();
 }
@@ -3229,6 +3352,248 @@ function updatePaymentInstallment(id, installment) {
   );
 }
 
+/**
+ * Mark an instalment paid, and actually take the money.
+ *
+ * Marking one used to update the plan's progress and nothing else: the payments
+ * table never saw it, so the bill still read as unpaid and the patient's
+ * balance did not move. Two people looking at the same patient got two answers.
+ *
+ * The payment and the instalment are written together, so the plan can never
+ * show a paid instalment the ledger has no record of. A plan with no charge
+ * attached (every plan created before charges could be linked) is reported back
+ * as `linkedToBill: false` rather than silently recording nothing.
+ */
+function payInstallment(installmentId, payment = {}) {
+  const id = toNumber(installmentId);
+  return db.transaction(() => {
+    const inst = db.prepare('SELECT * FROM payment_installments WHERE id = ?').get(id);
+    if (!inst) return { paid: false, notFound: true };
+    if (inst.status === 'paid') return { paid: false, alreadyPaid: true };
+
+    const plan = db.prepare('SELECT * FROM payment_plans WHERE id = ?').get(inst.plan_id);
+    if (!plan) return { paid: false, notFound: true };
+
+    const paidAt = payment.paid_at || localDateStr();
+    let accepted = 0;
+    let paymentId = null;
+
+    if (plan.billing_id) {
+      const before = db
+        .prepare('SELECT COALESCE(MAX(id), 0) AS maxId FROM payments WHERE billing_id = ?')
+        .get(plan.billing_id).maxId;
+
+      const result = recordPayment(plan.billing_id, {
+        amount: inst.amount,
+        paid_at: paidAt,
+        method: payment.method || null,
+        reference: payment.reference || null,
+        notes: `Instalment on plan #${plan.id}`,
+        created_by: payment.created_by || null
+      });
+      accepted = result.accepted || 0;
+
+      if (accepted > 0) {
+        paymentId = db
+          .prepare('SELECT MAX(id) AS id FROM payments WHERE billing_id = ? AND id > ?')
+          .get(plan.billing_id, before).id;
+      }
+    }
+
+    db.prepare(
+      `UPDATE payment_installments
+       SET status = 'paid', paid_date = ?, payment_id = ?
+       WHERE id = ?`
+    ).run(paidAt, paymentId, id);
+
+    const summary = syncPlanProgress(plan.id);
+    return {
+      paid: true,
+      accepted,
+      linkedToBill: Boolean(plan.billing_id),
+      ...summary
+    };
+  })();
+}
+
+/** Put an instalment back to pending, removing the payment it recorded. */
+function unpayInstallment(installmentId) {
+  const id = toNumber(installmentId);
+  return db.transaction(() => {
+    const inst = db.prepare('SELECT * FROM payment_installments WHERE id = ?').get(id);
+    if (!inst) return { reversed: false, notFound: true };
+
+    if (inst.payment_id) deletePayment(inst.payment_id);
+    db.prepare(
+      `UPDATE payment_installments
+       SET status = 'pending', paid_date = NULL, payment_id = NULL
+       WHERE id = ?`
+    ).run(id);
+
+    return { reversed: true, ...syncPlanProgress(inst.plan_id) };
+  })();
+}
+
+/** Recount a plan's paid instalments and close it when they are all in. */
+function syncPlanProgress(planId) {
+  const id = toNumber(planId);
+  const plan = db.prepare('SELECT installments FROM payment_plans WHERE id = ?').get(id);
+  if (!plan) return { paid_installments: 0, status: null };
+
+  const { paid } = db
+    .prepare(
+      "SELECT COUNT(*) AS paid FROM payment_installments WHERE plan_id = ? AND status = 'paid'"
+    )
+    .get(id);
+  const status = paid >= plan.installments ? 'completed' : 'active';
+  db.prepare('UPDATE payment_plans SET paid_installments = ?, status = ? WHERE id = ?')
+    .run(paid, status, id);
+  return { paid_installments: paid, status };
+}
+
+// ─── Contacting patients about their bookings ────────────────────────────────
+
+/**
+ * What "getting hold of a patient" can end in.
+ *
+ * Confirming is the only outcome that changes the booking; the rest exist so
+ * the desk can see the difference between a patient who has been reached and
+ * one who has been rung four times and never picks up.
+ */
+const CONTACT_OUTCOMES = ['confirmed', 'no_answer', 'left_message', 'reschedule', 'sent'];
+const CONTACT_CHANNELS = ['phone', 'whatsapp', 'other'];
+
+/**
+ * Record one attempt to reach a patient.
+ *
+ * Confirming here also marks the appointment confirmed, so the two can never
+ * disagree: the log says the patient was reached, and the schedule agrees.
+ */
+function addContactLog(entry = {}) {
+  const patientId = toNumber(entry.patient_id);
+  if (!patientId) return { logged: false };
+
+  const channel = CONTACT_CHANNELS.includes(entry.channel) ? entry.channel : 'other';
+  const outcome = CONTACT_OUTCOMES.includes(entry.outcome) ? entry.outcome : 'no_answer';
+  const appointmentId = entry.appointment_id ? toNumber(entry.appointment_id) : null;
+
+  return db.transaction(() => {
+    const result = db
+      .prepare(
+        `INSERT INTO contact_log
+           (patient_id, appointment_id, channel, outcome, notes, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        patientId,
+        appointmentId,
+        channel,
+        outcome,
+        entry.notes || null,
+        entry.created_by ? toNumber(entry.created_by) : null,
+        new Date().toISOString()
+      );
+
+    if (outcome === 'confirmed' && appointmentId) {
+      db.prepare('UPDATE appointments SET confirmed = 1 WHERE id = ?').run(appointmentId);
+    }
+
+    return { logged: true, id: result.lastInsertRowid };
+  })();
+}
+
+/** Every attempt on one appointment, most recent first. */
+function getContactLog(appointmentId) {
+  return db
+    .prepare(
+      `SELECT contact_log.*,
+              COALESCE(users.name, users.username) AS logged_by
+       FROM contact_log
+       LEFT JOIN users ON contact_log.created_by = users.id
+       WHERE contact_log.appointment_id = ?
+       -- id breaks the tie: two attempts logged in the same second (send the
+       -- WhatsApp, patient replies, confirm) otherwise come back in whichever
+       -- order SQLite feels like, and the newest is what the row shows.
+       ORDER BY contact_log.created_at DESC, contact_log.id DESC`
+    )
+    .all(toNumber(appointmentId));
+}
+
+/** Every attempt on any of this patient's bookings, most recent first. */
+function getContactLogByPatient(patientId, limit = 50) {
+  return db
+    .prepare(
+      `SELECT contact_log.*,
+              COALESCE(users.name, users.username) AS logged_by
+       FROM contact_log
+       LEFT JOIN users ON contact_log.created_by = users.id
+       WHERE contact_log.patient_id = ?
+       ORDER BY contact_log.created_at DESC, contact_log.id DESC
+       LIMIT ?`
+    )
+    .all(toNumber(patientId), toNumber(limit) || 50);
+}
+
+/**
+ * The day's chasing list: who is booked, not confirmed, and still coming.
+ *
+ * The phone number travels with the row. It lives only in the patient record
+ * today, so confirming a day of appointments meant opening each patient in turn
+ * just to read a number off the screen.
+ *
+ * The last attempt travels with it too, so the desk can tell at a glance who
+ * has already been tried and how it went.
+ */
+function getAppointmentsToConfirm(date) {
+  const day = date || localDateStr();
+  return db
+    .prepare(
+      `SELECT appointments.*,
+              patients.first_name,
+              patients.last_name,
+              patients.phone,
+              (patients.first_name || ' ' || patients.last_name) AS patient_name,
+              last_try.channel    AS last_channel,
+              last_try.outcome    AS last_outcome,
+              last_try.created_at AS last_attempt_at,
+              COALESCE(last_user.name, last_user.username) AS last_attempt_by,
+              (SELECT COUNT(*) FROM contact_log
+                WHERE contact_log.appointment_id = appointments.id) AS attempts
+       FROM appointments
+       JOIN patients ON appointments.patient_id = patients.id
+       LEFT JOIN contact_log AS last_try
+              ON last_try.id = (
+                   SELECT id FROM contact_log
+                   WHERE contact_log.appointment_id = appointments.id
+                   ORDER BY created_at DESC, id DESC
+                   LIMIT 1
+                 )
+       LEFT JOIN users AS last_user ON last_try.created_by = last_user.id
+       WHERE appointments.appointment_date = ?
+         AND appointments.status = 'scheduled'
+         AND COALESCE(appointments.confirmed, 0) = 0
+         AND patients.archived_at IS NULL
+       ORDER BY appointments.appointment_time`
+    )
+    .all(day);
+}
+
+/** How many are still to be confirmed on a day — for the sidebar badge. */
+function countAppointmentsToConfirm(date) {
+  const day = date || localDateStr();
+  return db
+    .prepare(
+      `SELECT COUNT(*) AS count
+       FROM appointments
+       JOIN patients ON appointments.patient_id = patients.id
+       WHERE appointments.appointment_date = ?
+         AND appointments.status = 'scheduled'
+         AND COALESCE(appointments.confirmed, 0) = 0
+         AND patients.archived_at IS NULL`
+    )
+    .get(day).count;
+}
+
 // ============================================
 // Global Search Function
 // ============================================
@@ -3294,6 +3659,8 @@ module.exports = {
   getPatients,
   getPatientById,
   addPatient,
+  earliestActivityFor,
+  backfillRegisteredAt,
   updatePatient,
   deletePatient,
   getArchivedPatients,
@@ -3462,6 +3829,13 @@ module.exports = {
   getPaymentInstallments,
   addPaymentInstallment,
   updatePaymentInstallment,
+  addContactLog,
+  getContactLog,
+  getContactLogByPatient,
+  getAppointmentsToConfirm,
+  countAppointmentsToConfirm,
+  payInstallment,
+  unpayInstallment,
   // Search
   globalSearch
 };

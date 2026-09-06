@@ -12,6 +12,7 @@ import {
   DialogTitle,
   Divider,
   FormControl,
+  FormHelperText,
   Grid,
   IconButton,
   InputAdornment,
@@ -36,6 +37,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { colors, gradients } from '../../theme';
+import { payInstallmentAsync, unpayInstallmentAsync } from '../../services/database';
 
 // Check for IPC availability
 const hasIPC = typeof window !== 'undefined' && window.electronAPI?.database;
@@ -89,10 +91,48 @@ function PaymentPlanEditor({
     notes: '',
   });
 
+  // A plan has to pay something off. Without a charge behind it, ticking an
+  // instalment records no money and the patient's balance never moves — which
+  // is exactly how every plan created before this behaved.
+  const [openCharges, setOpenCharges] = useState([]);
+  const [chargeId, setChargeId] = useState('');
+
   const [installmentAmount, setInstallmentAmount] = useState(0);
   const [installmentDates, setInstallmentDates] = useState([]);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open || !hasIPC || !patientId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const rows = await window.electronAPI.database.getBillingItems(patientId);
+        if (cancelled) return;
+        const unsettled = (rows || []).filter((r) => r.status !== 'paid');
+        setOpenCharges(unsettled);
+        // Pre-select when the plan was opened from a specific charge, or when
+        // there is only one it could possibly mean.
+        const preset = billingItem?.id || existingPlan?.billing_id;
+        if (preset) setChargeId(String(preset));
+        else if (!existingPlan && unsettled.length === 1) setChargeId(String(unsettled[0].id));
+      } catch (error) {
+        console.error('Failed to load charges for payment plan:', error);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, patientId, billingItem?.id, existingPlan]);
+
+  // Picking a charge sets the plan's total to what is still owed on it.
+  useEffect(() => {
+    if (isEditing || !chargeId) return;
+    const charge = openCharges.find((c) => String(c.id) === String(chargeId));
+    if (!charge) return;
+    const owed = (charge.amount || 0) - (charge.discount || 0) - (charge.paid_amount || 0);
+    setFormData((prev) => ({ ...prev, total_amount: Math.max(0, owed).toFixed(2) }));
+  }, [chargeId, openCharges, isEditing]);
 
   // Initialize form data
   useEffect(() => {
@@ -161,6 +201,10 @@ function PaymentPlanEditor({
       newErrors.start_date = 'Start date is required';
     }
 
+    if (!isEditing && !chargeId) {
+      newErrors.charge = 'Choose the charge this plan pays off';
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -172,7 +216,7 @@ function PaymentPlanEditor({
     try {
       const planData = {
         patient_id: patientId,
-        billing_id: billingItem?.id || null,
+        billing_id: chargeId ? Number(chargeId) : billingItem?.id || null,
         total_amount: parseFloat(formData.total_amount),
         installments: formData.installments,
         installment_amount: installmentAmount,
@@ -248,6 +292,31 @@ function PaymentPlanEditor({
           {/* Left Column - Form */}
           <Grid size={{ xs: 12, md: 6 }}>
             <Stack spacing={2.5}>
+              <FormControl fullWidth error={!!errors.charge} disabled={isEditing}>
+                <InputLabel>Charge this plan pays off</InputLabel>
+                <Select
+                  value={chargeId}
+                  onChange={(e) => setChargeId(e.target.value)}
+                  label="Charge this plan pays off"
+                >
+                  {openCharges.map((charge) => (
+                    <MenuItem key={charge.id} value={String(charge.id)}>
+                      {charge.description} —{' '}
+                      {formatCurrency(
+                        (charge.amount || 0) - (charge.discount || 0) - (charge.paid_amount || 0)
+                      )}{' '}
+                      outstanding
+                    </MenuItem>
+                  ))}
+                </Select>
+                <FormHelperText>
+                  {errors.charge ||
+                    (openCharges.length === 0
+                      ? 'This patient has no unpaid charges to spread over instalments'
+                      : 'Each instalment marked paid records a payment against this charge')}
+                </FormHelperText>
+              </FormControl>
+
               <TextField
                 fullWidth
                 label="Total Amount"
@@ -441,6 +510,7 @@ function PaymentPlanEditor({
 export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
   const [installments, setInstallments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
 
   const loadInstallments = useCallback(async () => {
     if (hasIPC && plan?.id) {
@@ -458,26 +528,38 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
     loadInstallments();
   }, [loadInstallments]);
 
+  // Marking an instalment paid takes the money: one call records the payment
+  // against the plan's charge and moves the instalment, so the plan and the
+  // patient's balance can never disagree. It used to update the progress bar
+  // only, which is why a plan could read "3 of 6 paid" on a bill still showing
+  // the full amount outstanding.
   const handleMarkPaid = async (installmentId) => {
-    if (hasIPC) {
-      try {
-        await window.electronAPI.database.updatePaymentInstallment(installmentId, {
-          status: 'paid',
-          paid_date: format(new Date(), 'yyyy-MM-dd'),
-        });
-
-        // Update plan progress
-        const paidCount = installments.filter((i) => i.status === 'paid').length + 1;
-        await window.electronAPI.database.updatePaymentPlan(plan.id, {
-          paid_installments: paidCount,
-          status: paidCount >= plan.installments ? 'completed' : 'active',
-        });
-
-        loadInstallments();
-        if (onUpdate) onUpdate();
-      } catch (error) {
-        console.error('Failed to mark installment paid:', error);
+    if (!hasIPC) return;
+    try {
+      const result = await payInstallmentAsync(installmentId, {
+        paid_at: format(new Date(), 'yyyy-MM-dd'),
+        method: 'cash',
+      });
+      if (result && result.linkedToBill === false) {
+        setNotice(
+          'Instalment marked paid, but this plan has no charge attached, so no payment was recorded. Delete it and create a new plan against a charge.'
+        );
       }
+      loadInstallments();
+      if (onUpdate) onUpdate();
+    } catch (error) {
+      console.error('Failed to mark installment paid:', error);
+    }
+  };
+
+  const handleUndoPaid = async (installmentId) => {
+    if (!hasIPC) return;
+    try {
+      await unpayInstallmentAsync(installmentId);
+      loadInstallments();
+      if (onUpdate) onUpdate();
+    } catch (error) {
+      console.error('Failed to reverse installment:', error);
     }
   };
 
@@ -594,6 +676,20 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
         </Box>
       </Box>
 
+      {/* A plan created before charges could be attached pays nothing off, and
+          the only honest thing to do is say so on the card. */}
+      {!plan.billing_id && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          This plan is not attached to a charge, so marking instalments paid records no money.
+          Delete it and create a new plan against the charge it pays off.
+        </Alert>
+      )}
+      {notice && (
+        <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setNotice('')}>
+          {notice}
+        </Alert>
+      )}
+
       {/* Installments Table */}
       <TableContainer>
         <Table size="small">
@@ -624,7 +720,15 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
                   />
                 </TableCell>
                 <TableCell align="right">
-                  {installment.status !== 'paid' && (
+                  {installment.status === 'paid' ? (
+                    <Button
+                      size="small"
+                      color="inherit"
+                      onClick={() => handleUndoPaid(installment.id)}
+                    >
+                      Undo
+                    </Button>
+                  ) : (
                     <Button
                       size="small"
                       variant="outlined"

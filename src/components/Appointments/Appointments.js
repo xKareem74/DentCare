@@ -12,7 +12,6 @@ import {
   Chip,
   FormControl,
   Grid,
-  IconButton,
   InputLabel,
   MenuItem,
   Paper,
@@ -25,24 +24,17 @@ import {
 import { alpha } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import EventIcon from '@mui/icons-material/Event';
-import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import RepeatIcon from '@mui/icons-material/Repeat';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
-import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
-import EditIcon from '@mui/icons-material/Edit';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import CancelIcon from '@mui/icons-material/Cancel';
-import PersonOffIcon from '@mui/icons-material/PersonOff';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import { format, parseISO, isToday, startOfWeek, addDays } from 'date-fns';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { animations } from '../../theme';
 import {
@@ -50,6 +42,7 @@ import {
   getPatientsAsync,
   updateAppointmentAsync,
   toggleAppointmentConfirmedAsync,
+  setAppointmentArrivalAsync,
   getProcedureTemplatesAsync,
   getProvidersAsync,
   getWaitlistCountAsync,
@@ -58,6 +51,8 @@ import { getColorByProcedureCode, registerProcedureColors } from '../../data/pro
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import AppointmentEditor from './AppointmentEditor';
 import RemindDialog from './RemindDialog';
+import AppointmentActions from './AppointmentActions';
+import MedicalAlertChip from '../Common/MedicalAlertChip';
 import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import WaitlistDialog from './WaitlistDialog';
 import DateRangeIcon from '@mui/icons-material/DateRange';
@@ -104,6 +99,7 @@ function Appointments() {
   const getStatusColor = useStatusStyles().appointment;
 
   const navigate = useNavigate();
+  const location = useLocation();
   const [appointments, setAppointments] = useState([]);
   const [allAppointments, setAllAppointments] = useState([]);
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -178,6 +174,17 @@ function Appointments() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // The dashboard has no appointment editor of its own, so its Edit and Book
+  // Follow-Up send the appointment here instead. Cleared straight away, or the
+  // editor would reopen on every back-navigation to this page.
+  useEffect(() => {
+    const handoff = location.state;
+    if (!handoff?.editAppointment && !handoff?.bookFollowUpFor) return;
+    setEditingAppointment(handoff.editAppointment || { patient_id: handoff.bookFollowUpFor });
+    setOpen(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
 
   // Listen for keyboard shortcut to open new appointment dialog
   useEffect(() => {
@@ -256,6 +263,18 @@ function Appointments() {
         : {}),
     });
     setOpen(true);
+  };
+
+  // Walking in is recorded on the schedule as well as in the Waiting Room, so
+  // the front desk does not have to change screens to say someone has arrived.
+  const handleCheckIn = async (apt, stage, e) => {
+    if (e) e.stopPropagation();
+    try {
+      await setAppointmentArrivalAsync(apt.id, stage);
+      loadData();
+    } catch (err) {
+      console.error('Failed to check in:', err);
+    }
   };
 
   const handleToggleConfirmed = async (apt, e) => {
@@ -350,202 +369,24 @@ function Appointments() {
     { key: 'agenda', label: 'Agenda', icon: <ViewAgendaIcon sx={{ fontSize: 18 }} /> },
   ];
 
-  const renderQuickActions = (apt, patient) => (
-    <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
-      {/* Reminder — only while the booking is still going ahead, and only if
-          there is a number to send it to. */}
-      {(apt.status === 'scheduled' || apt.status === 'in-progress') && patient?.phone && (
-        <Button
-          size="small"
-          startIcon={<WhatsAppIcon sx={{ fontSize: 16 }} />}
-          onClick={(e) => {
-            e.stopPropagation();
-            setRemindTarget({ appointment: apt, patient });
-          }}
-          sx={{
-            borderRadius: 5,
-            px: 1.5,
-            py: 0.5,
-            fontSize: 12,
-            fontWeight: 600,
-            textTransform: 'none',
-            bgcolor: 'success.soft',
-            color: 'success.dark',
-            '&:hover': { bgcolor: 'success.softBorder' },
-          }}
-        >
-          Remind
-        </Button>
-      )}
-      {/* Confirmation toggle — only for scheduled/in-progress appointments */}
-      {(apt.status === 'scheduled' || apt.status === 'in-progress') && (
-        <Button
-          size="small"
-          startIcon={
-            apt.confirmed ? (
-              <HowToRegIcon sx={{ fontSize: 16 }} />
-            ) : (
-              <PendingActionsIcon sx={{ fontSize: 16 }} />
-            )
-          }
-          onClick={(e) => handleToggleConfirmed(apt, e)}
-          sx={{
-            borderRadius: 5,
-            px: 1.5,
-            py: 0.5,
-            fontSize: 12,
-            fontWeight: 600,
-            textTransform: 'none',
-            bgcolor: apt.confirmed ? '#eff6ff' : 'action.hover',
-            color: apt.confirmed ? '#2563eb' : 'text.disabled',
-            '&:hover': { bgcolor: apt.confirmed ? '#dbeafe' : 'action.hover' },
-          }}
-        >
-          {apt.confirmed ? 'Confirmed' : 'Unconfirmed'}
-        </Button>
-      )}
-      {apt.status === 'scheduled' && (
-        <>
-          <Button
-            size="small"
-            startIcon={<CheckCircleIcon sx={{ fontSize: 16 }} />}
-            onClick={(e) => handleQuickStatusChange(apt, 'completed', e)}
-            sx={{
-              borderRadius: 5,
-              px: 1.5,
-              py: 0.5,
-              fontSize: 12,
-              fontWeight: 600,
-              bgcolor: 'success.soft',
-              color: 'success.dark',
-              textTransform: 'none',
-              '&:hover': { bgcolor: 'success.softBorder' },
-            }}
-          >
-            Complete
-          </Button>
-          <Button
-            size="small"
-            startIcon={<PersonOffIcon sx={{ fontSize: 16 }} />}
-            onClick={(e) => handleQuickStatusChange(apt, 'no-show', e)}
-            sx={{
-              borderRadius: 5,
-              px: 1.5,
-              py: 0.5,
-              fontSize: 12,
-              fontWeight: 600,
-              bgcolor: 'warning.soft',
-              color: 'warning.dark',
-              textTransform: 'none',
-              '&:hover': { bgcolor: 'warning.softBorder' },
-            }}
-          >
-            No-Show
-          </Button>
-          <Button
-            size="small"
-            startIcon={<CancelIcon sx={{ fontSize: 16 }} />}
-            onClick={(e) => handleQuickStatusChange(apt, 'cancelled', e)}
-            sx={{
-              borderRadius: 5,
-              px: 1.5,
-              py: 0.5,
-              fontSize: 12,
-              fontWeight: 600,
-              bgcolor: 'error.soft',
-              color: 'error.main',
-              textTransform: 'none',
-              '&:hover': { bgcolor: 'error.softBorder' },
-            }}
-          >
-            Cancel
-          </Button>
-        </>
-      )}
-      {(apt.status === 'cancelled' || apt.status === 'no-show') && (
-        <Button
-          size="small"
-          startIcon={<PlayArrowIcon sx={{ fontSize: 16 }} />}
-          onClick={(e) => handleQuickStatusChange(apt, 'scheduled', e)}
-          sx={{
-            borderRadius: 5,
-            px: 1.5,
-            py: 0.5,
-            fontSize: 12,
-            fontWeight: 600,
-            bgcolor: 'info.soft',
-            color: 'info.main',
-            textTransform: 'none',
-            '&:hover': { bgcolor: 'info.softBorder' },
-          }}
-        >
-          Reschedule
-        </Button>
-      )}
-      {apt.status === 'completed' && (
-        <Button
-          size="small"
-          startIcon={<EventRepeatIcon sx={{ fontSize: 16 }} />}
-          onClick={(e) => handleBookFollowUp(apt, e)}
-          sx={{
-            borderRadius: 5,
-            px: 1.5,
-            py: 0.5,
-            fontSize: 12,
-            fontWeight: 600,
-            bgcolor: 'success.soft',
-            color: 'success.dark',
-            textTransform: 'none',
-            '&:hover': { bgcolor: 'success.softBorder' },
-          }}
-        >
-          Book Follow-Up
-        </Button>
-      )}
-      <Button
-        size="small"
-        startIcon={<EditIcon sx={{ fontSize: 16 }} />}
-        onClick={(e) => {
-          e.stopPropagation();
-          handleEdit(apt);
-        }}
-        sx={{
-          borderRadius: 5,
-          px: 1.5,
-          py: 0.5,
-          fontSize: 12,
-          fontWeight: 600,
-          bgcolor: 'action.hover',
-          color: 'text.secondary',
-          textTransform: 'none',
-          '&:hover': { bgcolor: 'divider' },
-        }}
-      >
-        Edit
-      </Button>
-      {patient && (
-        <Button
-          size="small"
-          onClick={(e) => {
-            e.stopPropagation();
-            navigate(`/patients/${apt.patient_id}`);
-          }}
-          sx={{
-            borderRadius: 5,
-            px: 1.5,
-            py: 0.5,
-            fontSize: 12,
-            fontWeight: 600,
-            bgcolor: 'primary.soft',
-            color: 'primary.dark',
-            textTransform: 'none',
-            '&:hover': { bgcolor: 'primary.soft' },
-          }}
-        >
-          Patient
-        </Button>
-      )}
-    </Stack>
+  // One definition of the appointment actions, shared with the day list and the
+  // dashboard — see AppointmentActions for why. The dense variant drops the
+  // Patient button: that card is itself a link to the patient, so the button
+  // would only repeat it in the narrowest column.
+  const openPatient = (a) => navigate(`/patients/${a.patient_id}`);
+
+  const renderQuickActions = (apt, patient, dense = false) => (
+    <AppointmentActions
+      appointment={apt}
+      patient={patient}
+      dense={dense}
+      onRemind={(a, p) => setRemindTarget({ appointment: a, patient: p })}
+      onStatusChange={handleQuickStatusChange}
+      onBookFollowUp={handleBookFollowUp}
+      onCheckIn={handleCheckIn}
+      onEdit={handleEdit}
+      onOpenPatient={dense ? undefined : openPatient}
+    />
   );
 
   return (
@@ -912,22 +753,71 @@ function Appointments() {
                                         • {apt.duration}min
                                       </Typography>
                                     )}
+                                    <MedicalAlertChip patient={patient} dense />
                                   </Stack>
                                 </Box>
                               </Stack>
-                              <Chip
-                                label={apt.status}
-                                size="small"
-                                sx={{
-                                  height: 20,
-                                  fontSize: 10,
-                                  fontWeight: 700,
-                                  bgcolor: statusColors.bg,
-                                  color: statusColors.color,
-                                  textTransform: 'capitalize',
-                                  flexShrink: 0,
-                                }}
-                              />
+                              <Stack
+                                direction="row"
+                                spacing={0.5}
+                                alignItems="center"
+                                sx={{ flexShrink: 0 }}
+                              >
+                                {/* Confirmation is the thing reception chases on
+                                    the phone, so it is a one-click chip rather
+                                    than something buried in the editor. */}
+                                {(apt.status === 'scheduled' || apt.status === 'in-progress') && (
+                                  <Tooltip
+                                    title={
+                                      apt.confirmed
+                                        ? 'Patient confirmed — click to undo'
+                                        : 'Click when the patient confirms'
+                                    }
+                                  >
+                                    <Chip
+                                      icon={
+                                        apt.confirmed ? (
+                                          <HowToRegIcon sx={{ fontSize: '13px !important' }} />
+                                        ) : (
+                                          <PendingActionsIcon
+                                            sx={{ fontSize: '13px !important' }}
+                                          />
+                                        )
+                                      }
+                                      label={apt.confirmed ? 'Confirmed' : 'Pending'}
+                                      size="small"
+                                      onClick={(e) => handleToggleConfirmed(apt, e)}
+                                      sx={{
+                                        height: 20,
+                                        fontSize: 10,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        bgcolor: apt.confirmed ? 'info.soft' : 'action.hover',
+                                        color: apt.confirmed ? 'info.main' : 'text.disabled',
+                                        '& .MuiChip-icon': { color: 'inherit', ml: 0.5 },
+                                        '&:hover': {
+                                          bgcolor: apt.confirmed
+                                            ? 'info.softBorder'
+                                            : 'action.selected',
+                                        },
+                                      }}
+                                    />
+                                  </Tooltip>
+                                )}
+                                <Chip
+                                  label={apt.status}
+                                  size="small"
+                                  sx={{
+                                    height: 20,
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    bgcolor: statusColors.bg,
+                                    color: statusColors.color,
+                                    textTransform: 'capitalize',
+                                    flexShrink: 0,
+                                  }}
+                                />
+                              </Stack>
                             </Stack>
 
                             {/* Procedure Info */}
@@ -978,88 +868,11 @@ function Appointments() {
                               </Box>
                             )}
 
-                            {/* Quick Actions */}
-                            {apt.status === 'scheduled' && (
-                              <Stack direction="row" spacing={0.5} sx={{ mt: 1, pl: 6.5 }}>
-                                <Button
-                                  size="small"
-                                  startIcon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleQuickStatusChange(apt, 'completed', e);
-                                  }}
-                                  sx={{
-                                    fontSize: 10,
-                                    py: 0.25,
-                                    px: 1,
-                                    borderRadius: 3,
-                                    bgcolor: 'success.soft',
-                                    color: 'success.dark',
-                                    textTransform: 'none',
-                                    minWidth: 0,
-                                    '&:hover': { bgcolor: 'success.softBorder' },
-                                  }}
-                                >
-                                  Done
-                                </Button>
-                                <Button
-                                  size="small"
-                                  startIcon={<CancelIcon sx={{ fontSize: 14 }} />}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleQuickStatusChange(apt, 'cancelled', e);
-                                  }}
-                                  sx={{
-                                    fontSize: 10,
-                                    py: 0.25,
-                                    px: 1,
-                                    borderRadius: 3,
-                                    bgcolor: 'error.soft',
-                                    color: 'error.main',
-                                    textTransform: 'none',
-                                    minWidth: 0,
-                                    '&:hover': { bgcolor: 'error.softBorder' },
-                                  }}
-                                >
-                                  Cancel
-                                </Button>
-                                <IconButton
-                                  size="small"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleEdit(apt);
-                                  }}
-                                  sx={{ width: 22, height: 22 }}
-                                >
-                                  <EditIcon sx={{ fontSize: 13 }} />
-                                </IconButton>
-                              </Stack>
-                            )}
-                            {(apt.status === 'cancelled' || apt.status === 'no-show') && (
-                              <Stack direction="row" spacing={0.5} sx={{ mt: 1, pl: 6.5 }}>
-                                <Button
-                                  size="small"
-                                  startIcon={<PlayArrowIcon sx={{ fontSize: 14 }} />}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleQuickStatusChange(apt, 'scheduled', e);
-                                  }}
-                                  sx={{
-                                    fontSize: 10,
-                                    py: 0.25,
-                                    px: 1,
-                                    borderRadius: 3,
-                                    bgcolor: 'info.soft',
-                                    color: 'info.main',
-                                    textTransform: 'none',
-                                    minWidth: 0,
-                                    '&:hover': { bgcolor: 'info.softBorder' },
-                                  }}
-                                >
-                                  Reschedule
-                                </Button>
-                              </Stack>
-                            )}
+                            {/* Same actions as the agenda list — see
+                                AppointmentActions. */}
+                            <Box sx={{ mt: 1, pl: 6.5 }}>
+                              {renderQuickActions(apt, patient, true)}
+                            </Box>
                           </Box>
                         </motion.div>
                       );
@@ -1262,11 +1075,14 @@ function Appointments() {
                                     : format(parseISO(apt.appointment_date), 'MMM d, yyyy')}
                                 </Typography>
                               )}
-                              <Typography variant="subtitle1" fontWeight={600}>
-                                {patient
-                                  ? `${patient.first_name} ${patient.last_name}`
-                                  : `Patient ID: ${apt.patient_id}`}
-                              </Typography>
+                              <Stack direction="row" spacing={1} alignItems="center">
+                                <Typography variant="subtitle1" fontWeight={600}>
+                                  {patient
+                                    ? `${patient.first_name} ${patient.last_name}`
+                                    : `Patient ID: ${apt.patient_id}`}
+                                </Typography>
+                                <MedicalAlertChip patient={patient} />
+                              </Stack>
                               {apt.procedure_name && (
                                 <Stack direction="row" spacing={1} alignItems="center">
                                   <MedicalServicesIcon sx={{ fontSize: 14, color: procColor }} />
@@ -1330,26 +1146,41 @@ function Appointments() {
                                   textTransform: 'capitalize',
                                 }}
                               />
-                              {apt.status === 'scheduled' && (
-                                <Chip
-                                  icon={
-                                    apt.confirmed ? (
-                                      <HowToRegIcon sx={{ fontSize: '14px !important' }} />
-                                    ) : (
-                                      <PendingActionsIcon sx={{ fontSize: '14px !important' }} />
-                                    )
+                              {(apt.status === 'scheduled' || apt.status === 'in-progress') && (
+                                <Tooltip
+                                  title={
+                                    apt.confirmed
+                                      ? 'Patient confirmed — click to undo'
+                                      : 'Click when the patient confirms'
                                   }
-                                  label={apt.confirmed ? 'Confirmed' : 'Pending'}
-                                  size="small"
-                                  sx={{
-                                    fontWeight: 600,
-                                    height: 22,
-                                    fontSize: 11,
-                                    bgcolor: apt.confirmed ? '#eff6ff' : 'action.hover',
-                                    color: apt.confirmed ? '#2563eb' : 'text.disabled',
-                                    '& .MuiChip-icon': { color: 'inherit' },
-                                  }}
-                                />
+                                >
+                                  <Chip
+                                    icon={
+                                      apt.confirmed ? (
+                                        <HowToRegIcon sx={{ fontSize: '14px !important' }} />
+                                      ) : (
+                                        <PendingActionsIcon sx={{ fontSize: '14px !important' }} />
+                                      )
+                                    }
+                                    label={apt.confirmed ? 'Confirmed' : 'Pending'}
+                                    size="small"
+                                    onClick={(e) => handleToggleConfirmed(apt, e)}
+                                    sx={{
+                                      fontWeight: 600,
+                                      height: 22,
+                                      fontSize: 11,
+                                      cursor: 'pointer',
+                                      bgcolor: apt.confirmed ? 'info.soft' : 'action.hover',
+                                      color: apt.confirmed ? 'info.main' : 'text.disabled',
+                                      '& .MuiChip-icon': { color: 'inherit' },
+                                      '&:hover': {
+                                        bgcolor: apt.confirmed
+                                          ? 'info.softBorder'
+                                          : 'action.selected',
+                                      },
+                                    }}
+                                  />
+                                </Tooltip>
                               )}
                               {apt.series_id && (
                                 <Tooltip title="Recurring appointment">

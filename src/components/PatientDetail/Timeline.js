@@ -27,6 +27,7 @@ import {
   getPatientNotesAsync,
   getPatientImagesAsync,
   getLabRequestsAsync,
+  getPaymentsByPatientAsync,
 } from '../../services/database';
 import { colors } from '../../theme';
 import EmptyState from '../Common/EmptyState';
@@ -316,16 +317,25 @@ function Timeline({ patientId }) {
   const loadTimelineData = useCallback(async () => {
     setLoading(true);
     try {
-      const [appointments, treatments, billing, prescriptions, notes, images, labRequests] =
-        await Promise.all([
-          getAppointmentsByPatientAsync(patientId),
-          getTreatmentPlansAsync(patientId),
-          getBillingItemsAsync(patientId),
-          getPrescriptionsAsync(patientId),
-          getPatientNotesAsync(patientId),
-          getPatientImagesAsync(patientId),
-          getLabRequestsAsync(patientId),
-        ]);
+      const [
+        appointments,
+        treatments,
+        billing,
+        prescriptions,
+        notes,
+        images,
+        labRequests,
+        payments,
+      ] = await Promise.all([
+        getAppointmentsByPatientAsync(patientId),
+        getTreatmentPlansAsync(patientId),
+        getBillingItemsAsync(patientId),
+        getPrescriptionsAsync(patientId),
+        getPatientNotesAsync(patientId),
+        getPatientImagesAsync(patientId),
+        getLabRequestsAsync(patientId),
+        getPaymentsByPatientAsync(patientId),
+      ]);
 
       const timelineEvents = [];
 
@@ -364,19 +374,39 @@ function Timeline({ patientId }) {
         });
       });
 
-      // Process billing
+      // A charge, dated when the work was done rather than when it was typed in.
       (billing || []).forEach((bill) => {
-        const isPaid =
-          bill.status === 'paid' || (bill.paid_amount && bill.paid_amount >= bill.amount);
         timelineEvents.push({
           id: `bill-${bill.id}`,
-          type: isPaid ? 'payment' : 'billing',
+          type: 'billing',
           title: bill.description || 'Invoice',
-          date: bill.created_at,
+          date: bill.service_date || bill.created_at,
           status: bill.status,
-          rawDate: bill.created_at,
+          rawDate: bill.service_date || bill.created_at,
           amount: bill.amount,
           paidAmount: bill.paid_amount,
+        });
+      });
+
+      // Payments are their own events, on the day the money actually arrived.
+      // A paid invoice used to be relabelled "Payment" and left sitting on the
+      // date the charge was raised — so a March invoice settled in September
+      // showed a payment in March — and a part payment produced no event at
+      // all. The payments table records what was taken and when; read it.
+      (payments || []).forEach((payment) => {
+        timelineEvents.push({
+          id: `payment-${payment.id}`,
+          type: 'payment',
+          title: payment.billing_description
+            ? `Payment — ${payment.billing_description}`
+            : 'Payment',
+          date: payment.paid_at,
+          rawDate: payment.paid_at,
+          amount: payment.amount,
+          metadata: {
+            Method: payment.method,
+            Reference: payment.reference,
+          },
         });
       });
 
@@ -442,12 +472,15 @@ function Timeline({ patientId }) {
         });
       });
 
-      // Sort by date (most recent first)
-      timelineEvents.sort((a, b) => {
-        const dateA = a.rawDate ? new Date(a.rawDate) : new Date(0);
-        const dateB = b.rawDate ? new Date(b.rawDate) : new Date(0);
-        return dateB - dateA;
-      });
+      // Sort with the same parse the cards display with. `new Date('2026-09-06')`
+      // is UTC midnight while `new Date(created_at)` is a real instant, so
+      // mixing them shuffled same-day entries by the timezone offset.
+      const sortKey = (value) => {
+        if (!value) return 0;
+        const parsed = parseISO(value);
+        return isValid(parsed) ? parsed.getTime() : 0;
+      };
+      timelineEvents.sort((a, b) => sortKey(b.rawDate) - sortKey(a.rawDate));
 
       // Calculate counts by type
       const counts = {};

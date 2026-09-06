@@ -691,6 +691,118 @@ export const getPaymentsAsync = async (billingId) => {
   }
 };
 
+export const getPaymentsByPatientAsync = async (patientId) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getPaymentsByPatient(toNumber(patientId));
+  } catch (e) {
+    reportReadFailure('getPaymentsByPatient', e);
+    return [];
+  }
+};
+
+/**
+ * Remove a payment that should not have been taken. The bill's paid total and
+ * status are recalculated from what is left, and an instalment that this
+ * payment settled goes back to pending.
+ */
+export const deletePaymentAsync = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.deletePayment(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deletePayment', e);
+    throw e;
+  }
+};
+
+/**
+ * The day's chasing list: booked, not confirmed, still coming — with the phone
+ * number and the last attempt attached, so the desk works one list instead of
+ * opening each patient to find a number.
+ */
+export const getAppointmentsToConfirmAsync = async (date = null) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (await window.electronAPI.database.getAppointmentsToConfirm?.(date)) || [];
+  } catch (e) {
+    reportReadFailure('getAppointmentsToConfirm', e);
+    return [];
+  }
+};
+
+export const countAppointmentsToConfirmAsync = async (date = null) => {
+  if (!hasIPC || ipcDbAvailable === false) return 0;
+  try {
+    return (await window.electronAPI.database.countAppointmentsToConfirm?.(date)) || 0;
+  } catch (e) {
+    reportReadFailure('countAppointmentsToConfirm', e);
+    return 0;
+  }
+};
+
+export const getContactLogAsync = async (appointmentId) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (await window.electronAPI.database.getContactLog?.(toNumber(appointmentId))) || [];
+  } catch (e) {
+    reportReadFailure('getContactLog', e);
+    return [];
+  }
+};
+
+export const getContactLogByPatientAsync = async (patientId, limit = 50) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (
+      (await window.electronAPI.database.getContactLogByPatient?.(toNumber(patientId), limit)) || []
+    );
+  } catch (e) {
+    reportReadFailure('getContactLogByPatient', e);
+    return [];
+  }
+};
+
+/** Record one attempt to reach a patient. 'confirmed' also confirms the booking. */
+export const addContactLogAsync = async (entry) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.addContactLog(entry);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('addContactLog', e);
+    throw e;
+  }
+};
+
+/** Mark an instalment paid and take the money against the plan's charge. */
+export const payInstallmentAsync = async (id, payment = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.payInstallment(toNumber(id), payment);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('payInstallment', e);
+    throw e;
+  }
+};
+
+export const unpayInstallmentAsync = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.unpayInstallment(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('unpayInstallment', e);
+    throw e;
+  }
+};
+
 export const getRevenueByDateAsync = async (range) => {
   if (!hasIPC || ipcDbAvailable === false) return [];
   try {

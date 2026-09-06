@@ -17,6 +17,7 @@ import {
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import EventIcon from '@mui/icons-material/Event';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -37,8 +38,15 @@ import { useState, useEffect } from 'react';
 import {
   getPendingReminderCountAsync,
   getWaitingRoomAsync,
+  countAppointmentsToConfirmAsync,
   reportReadFailure,
 } from '../../services/database';
+
+const tomorrowStr = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const drawerWidth = 240;
 const miniDrawerWidth = 72;
@@ -50,6 +58,12 @@ const ALL_NAV_ITEMS = [
     icon: <MeetingRoomIcon />,
     path: '/waiting-room',
     badgeKey: 'waiting',
+  },
+  {
+    label: 'To Confirm',
+    icon: <HowToRegIcon />,
+    path: '/to-confirm',
+    badgeKey: 'toConfirm',
   },
   { label: 'Patients', icon: <PeopleAltIcon />, path: '/patients' },
   { label: 'Appointments', icon: <EventIcon />, path: '/appointments' },
@@ -85,6 +99,15 @@ function Sidebar({
   const { user, logout } = useAuth();
   const [reminderBadge, setReminderBadge] = useState(0);
   const [waitingBadge, setWaitingBadge] = useState(0);
+  const [confirmBadge, setConfirmBadge] = useState(0);
+
+  // One lookup per badge key, so adding a screen with a badge does not mean
+  // extending a ternary chain.
+  const BADGES = {
+    reminders: reminderBadge || undefined,
+    waiting: waitingBadge || undefined,
+    toConfirm: confirmBadge || undefined,
+  };
 
   useEffect(() => {
     const refresh = () => {
@@ -102,6 +125,12 @@ function Sidebar({
           )
         )
         .catch((e) => reportReadFailure('getWaitingRoom', e));
+      // Tomorrow's bookings still to be confirmed — the badge is the whole
+      // prompt to do the round of calls, so it has to be right without anyone
+      // opening the screen.
+      countAppointmentsToConfirmAsync(tomorrowStr())
+        .then((c) => setConfirmBadge(c || 0))
+        .catch((e) => reportReadFailure('countAppointmentsToConfirm', e));
     };
 
     refresh();
@@ -314,12 +343,7 @@ function Sidebar({
               key={item.label}
               item={{
                 ...item,
-                badge:
-                  item.badgeKey === 'reminders' && reminderBadge > 0
-                    ? reminderBadge
-                    : item.badgeKey === 'waiting' && waitingBadge > 0
-                      ? waitingBadge
-                      : undefined,
+                badge: BADGES[item.badgeKey] || undefined,
               }}
               showLabel={!collapsed || isMobile}
             />

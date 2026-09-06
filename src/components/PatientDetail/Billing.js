@@ -44,6 +44,8 @@ import {
   deletePaymentPlanAsync,
   updateBillingItemAsync,
   recordPayment,
+  getPaymentsAsync,
+  deletePaymentAsync,
   getPatientByIdAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -144,7 +146,15 @@ function Billing({ patientId }) {
   // inferred from when the bill was raised.
   const [paymentDate, setPaymentDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [paymentReference, setPaymentReference] = useState('');
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
+  // What has actually been paid against each charge. Every payment was already
+  // stored with its date, method and who took it; nothing ever showed them, so
+  // "when did she pay, and how?" was a question the app could not answer.
+  const [openHistory, setOpenHistory] = useState(null);
+  const [payments, setPayments] = useState([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [refundDialog, setRefundDialog] = useState({ open: false, payment: null });
   const [patientInsurance, setPatientInsurance] = useState(null);
 
   const loadItems = React.useCallback(async () => {
@@ -155,6 +165,30 @@ function Billing({ patientId }) {
   const loadPlans = React.useCallback(async () => {
     setPlans((await getPaymentPlansAsync(patientId)) || []);
   }, [patientId]);
+
+  const loadPayments = React.useCallback(async (billingId) => {
+    setPaymentsLoading(true);
+    setPayments((await getPaymentsAsync(billingId)) || []);
+    setPaymentsLoading(false);
+  }, []);
+
+  const toggleHistory = (item) => {
+    if (openHistory === item.id) {
+      setOpenHistory(null);
+      return;
+    }
+    setOpenHistory(item.id);
+    setPayments([]);
+    loadPayments(item.id);
+  };
+
+  const handleDeletePayment = async () => {
+    const { payment } = refundDialog;
+    setRefundDialog({ open: false, payment: null });
+    if (!payment) return;
+    await deletePaymentAsync(payment.id);
+    await Promise.all([loadItems(), loadPlans(), loadPayments(payment.billing_id)]);
+  };
 
   useEffect(() => {
     (async () => {
@@ -200,25 +234,32 @@ function Billing({ patientId }) {
 
   const handlePayment = (item) => {
     setSelectedItem(item);
-    setPaymentDate(new Date().toISOString().slice(0, 10));
+    setPaymentDate(today);
     setPaymentMethod('cash');
+    setPaymentReference('');
     setPaymentAmount(outstandingFor(item).toFixed(2));
     setPaymentOpen(true);
   };
 
-  const handlePaymentSubmit = () => {
+  const handlePaymentSubmit = async () => {
     if (!selectedItem || !paymentAmount) return;
+    const billingId = selectedItem.id;
+    setPaymentOpen(false);
     // The database clamps the amount and derives the status; passing one
     // here would only be a guess it overrides.
-    recordPayment(selectedItem.id, {
+    // Awaited: reloading before the write landed showed the old balance, which
+    // reads as the payment having been lost.
+    await recordPayment(billingId, {
       amount: parseFloat(paymentAmount),
       paid_at: paymentDate,
       method: paymentMethod,
+      reference: paymentReference.trim() || null,
     });
-    loadItems();
-    setPaymentOpen(false);
+    await Promise.all([loadItems(), loadPlans()]);
+    if (openHistory === billingId) loadPayments(billingId);
     setSelectedItem(null);
     setPaymentAmount('');
+    setPaymentReference('');
   };
 
   const handlePrint = async (item) => {
@@ -485,6 +526,21 @@ function Billing({ patientId }) {
                             </IconButton>
                           </Tooltip>
                         )}
+                        {parseFloat(item.paid_amount || 0) > 0 && (
+                          <Tooltip title="Payments taken">
+                            <IconButton
+                              size="small"
+                              onClick={() => toggleHistory(item)}
+                              sx={{
+                                bgcolor: openHistory === item.id ? 'primary.soft' : 'action.hover',
+                                color: openHistory === item.id ? 'primary.dark' : undefined,
+                                '&:hover': { bgcolor: 'primary.soft' },
+                              }}
+                            >
+                              <ReceiptIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                          </Tooltip>
+                        )}
                         <Tooltip title="Edit charge">
                           <IconButton
                             size="small"
@@ -519,6 +575,80 @@ function Billing({ patientId }) {
                       </Stack>
                     </Stack>
                   </Stack>
+
+                  {openHistory === item.id && (
+                    <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+                      <Typography
+                        variant="caption"
+                        fontWeight={700}
+                        color="text.secondary"
+                        sx={{ display: 'block', mb: 1 }}
+                      >
+                        PAYMENTS TAKEN
+                      </Typography>
+                      {paymentsLoading && (
+                        <Typography variant="caption" color="text.secondary">
+                          Loading…
+                        </Typography>
+                      )}
+                      {!paymentsLoading && payments.length === 0 && (
+                        <Typography variant="caption" color="text.secondary">
+                          Nothing recorded against this charge yet.
+                        </Typography>
+                      )}
+                      <Stack spacing={1}>
+                        {payments.map((p) => (
+                          <Stack
+                            key={p.id}
+                            direction="row"
+                            alignItems="center"
+                            spacing={1.5}
+                            sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}
+                          >
+                            <Typography variant="body2" fontWeight={700} sx={{ minWidth: 90 }}>
+                              {currencySymbol()}
+                              {parseFloat(p.amount || 0).toFixed(2)}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {formatDate(p.paid_at)}
+                            </Typography>
+                            {p.method && (
+                              <Chip
+                                label={p.method}
+                                size="small"
+                                sx={{
+                                  height: 18,
+                                  fontSize: 10,
+                                  textTransform: 'capitalize',
+                                  bgcolor: 'background.paper',
+                                }}
+                              />
+                            )}
+                            {p.reference && (
+                              <Typography variant="caption" color="text.secondary">
+                                Ref {p.reference}
+                              </Typography>
+                            )}
+                            <Box sx={{ flex: 1 }} />
+                            {p.taken_by && (
+                              <Typography variant="caption" color="text.secondary">
+                                Taken by {p.taken_by}
+                              </Typography>
+                            )}
+                            <Tooltip title="Remove this payment">
+                              <IconButton
+                                size="small"
+                                onClick={() => setRefundDialog({ open: true, payment: p })}
+                                sx={{ color: 'error.main' }}
+                              >
+                                <DeleteIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                            </Tooltip>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    </Box>
+                  )}
                 </CardContent>
               </Card>
             </motion.div>
@@ -656,6 +786,13 @@ function Billing({ patientId }) {
               <option value="insurance">Insurance</option>
               <option value="other">Other</option>
             </TextField>
+            <TextField
+              label="Reference"
+              value={paymentReference}
+              onChange={(e) => setPaymentReference(e.target.value)}
+              fullWidth
+              helperText="Receipt or transaction number, if there is one"
+            />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>
@@ -679,6 +816,24 @@ function Billing({ patientId }) {
         title="Delete Billing Item"
         message="Are you sure you want to delete this billing item? This action cannot be undone."
         confirmText="Delete"
+        variant="danger"
+      />
+
+      <ConfirmDialog
+        open={refundDialog.open}
+        onClose={() => setRefundDialog({ open: false, payment: null })}
+        onConfirm={handleDeletePayment}
+        title="Remove this payment?"
+        message={
+          refundDialog.payment
+            ? `Remove the ${currencySymbol()}${parseFloat(refundDialog.payment.amount || 0).toFixed(
+                2
+              )} payment taken on ${formatDate(
+                refundDialog.payment.paid_at
+              )}? The charge goes back to owing that amount. Use this to correct a mistake, not to record a refund.`
+            : ''
+        }
+        confirmText="Remove"
         variant="danger"
       />
     </motion.div>
