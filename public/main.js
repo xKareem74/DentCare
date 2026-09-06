@@ -31,6 +31,37 @@ if (process.env.NODE_ENV === 'development') {
 // Set app user model ID so Windows notifications show "DentCare" instead of "Electron"
 app.setAppUserModelId('com.dentcare.app');
 
+/**
+ * One copy of DentCare at a time.
+ *
+ * Nothing stopped a second one starting, and a receptionist double-clicking the
+ * icon is how that happens. Two copies share one SQLite file but not each
+ * other's state: each holds its own view of the day, and neither is told when
+ * the other writes — so the schedule on one screen quietly stops matching the
+ * other, and the second copy cannot bind the LAN port either.
+ *
+ * Asking for the lock and losing it means another copy is already up: bring
+ * that one forward and close this one, which is what double-clicking the icon
+ * should do anyway.
+ */
+if (!app.requestSingleInstanceLock()) {
+  // quit() is not immediate, and everything below this line would otherwise
+  // still run: the doomed copy opened the database, started a backup and tried
+  // to claim the LAN port before disappearing. Stop here instead. `return` is
+  // legal at the top of a CommonJS module.
+  app.quit();
+  return;
+}
+
+app.on('second-instance', () => {
+  const [existing] = BrowserWindow.getAllWindows();
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.show();
+    existing.focus();
+  }
+});
+
 // Use software rendering if GPU acceleration is unavailable (prevents GPU process crash errors)
 app.disableHardwareAcceleration();
 

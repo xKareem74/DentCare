@@ -338,6 +338,22 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     log('info', `[Server] Listening on port ${port}`);
   });
 
+  // Without a listener here, a busy port raises an unhandled error in the main
+  // process. Say which program to blame and carry on: the desktop app works
+  // perfectly well with no network access, so a taken port is a reason to warn,
+  // not a reason to refuse to start.
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      log(
+        'warn',
+        `[Server] Port ${port} is already taken, so other devices cannot reach this clinic. ` +
+          'Another copy of DentCare, or another program, is using it.'
+      );
+    } else {
+      log('error', `[Server] Could not start: ${err.message}`);
+    }
+  });
+
   return { server, broadcast };
 }
 
