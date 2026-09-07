@@ -1,5 +1,6 @@
 import { format, parseISO, isValid } from 'date-fns';
 import { downloadPDF, shareToWhatsApp } from '../../utils/pdfUtils';
+import { toWhatsAppNumber } from '../../utils/appointmentMessages';
 
 const formatDate = (dateStr) => {
   if (!dateStr) return '—';
@@ -317,31 +318,35 @@ export const downloadLabRequestPDF = async (request, clinicInfo = {}) => {
   }
 };
 
-// Share lab request via WhatsApp
+/**
+ * Send a lab request to the lab over WhatsApp.
+ *
+ * This used to build the whole printable page, inject it into the live document
+ * and photograph it with html2canvas at double resolution to make a PDF, save
+ * that, and only then open WhatsApp — with a message naming the file. The
+ * rasterising is what froze and flickered the screen, and it was all wasted: a
+ * wa.me link carries text and nothing else, so the PDF was never attached to
+ * anything. It is the message that goes; sending it should cost a message.
+ *
+ * The PDF is still available on its own button for anyone who wants the sheet.
+ */
 export const shareLabRequestToWhatsApp = async (request, clinicInfo = {}) => {
-  const html = generateLabRequestHTML(request, clinicInfo);
-  const filename = `Lab_Request_${request.patient_name?.replace(/\s+/g, '_') || 'Patient'}_${format(new Date(), 'yyyyMMdd')}.pdf`;
+  const lines = [
+    `*Lab request${clinicInfo?.clinicName ? ` — ${clinicInfo.clinicName}` : ''}*`,
+    '',
+    `Patient: ${request.patient_name || 'Patient'}`,
+    `Type: ${request.request_type || '—'}`,
+    request.teeth ? `Teeth: ${request.teeth}` : null,
+    request.shade ? `Shade: ${request.shade}` : null,
+    request.material ? `Material: ${request.material}` : null,
+    request.due_date ? `Needed by: ${formatDate(request.due_date)}` : null,
+    request.special_instructions ? `\nNotes: ${request.special_instructions}` : null,
+  ].filter((line) => line !== null);
 
-  try {
-    // First download the PDF
-    await downloadPDF(html, filename);
-
-    // Then open WhatsApp with message
-    const message = `Lab Request for ${request.patient_name || 'Patient'}
-Type: ${request.request_type || 'N/A'}
-Teeth: ${request.teeth || 'N/A'}
-Shade: ${request.shade || 'N/A'}
-Material: ${request.material || 'N/A'}
-Due Date: ${formatDate(request.due_date)}
-
-(PDF saved as: ${filename})`;
-
-    shareToWhatsApp(message);
-    return true;
-  } catch (error) {
-    console.error('Failed to share to WhatsApp:', error);
-    throw error;
-  }
+  // The lab's own number where we have it, so it opens the right conversation
+  // rather than a contact picker.
+  shareToWhatsApp(lines.join('\n'), toWhatsAppNumber(request.lab_phone, clinicInfo?.countryCode));
+  return true;
 };
 
 export default printLabRequest;

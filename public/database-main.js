@@ -2849,7 +2849,7 @@ function getLabRequests(patientId = null) {
       `SELECT lab_requests.*, 
               patients.first_name, patients.last_name,
               (patients.first_name || ' ' || patients.last_name) as patient_name,
-              labs.name as lab_name
+              labs.name as lab_name, labs.phone as lab_phone
        FROM lab_requests
        LEFT JOIN patients ON lab_requests.patient_id = patients.id
        LEFT JOIN labs ON lab_requests.lab_id = labs.id
@@ -2861,7 +2861,7 @@ function getLabRequests(patientId = null) {
     `SELECT lab_requests.*, 
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name,
-            labs.name as lab_name
+            labs.name as lab_name, labs.phone as lab_phone
      FROM lab_requests
      LEFT JOIN patients ON lab_requests.patient_id = patients.id
      LEFT JOIN labs ON lab_requests.lab_id = labs.id
@@ -2934,7 +2934,7 @@ function getLabRequestsByStatus(status) {
     `SELECT lab_requests.*, 
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name,
-            labs.name as lab_name
+            labs.name as lab_name, labs.phone as lab_phone
      FROM lab_requests
      LEFT JOIN patients ON lab_requests.patient_id = patients.id
      LEFT JOIN labs ON lab_requests.lab_id = labs.id
@@ -2948,7 +2948,7 @@ function getPendingLabRequests() {
     `SELECT lab_requests.*, 
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name,
-            labs.name as lab_name
+            labs.name as lab_name, labs.phone as lab_phone
      FROM lab_requests
      LEFT JOIN patients ON lab_requests.patient_id = patients.id
      LEFT JOIN labs ON lab_requests.lab_id = labs.id
