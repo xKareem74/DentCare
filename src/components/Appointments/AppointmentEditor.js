@@ -11,6 +11,7 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
+  DialogTitle,
   Divider,
   FormControl,
   FormControlLabel,
@@ -130,6 +131,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
   const [form, setForm] = useState(getInitialForm());
   const [errors, setErrors] = useState({});
   const [conflictWarning, setConflictWarning] = useState(null);
+  const [overlapPrompt, setOverlapPrompt] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [createBilling, setCreateBilling] = useState(false);
   const [billingAmount, setBillingAmount] = useState('');
@@ -299,13 +301,21 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
 
   const recurringDates = form.is_recurring ? getRecurringDates() : [];
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (options = {}) => {
     if (!validateForm()) return;
 
     // If editing a recurring appointment, ask scope first
     if (isRecurringSeries && !seriesEditDialog) {
       setSeriesEditScope('one');
       setSeriesEditDialog(true);
+      return;
+    }
+
+    // A clash used to show an amber notice and then be refused by the database
+    // anyway, so the warning read like something you could proceed past when
+    // nothing could. Ask instead, and mean it either way.
+    if (conflictWarning && !options.allowOverlap) {
+      setOverlapPrompt(true);
       return;
     }
 
@@ -319,7 +329,10 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
           const fromDate = seriesEditScope === 'following' ? appointment.appointment_date : null;
           await updateAppointmentSeriesAsync(appointment.series_id, form, fromDate);
         } else {
-          await updateAppointmentAsync(appointment.id, form);
+          await updateAppointmentAsync(appointment.id, {
+            ...form,
+            allow_overlap: options.allowOverlap || undefined,
+          });
         }
       } else {
         if (form.is_recurring && recurringDates.length > 0) {
@@ -347,7 +360,10 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
             }))
           );
         } else {
-          await addAppointmentAsync(form);
+          await addAppointmentAsync({
+            ...form,
+            allow_overlap: options.allowOverlap || undefined,
+          });
         }
       }
 
@@ -1289,6 +1305,40 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
             sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
           >
             {saving ? 'Deleting...' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Overlapping bookings are ordinary — two chairs, a hygienist working
+          alongside a dentist. The app used to refuse them outright. */}
+      <Dialog open={overlapPrompt} onClose={() => setOverlapPrompt(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>Book at the same time?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {conflictWarning?.patient_name} already has an appointment at{' '}
+            {conflictWarning ? getTimeLabel(conflictWarning.appointment_time) : ''}
+            {conflictWarning?.provider_name ? ` with ${conflictWarning.provider_name}` : ''}.
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            Book this one anyway if the two are with different people, or in different chairs.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            onClick={() => setOverlapPrompt(false)}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+          >
+            Pick another time
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              setOverlapPrompt(false);
+              handleSubmit({ allowOverlap: true });
+            }}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+          >
+            Book anyway
           </Button>
         </DialogActions>
       </Dialog>

@@ -907,6 +907,64 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     db.getPatientById(freshPatient).registered_at, todayForReg);
 
   console.log('');
+  console.log('');
+  console.log('--- two appointments at the same time, when the desk says so ---');
+  const olPatientA = db.addPatient({ first_name: 'Chair', last_name: 'One' });
+  const olPatientB = db.addPatient({ first_name: 'Chair', last_name: 'Two' });
+  const olSlot = { appointment_date: '2026-11-03', appointment_time: '10:00', duration: 30 };
+
+  db.addAppointment({ patient_id: olPatientA, ...olSlot, status: 'scheduled' });
+
+  const olRefused = (() => {
+    try {
+      db.addAppointment({ patient_id: olPatientB, ...olSlot, status: 'scheduled' });
+      return 'booked';
+    } catch {
+      return 'olRefused';
+    }
+  })();
+  check('an unasked-for clash is still refused', olRefused, 'olRefused');
+
+  const olForced = checkNoThrow('the same clash is accepted when allowed', () =>
+    db.addAppointment({ patient_id: olPatientB, ...olSlot, status: 'scheduled', allow_overlap: true })
+  );
+  check('  ...and both bookings exist', db.getAppointments('2026-11-03').length, 2);
+  check('  ...allow_overlap is not stored on the row',
+    'allow_overlap' in db.getAppointments('2026-11-03')[0], false);
+
+  // Different providers never clashed in the first place — that path only
+  // failed in practice because no provider could be saved at all.
+  const olDrA = db.addProvider({ name: 'Dr A', is_active: true });
+  const olDrB = db.addProvider({ name: 'Dr B', is_active: true });
+  const olProvPatient = db.addPatient({ first_name: 'Split', last_name: 'Chairs' });
+  const olProvSlot = { appointment_date: '2026-11-04', appointment_time: '09:00', duration: 30 };
+  db.addAppointment({ patient_id: olProvPatient, ...olProvSlot, provider_id: olDrA, status: 'scheduled' });
+  checkNoThrow('a second booking with a different provider needs no override', () =>
+    db.addAppointment({ patient_id: olPatientA, ...olProvSlot, provider_id: olDrB, status: 'scheduled' })
+  );
+  check('  ...and both are on the day', db.getAppointments('2026-11-04').length, 2);
+
+  const olMoved = db.addAppointment({
+    patient_id: olPatientA, appointment_date: '2026-11-05',
+    appointment_time: '14:00', duration: 30, status: 'scheduled'
+  });
+  check('moving a booking onto a taken slot is refused',
+    (() => {
+      try {
+        db.updateAppointment(olMoved, { appointment_date: '2026-11-03', appointment_time: '10:00' });
+        return 'olMoved';
+      } catch {
+        return 'olRefused';
+      }
+    })(), 'olRefused');
+  checkNoThrow('  ...and allowed when the desk says so', () =>
+    db.updateAppointment(olMoved, {
+      appointment_date: '2026-11-03', appointment_time: '10:00', allow_overlap: true
+    })
+  );
+  check('  ...leaving three at that time', db.getAppointments('2026-11-03').length, 3);
+  void olForced;
+
   console.log('--- a provider saves, including the true/false the form sends ---');
   const provBool = checkNoThrow('adding with is_active as a boolean', () =>
     db.addProvider({ name: 'Dr Boolean', title: 'Dr', is_active: true })

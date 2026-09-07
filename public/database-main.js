@@ -1744,7 +1744,7 @@ function updateAppointment(id, updates) {
     const movesSlot = ['appointment_date', 'appointment_time', 'duration', 'provider_id'].some(
       (key) => Object.prototype.hasOwnProperty.call(updates, key)
     );
-    if (movesSlot && BLOCKING_STATUSES.includes(merged.status || 'scheduled')) {
+    if (movesSlot && !updates.allow_overlap && BLOCKING_STATUSES.includes(merged.status || 'scheduled')) {
       const conflict = checkAppointmentConflict(
         merged.appointment_date,
         merged.appointment_time,
@@ -1954,13 +1954,20 @@ function conflictError(conflict) {
 // Insert one appointment, refusing if its slot is taken. Callers must already
 // be inside a transaction so the check and the insert cannot be interleaved.
 function insertAppointmentChecked(appointment) {
-  const conflict = checkAppointmentConflict(
-    appointment.appointment_date,
-    appointment.appointment_time,
-    appointment.duration,
-    null,
-    appointment.provider_id
-  );
+  // A clash is a warning the front desk can accept, not a veto. Two chairs, a
+  // hygienist alongside a dentist, or simply a clinic that runs two people at
+  // once are ordinary; the app refused all of them, while showing an amber
+  // "time conflict" notice that looked like something you could proceed past.
+  // `allow_overlap` is not a column, so collectFields drops it on the way in.
+  const conflict = appointment.allow_overlap
+    ? null
+    : checkAppointmentConflict(
+        appointment.appointment_date,
+        appointment.appointment_time,
+        appointment.duration,
+        null,
+        appointment.provider_id
+      );
   if (conflict) throw conflictError(conflict);
 
   const payload = {
