@@ -33,7 +33,7 @@ import HowToRegIcon from '@mui/icons-material/HowToReg';
 import MenuItem from '@mui/material/MenuItem';
 import { parseISO, isValid, differenceInYears, addMonths, format } from 'date-fns';
 import { motion } from 'framer-motion';
-import { updatePatient } from '../../services/database';
+import { updatePatient, getInsurersAsync } from '../../services/database';
 import { gradients } from '../../theme';
 import MedicalAlertBanner, {
   COMMON_ALLERGIES,
@@ -110,6 +110,13 @@ function PatientInfo({ patient, onUpdated }) {
 
   // The clinic default, so the "use the default" option can name the number it
   // will actually use rather than leaving the user to guess.
+  const [insurers, setInsurers] = useState([]);
+  React.useEffect(() => {
+    getInsurersAsync()
+      .then(setInsurers)
+      .catch(() => setInsurers([]));
+  }, []);
+
   const [clinicRecall, setClinicRecall] = useState(6);
   React.useEffect(() => {
     (async () => {
@@ -530,14 +537,46 @@ function PatientInfo({ patient, onUpdated }) {
               </Typography>
             </Box>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              {/* Chosen from the clinic's list, not typed. A typed name meant
+                  "BlueCare" and "Blue Care" were different companies, neither
+                  of which could be totalled or chased. */}
               <TextField
-                label="Insurer Name"
-                value={form.insurer_name || ''}
-                onChange={(e) => setForm({ ...form, insurer_name: e.target.value })}
+                select
+                label="Insurance company"
+                value={form.insurer_id ?? ''}
+                onChange={(e) => {
+                  const id = e.target.value === '' ? null : Number(e.target.value);
+                  const chosen = insurers.find((i) => i.id === id);
+                  setForm({
+                    ...form,
+                    insurer_id: id,
+                    insurer_name: chosen ? chosen.name : '',
+                    // Their standard cover, unless this patient already has a
+                    // figure of their own.
+                    coverage_percent:
+                      chosen && !form.coverage_percent
+                        ? chosen.default_coverage_percent || 0
+                        : form.coverage_percent,
+                  });
+                }}
                 fullWidth
                 size="small"
-                placeholder="e.g. Blue Cross"
-              />
+                helperText={
+                  insurers.length === 0
+                    ? 'Add companies in Settings → Insurers'
+                    : 'Self-funding if left blank'
+                }
+              >
+                <MenuItem value="">None — self funding</MenuItem>
+                {insurers.map((insurer) => (
+                  <MenuItem key={insurer.id} value={insurer.id}>
+                    {insurer.name}
+                    {insurer.default_coverage_percent > 0
+                      ? ` (${insurer.default_coverage_percent}%)`
+                      : ''}
+                  </MenuItem>
+                ))}
+              </TextField>
               <TextField
                 label="Policy Number"
                 value={form.policy_number || ''}

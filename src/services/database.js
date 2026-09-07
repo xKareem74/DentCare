@@ -718,6 +718,63 @@ export const deletePaymentAsync = async (id) => {
   }
 };
 
+export const getInsurersAsync = async (includeInactive = false) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (await window.electronAPI.database.getInsurers(includeInactive)) || [];
+  } catch (e) {
+    reportReadFailure('getInsurers', e);
+    return [];
+  }
+};
+
+export const addInsurerAsync = async (insurer) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const id = await window.electronAPI.database.addInsurer(insurer);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return id;
+  } catch (e) {
+    reportWriteFailure('addInsurer', e);
+    throw e;
+  }
+};
+
+export const updateInsurerAsync = async (id, insurer) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.updateInsurer(toNumber(id), insurer);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('updateInsurer', e);
+    throw e;
+  }
+};
+
+export const deleteInsurerAsync = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.deleteInsurer(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deleteInsurer', e);
+    throw e;
+  }
+};
+
+/** What each insurer has been billed, has paid and still owes. */
+export const getInsurerTotalsAsync = async (range = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (await window.electronAPI.database.getInsurerTotals(range)) || [];
+  } catch (e) {
+    reportReadFailure('getInsurerTotals', e);
+    return [];
+  }
+};
+
 /**
  * Give money back. The payment stays on the record and the refund sits beside
  * it — removing the payment instead would say it never happened.

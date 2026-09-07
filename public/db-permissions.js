@@ -189,6 +189,15 @@ const DB_METHODS = {
   // Prices are a commercial setting, so they follow the settings permission.
   // Giving money back and cancelling a charge are billing decisions, so they
   // need the same authority as taking a payment in the first place.
+  // Reading insurers is needed to raise a charge; maintaining the list is a
+  // settings job, like providers.
+  getInsurers: R,
+  getInsurerById: R,
+  getInsurerTotals: perm('view_reports'),
+  addInsurer: permW('manage_settings'),
+  updateInsurer: permW('manage_settings'),
+  deleteInsurer: permW('manage_settings'),
+
   refundPayment: permW('manage_billing'),
   refundableAmount: R,
   voidBillingItem: permW('manage_billing'),

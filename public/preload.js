@@ -408,6 +408,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('db-add-payment-installment', installment),
     updatePaymentInstallment: (id, installment) =>
       ipcRenderer.invoke('db-update-payment-installment', id, installment),
+    getInsurers: (includeInactive) => ipcRenderer.invoke('db-get-insurers', includeInactive),
+    getInsurerById: (id) => ipcRenderer.invoke('db-get-insurer-by-id', id),
+    addInsurer: (insurer) => ipcRenderer.invoke('db-add-insurer', insurer),
+    updateInsurer: (id, insurer) => ipcRenderer.invoke('db-update-insurer', id, insurer),
+    deleteInsurer: (id) => ipcRenderer.invoke('db-delete-insurer', id),
+    getInsurerTotals: (range) => ipcRenderer.invoke('db-get-insurer-totals', range),
     refundPayment: (paymentId, refund) => ipcRenderer.invoke('db-refund-payment', paymentId, refund),
     refundableAmount: (paymentId) => ipcRenderer.invoke('db-refundable-amount', paymentId),
     voidBillingItem: (id, options) => ipcRenderer.invoke('db-void-billing-item', id, options),

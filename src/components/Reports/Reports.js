@@ -70,6 +70,7 @@ import {
   getPatientsAsync,
   getAllTreatmentPlansAsync,
   getRevenueByDateAsync,
+  getInsurerTotalsAsync,
 } from '../../services/database';
 import ChartCard from './ChartCard';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -130,6 +131,7 @@ function Reports() {
     patientBalances: [],
     productionByProcedure: [],
     collectionReport: [],
+    insurerTotals: [],
     collectionTotals: { collected: 0, count: 0 },
     collectionTruncated: false,
   });
@@ -251,7 +253,17 @@ function Reports() {
     );
     const collectionReport = collectionDays.slice(0, 180);
 
+    // What each insurer has been billed, has paid and still owes in this period.
+    // Reports had nothing about insurance at all, so "how much did the insurers
+    // pay us in September" had no answer anywhere in the app.
+    const insurerTotals = await getInsurerTotalsAsync(
+      range
+        ? { start: format(range.start, 'yyyy-MM-dd'), end: format(range.end, 'yyyy-MM-dd') }
+        : {}
+    );
+
     setData({
+      insurerTotals,
       patientCount: await getPatientCountAsync(),
       appointmentStats,
       billingStats: { totalOutstanding, paidThisMonth: totalRevenue, totalRevenue, totalBilled },
@@ -1431,6 +1443,103 @@ function Reports() {
                   </TableContainer>
                 )}
               </Box>
+            </CardContent>
+          </Card>
+        </motion.div>
+      )}
+
+      {/* Insurance, on the Collections tab: an insurer's unpaid claim is money
+          the clinic has earned and not yet received, which is the same question
+          the rest of this tab answers for patients. */}
+      {activeTab === 2 && data.insurerTotals.length > 0 && (
+        <motion.div {...itemOnMount}>
+          <Card sx={{ borderRadius: 3, mt: 3 }}>
+            <CardContent sx={{ p: 0 }}>
+              <Box sx={{ p: 2.5, borderBottom: `1px solid ${colors.neutral[200]}` }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Insurance companies
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Billed to each insurer in this period, and what they still owe
+                </Typography>
+              </Box>
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 700 }}>Company</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }} align="center">
+                        Claims
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 700 }} align="right">
+                        Billed
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 700 }} align="right">
+                        Paid
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 700 }} align="right">
+                        Still owed
+                      </TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {data.insurerTotals.map((row) => (
+                      <TableRow key={row.insurer_id || 'none'}>
+                        <TableCell>
+                          <Typography variant="body2" fontWeight={600}>
+                            {row.insurer_name}
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="center">
+                          <Chip label={row.claims} size="small" />
+                        </TableCell>
+                        <TableCell align="right">
+                          {currencySymbol()}
+                          {Number(row.billed).toFixed(2)}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Typography variant="body2" color="success.main" fontWeight={600}>
+                            {currencySymbol()}
+                            {Number(row.paid).toFixed(2)}
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="right">
+                          <Typography
+                            variant="body2"
+                            fontWeight={700}
+                            color={Number(row.outstanding) > 0 ? 'error.main' : 'text.disabled'}
+                          >
+                            {currencySymbol()}
+                            {Number(row.outstanding).toFixed(2)}
+                          </Typography>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow sx={{ bgcolor: colors.neutral[50] }}>
+                      <TableCell sx={{ fontWeight: 700 }}>Total</TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 700 }}>
+                        {data.insurerTotals.reduce((sum, r) => sum + r.claims, 0)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>
+                        {currencySymbol()}
+                        {data.insurerTotals
+                          .reduce((sum, r) => sum + Number(r.billed), 0)
+                          .toFixed(2)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, color: 'success.main' }}>
+                        {currencySymbol()}
+                        {data.insurerTotals.reduce((sum, r) => sum + Number(r.paid), 0).toFixed(2)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, color: 'error.main' }}>
+                        {currencySymbol()}
+                        {data.insurerTotals
+                          .reduce((sum, r) => sum + Number(r.outstanding), 0)
+                          .toFixed(2)}
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
             </CardContent>
           </Card>
         </motion.div>

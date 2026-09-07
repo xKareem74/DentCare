@@ -82,6 +82,9 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
   }, [open, initialData]);
 
   const netAmount = parseFloat(form.amount || 0) - parseFloat(form.discount || 0);
+  // Set once somebody edits either side of the split by hand, so the automatic
+  // one stops fighting them.
+  const [splitTouched, setSplitTouched] = useState(false);
 
   const applyInsuranceCoverage = (net, discountVal) => {
     if (!hasInsurance) return {};
@@ -92,9 +95,18 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
     return { insurance_portion: ins.toFixed(2), patient_portion: pat.toFixed(2) };
   };
 
+  // An insured patient's charge splits itself as the amount is typed. It used to
+  // wait for someone to press "Auto-apply", and if nobody did, the whole charge
+  // landed on the patient — the split existed but only when remembered.
+  // A hand-typed split is left alone: `splitTouched` records that someone has
+  // overridden it deliberately.
   const handleAmountChange = (val) => {
     const newNet = parseFloat(val || 0) - parseFloat(form.discount || 0);
     const ins = parseFloat(form.insurance_portion || 0);
+    if (hasInsurance && !splitTouched) {
+      setForm((f) => ({ ...f, amount: val, ...applyInsuranceCoverage(val, f.discount) }));
+      return;
+    }
     setForm((f) => ({
       ...f,
       amount: val,
@@ -110,6 +122,10 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
   const handleDiscountChange = (val) => {
     const newNet = parseFloat(form.amount || 0) - parseFloat(val || 0);
     const ins = parseFloat(form.insurance_portion || 0);
+    if (hasInsurance && !splitTouched) {
+      setForm((f) => ({ ...f, discount: val, ...applyInsuranceCoverage(f.amount, val) }));
+      return;
+    }
     setForm((f) => ({
       ...f,
       discount: val,
@@ -119,6 +135,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
 
   const handleInsuranceChange = (val) => {
     const ins = parseFloat(val || 0);
+    setSplitTouched(true);
     setForm((f) => ({
       ...f,
       insurance_portion: val,
@@ -127,6 +144,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
   };
 
   const handlePatientChange = (val) => {
+    setSplitTouched(true);
     const pat = parseFloat(val || 0);
     setForm((f) => ({
       ...f,
@@ -146,6 +164,11 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
       due_date: form.due_date || null,
       category: form.category || null,
       notes: form.notes || null,
+      // Which company owes the insurer's share. Stamped on the charge rather
+      // than read from the patient later: a patient can change insurer, and the
+      // claim stays owed by whoever was covering them when the work was done.
+      insurer_id:
+        parseFloat(form.insurance_portion) > 0 ? patientInsurance?.insurer_id || null : null,
     });
   };
 

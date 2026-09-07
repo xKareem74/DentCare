@@ -1812,6 +1812,36 @@ handleWrite('db-update-payment-installment', (event, id, installment) => {
   return dbModule.updatePaymentInstallment(id, installment);
 });
 
+handleRead('db-get-insurers', (event, includeInactive) => {
+  if (!dbModule) return [];
+  return dbModule.getInsurers(includeInactive);
+});
+
+handleRead('db-get-insurer-by-id', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.getInsurerById(id);
+});
+
+handleWrite('db-add-insurer', (event, insurer) => {
+  if (!dbModule) return null;
+  return dbModule.addInsurer(insurer);
+});
+
+handleWrite('db-update-insurer', (event, id, insurer) => {
+  if (!dbModule) return null;
+  return dbModule.updateInsurer(id, insurer);
+});
+
+handleWrite('db-delete-insurer', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.deleteInsurer(id);
+});
+
+handleRead('db-get-insurer-totals', (event, range) => {
+  if (!dbModule) return [];
+  return dbModule.getInsurerTotals(range);
+});
+
 handleWrite('db-refund-payment', (event, paymentId, refund) => {
   if (!dbModule) return null;
   // Who handed the money back comes from the session, like every other write.

@@ -803,6 +803,79 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   console.log('');
   console.log('');
   console.log('');
+  console.log('');
+  console.log('--- insurance companies are real records, not typed names ---');
+  const blue = db.addInsurer({ name: 'BlueCare', default_coverage_percent: 70, phone: '0100 1' });
+  const nile = db.addInsurer({ name: 'Nile Health', default_coverage_percent: 50 });
+  check('a company can be added', db.getInsurerById(blue).name, 'BlueCare');
+  check('  ...with its usual cover', db.getInsurerById(blue).default_coverage_percent, 70);
+  check('two companies are two rows', db.getInsurers().length >= 2, true);
+  check('a company with no name is refused',
+    (() => { try { db.addInsurer({ phone: '1' }); return 'saved'; } catch { return 'refused'; } })(),
+    'refused');
+  check('the same name twice is refused',
+    (() => { try { db.addInsurer({ name: 'BlueCare' }); return 'saved'; } catch { return 'refused'; } })(),
+    'refused');
+
+  console.log('');
+  console.log('--- what each company has been billed and still owes ---');
+  const insA = db.addPatient({
+    first_name: 'Cover', last_name: 'A', insurer_id: blue, coverage_percent: 70
+  });
+  const insB = db.addPatient({
+    first_name: 'Cover', last_name: 'B', insurer_id: nile, coverage_percent: 50
+  });
+  const billA = db.addBillingItem(insA, {
+    description: 'Crown', amount: 1000, insurance_portion: 700, patient_portion: 300,
+    insurer_id: blue, service_date: '2026-11-10', status: 'unpaid'
+  });
+  db.addBillingItem(insA, {
+    description: 'Bridge', amount: 2000, insurance_portion: 1400, patient_portion: 600,
+    insurer_id: blue, service_date: '2026-11-12', status: 'unpaid'
+  });
+  db.addBillingItem(insB, {
+    description: 'Filling', amount: 400, insurance_portion: 200, patient_portion: 200,
+    insurer_id: nile, service_date: '2026-11-11', status: 'unpaid'
+  });
+
+  const totals = db.getInsurerTotals({ start: '2026-11-01', end: '2026-11-30' });
+  const blueRow = totals.find((t) => t.insurer_id === blue);
+  const nileRow = totals.find((t) => t.insurer_id === nile);
+  check('each company is totalled separately', Boolean(blueRow && nileRow), true);
+  check('one company owes its share', blueRow.billed, 2100);
+  check('  ...across both its claims', blueRow.claims, 2);
+  check('the other owes its own', nileRow.billed, 200);
+  check('nothing is paid yet', blueRow.paid, 0);
+  check('  ...so all of it is outstanding', blueRow.outstanding, 2100);
+
+  db.updateClaimStatus(billA, 'paid');
+  const afterPaid = db.getInsurerTotals({ start: '2026-11-01', end: '2026-11-30' })
+    .find((t) => t.insurer_id === blue);
+  check('settling one claim shows against that company', afterPaid.paid, 700);
+  check('  ...leaving the rest owed', afterPaid.outstanding, 1400);
+  check('  ...and does not touch the other company',
+    db.getInsurerTotals({ start: '2026-11-01', end: '2026-11-30' })
+      .find((t) => t.insurer_id === nile).paid, 0);
+
+  check('a period with no claims reports none',
+    db.getInsurerTotals({ start: '2020-01-01', end: '2020-01-31' }).length, 0);
+
+  console.log('');
+  console.log('--- retiring a company keeps its history ---');
+  const gone = db.deleteInsurer(blue);
+  check('a company with claims is retired, not deleted', gone.deactivated, true);
+  check('  ...and it is still readable', Boolean(db.getInsurerById(blue)), true);
+  check('  ...off the pickers', db.getInsurers().some((i) => i.id === blue), false);
+  check('  ...but still on the full list', db.getInsurers(true).some((i) => i.id === blue), true);
+  check('  ...and its claims still count',
+    db.getInsurerTotals({ start: '2026-11-01', end: '2026-11-30' })
+      .find((t) => t.insurer_id === blue).outstanding, 1400);
+
+  const unused = db.addInsurer({ name: 'Never Used Insurance' });
+  check('a company nobody has billed is removed outright',
+    db.deleteInsurer(unused).deleted, true);
+  check('  ...and is gone', db.getInsurerById(unused), null);
+
   console.log('--- giving a patient their money back ---');
   const refPatient = db.addPatient({ first_name: 'Refund', last_name: 'Case' });
   const refBill = db.addBillingItem(refPatient, {

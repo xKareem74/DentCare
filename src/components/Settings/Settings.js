@@ -63,6 +63,7 @@ import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import LabelIcon from '@mui/icons-material/Label';
 import PeopleIcon from '@mui/icons-material/People';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
+import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import SecurityIcon from '@mui/icons-material/Security';
 import WifiIcon from '@mui/icons-material/Wifi';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -95,6 +96,7 @@ import { procedureCategories, getCategoryColor } from '../../data/procedures';
 import UserManagement from './UserManagement';
 import AuditLogCard from './AuditLogCard';
 import ProviderManagement from './ProviderManagement';
+import InsurerManagement from './InsurerManagement';
 import PriceListManagement from './PriceListManagement';
 import NetworkAccessCard from './NetworkAccessCard';
 import ListAltIcon from '@mui/icons-material/ListAlt';
@@ -827,6 +829,7 @@ function Settings() {
                 { label: 'General', icon: <SettingsIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Procedures', icon: <MedicalServicesIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Providers', icon: <PersonAddIcon sx={{ fontSize: 20 }} /> },
+                { label: 'Insurers', icon: <HealthAndSafetyIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Price Lists', icon: <ListAltIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Reminders', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Security', icon: <SecurityIcon sx={{ fontSize: 20 }} /> },
@@ -1950,11 +1953,14 @@ function Settings() {
             {/* Providers Tab */}
             {activeTab === 2 && <ProviderManagement />}
 
+            {/* Insurers Tab */}
+            {activeTab === 3 && <InsurerManagement />}
+
             {/* Price Lists Tab */}
-            {activeTab === 3 && <PriceListManagement />}
+            {activeTab === 4 && <PriceListManagement />}
 
             {/* Reminders Tab */}
-            {activeTab === 4 && (
+            {activeTab === 5 && (
               <motion.div {...itemOnMount}>
                 <Paper
                   elevation={0}
@@ -2184,7 +2190,7 @@ function Settings() {
             )}
 
             {/* Security Tab */}
-            {activeTab === 5 && (
+            {activeTab === 6 && (
               <motion.div {...itemOnMount}>
                 <Stack spacing={3}>
                   {/* Session Timeout */}
@@ -2387,9 +2393,9 @@ function Settings() {
             )}
 
             {/* Users Tab */}
-            {activeTab === 6 && <NetworkAccessCard />}
+            {activeTab === 7 && <NetworkAccessCard />}
 
-            {activeTab === 7 && hasPermission('all') && <UserManagement />}
+            {activeTab === 8 && hasPermission('all') && <UserManagement />}
           </motion.div>
         </Box>{' '}
         {/* end right content */}

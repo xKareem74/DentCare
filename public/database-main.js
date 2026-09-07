@@ -416,6 +416,25 @@ function initDatabase(userDataPath) {
         FOREIGN KEY (patient_id) REFERENCES patients(id)
       );
 
+      -- The insurance companies the clinic deals with.
+      --
+      -- The insurer used to be free text on each patient, so "BlueCare", "Blue
+      -- Care" and "bluecare" were three companies, none of which could be
+      -- listed, totalled, or chased. A claim is owed by a company, and a
+      -- company needs an identity to be owed anything.
+      CREATE TABLE IF NOT EXISTS insurers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        contact_person TEXT,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
+        default_coverage_percent REAL DEFAULT 0,
+        notes TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT
+      );
+
       -- What each lab charges for each kind of work. Prices are per lab: two
       -- labs quote differently for the same crown, and typing the figure in by
       -- hand on every request is how a request goes out priced from memory.
@@ -803,6 +822,49 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
 
+  // Point patients and charges at a real company rather than a typed name.
+  if (!columnExists('patients', 'insurer_id')) {
+    db.prepare('ALTER TABLE patients ADD COLUMN insurer_id INTEGER').run();
+  }
+  // On the charge as well as the patient: a patient can change insurer, and a
+  // claim is owed by whoever was covering them when the work was done.
+  if (!columnExists('billing', 'insurer_id')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN insurer_id INTEGER').run();
+  }
+
+  // Turn the names already typed into companies, once. Trimmed and matched
+  // case-insensitively so "BlueCare" and "blue care" become one, and each
+  // patient is pointed at the row for theirs. Their coverage percentage seeds
+  // the company default, which is the best guess available.
+  const looseNames = db
+    .prepare(
+      `SELECT insurer_name AS name, MAX(COALESCE(coverage_percent, 0)) AS pct
+       FROM patients
+       WHERE insurer_id IS NULL AND insurer_name IS NOT NULL AND TRIM(insurer_name) != ''
+       GROUP BY LOWER(TRIM(insurer_name))`
+    )
+    .all();
+  for (const row of looseNames) {
+    const name = String(row.name).trim();
+    db.prepare(
+      `INSERT INTO insurers (name, default_coverage_percent, is_active, created_at)
+       VALUES (?, ?, 1, ?)
+       ON CONFLICT (name) DO NOTHING`
+    ).run(name, row.pct || 0, new Date().toISOString());
+    db.prepare(
+      `UPDATE patients SET insurer_id = (SELECT id FROM insurers WHERE LOWER(name) = LOWER(?))
+       WHERE insurer_id IS NULL AND LOWER(TRIM(insurer_name)) = LOWER(?)`
+    ).run(name, name);
+  }
+
+  // Existing charges belong to whoever their patient is insured with.
+  db.prepare(
+    `UPDATE billing SET insurer_id = (
+       SELECT insurer_id FROM patients WHERE patients.id = billing.patient_id
+     )
+     WHERE insurer_id IS NULL AND COALESCE(insurance_portion, 0) > 0`
+  ).run();
+
   // Cancelling a bill, without destroying the record of it. A charge raised in
   // error, or for work that did not happen, should stop counting — but a
   // clinic's financial history is not something to delete, and "where did that
@@ -1042,7 +1104,7 @@ function getPatientById(id) {
 // those values were silently dropped on every write. Deriving them means that
 // cannot happen again — for any of these tables.
 const WRITABLE_TABLES = ['patients', 'appointments', 'billing', 'waitlist', 'consent_forms',
-                         'providers'];
+                         'providers', 'insurers'];
 const tableColumnsCache = new Map();
 
 function getTableColumns(table) {
@@ -1454,26 +1516,27 @@ function addBillingItem(patientId, item) {
   // Status is derived, not taken from the caller: AppointmentEditor passed
   // 'pending', which is not in the app's unpaid/partial/paid vocabulary, so
   // the row fell through every status colour and matched no filter chip.
-  const serviceDate = item.service_date || localDateStr();
-  const result = db.prepare(
-    `INSERT INTO billing
-       (patient_id, description, amount, paid_amount, discount, insurance_portion, patient_portion,
-        status, category, notes, service_date, due_date, created_at)
-     VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    toNumber(patientId),
-    item.description,
-    item.amount,
-    item.discount || 0,
-    item.insurance_portion || 0,
-    item.patient_portion || 0,
-    statusFor({ ...item, paid_amount: 0 }),
-    item.category || null,
-    item.notes || null,
-    serviceDate,
-    item.due_date || null,
-    new Date().toISOString()
-  );
+  //
+  // Built from the live schema, like updateBillingItem below. A hand-written
+  // column list here is how the insurance and discount fields were dropped when
+  // they were added, and insurer_id was dropped the same way after that.
+  const { columns, values } = collectFields('billing', {
+    discount: 0,
+    insurance_portion: 0,
+    patient_portion: 0,
+    ...item,
+    patient_id: toNumber(patientId),
+    paid_amount: 0,
+    status: statusFor({ ...item, paid_amount: 0 }),
+    service_date: item.service_date || localDateStr(),
+    created_at: new Date().toISOString()
+  });
+  const result = db
+    .prepare(
+      `INSERT INTO billing (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
   return result.lastInsertRowid;
 }
 
@@ -4017,6 +4080,112 @@ function setLabRequestStatus(id, status, when) {
   return db.prepare('SELECT * FROM lab_requests WHERE id = ?').get(requestId);
 }
 
+// ─── Insurance companies ────────────────────────────────────────────────────
+
+function getInsurers(includeInactive = false) {
+  return db
+    .prepare(
+      `SELECT * FROM insurers ${includeInactive ? '' : 'WHERE is_active = 1'} ORDER BY name`
+    )
+    .all();
+}
+
+function getInsurerById(id) {
+  return db.prepare('SELECT * FROM insurers WHERE id = ?').get(toNumber(id)) || null;
+}
+
+function addInsurer(insurer) {
+  if (!insurer || !insurer.name) throw new Error('An insurer needs a name');
+  const { columns, values } = collectFields('insurers', {
+    is_active: 1,
+    default_coverage_percent: 0,
+    ...insurer,
+    name: String(insurer.name).trim(),
+    created_at: new Date().toISOString()
+  });
+  const result = db
+    .prepare(
+      `INSERT INTO insurers (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
+  return result.lastInsertRowid;
+}
+
+function updateInsurer(id, insurer) {
+  if (!insurer || typeof insurer !== 'object') return 0;
+  const { columns, values } = collectFields('insurers', insurer, ['created_at']);
+  if (columns.length === 0) return 0;
+  return db
+    .prepare(`UPDATE insurers SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`)
+    .run(...values, toNumber(id)).changes;
+}
+
+/**
+ * Retiring an insurer keeps the history intact.
+ *
+ * Claims already raised against them are still owed, and last year's figures
+ * still name them, so the row cannot simply go. Deactivating takes them off the
+ * pickers while leaving every charge that points at them readable.
+ */
+function deleteInsurer(id) {
+  const insurerId = toNumber(id);
+  const inUse = db
+    .prepare('SELECT COUNT(*) AS count FROM billing WHERE insurer_id = ?')
+    .get(insurerId).count;
+  if (inUse > 0) {
+    db.prepare('UPDATE insurers SET is_active = 0 WHERE id = ?').run(insurerId);
+    return { deactivated: true, claims: inUse };
+  }
+  db.prepare('UPDATE patients SET insurer_id = NULL WHERE insurer_id = ?').run(insurerId);
+  db.prepare('DELETE FROM insurers WHERE id = ?').run(insurerId);
+  return { deleted: true };
+}
+
+/**
+ * What every insurer has been billed, has paid, and still owes.
+ *
+ * The clinic-wide question the app could not answer: one tile showed a single
+ * outstanding total across all companies, which is no use when chasing a
+ * particular one.
+ */
+function getInsurerTotals(range = {}) {
+  const { start, end } = range;
+  const clauses = ['billing.insurance_portion > 0', 'billing.voided_at IS NULL'];
+  const params = [];
+  // Qualified: insurers has a created_at too, and the shared fragment names the
+  // column bare, which is ambiguous once the two tables are joined.
+  const chargeDate = SQL_CHARGE_DATE.replace(/service_date/g, 'billing.service_date').replace(
+    /created_at/g,
+    'billing.created_at'
+  );
+  if (start) {
+    clauses.push(`${chargeDate} >= ?`);
+    params.push(start);
+  }
+  if (end) {
+    clauses.push(`${chargeDate} <= ?`);
+    params.push(end);
+  }
+
+  return db
+    .prepare(
+      `SELECT insurers.id AS insurer_id,
+              COALESCE(insurers.name, 'No company recorded') AS insurer_name,
+              COUNT(*) AS claims,
+              COALESCE(SUM(billing.insurance_portion), 0) AS billed,
+              COALESCE(SUM(COALESCE(billing.claim_paid_amount, 0)), 0) AS paid,
+              COALESCE(SUM(MAX(0, billing.insurance_portion
+                - COALESCE(billing.claim_paid_amount, 0))), 0) AS outstanding
+       FROM billing
+       LEFT JOIN insurers ON billing.insurer_id = insurers.id
+       WHERE ${clauses.join(' AND ')}
+       GROUP BY insurers.id, insurers.name
+       ORDER BY outstanding DESC, billed DESC`
+    )
+    .all(...params);
+}
+
 // ─── Lab price lists ────────────────────────────────────────────────────────
 
 /** What this lab charges, dearest first. */
@@ -4178,6 +4347,12 @@ module.exports = {
   getWaitlistCount,
   setLabRequestStatus,
   LAB_STATUSES,
+  getInsurers,
+  getInsurerById,
+  addInsurer,
+  updateInsurer,
+  deleteInsurer,
+  getInsurerTotals,
   refundPayment,
   refundableAmount,
   voidBillingItem,
