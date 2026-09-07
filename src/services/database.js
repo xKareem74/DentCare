@@ -718,6 +718,64 @@ export const deletePaymentAsync = async (id) => {
   }
 };
 
+/** Move a lab request along. The date of that step is stamped for you. */
+export const setLabRequestStatusAsync = async (id, status, when = null) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const row = await window.electronAPI.database.setLabRequestStatus(toNumber(id), status, when);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return row;
+  } catch (e) {
+    reportWriteFailure('setLabRequestStatus', e);
+    throw e;
+  }
+};
+
+export const getLabPricesAsync = async (labId) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (await window.electronAPI.database.getLabPrices(toNumber(labId))) || [];
+  } catch (e) {
+    reportReadFailure('getLabPrices', e);
+    return [];
+  }
+};
+
+/** What this lab charges for this work, or null if they have not said. */
+export const getLabPriceAsync = async (labId, requestType) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    return await window.electronAPI.database.getLabPrice(toNumber(labId), requestType);
+  } catch (e) {
+    reportReadFailure('getLabPrice', e);
+    return null;
+  }
+};
+
+export const setLabPriceAsync = async (labId, requestType, price) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const id = await window.electronAPI.database.setLabPrice(toNumber(labId), requestType, price);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return id;
+  } catch (e) {
+    reportWriteFailure('setLabPrice', e);
+    throw e;
+  }
+};
+
+export const deleteLabPriceAsync = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.deleteLabPrice(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deleteLabPrice', e);
+    throw e;
+  }
+};
+
 /**
  * The day's chasing list: booked, not confirmed, still coming — with the phone
  * number and the last attempt attached, so the desk works one list instead of

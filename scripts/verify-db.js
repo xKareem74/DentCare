@@ -800,6 +800,63 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('  ...and it still logged', junk.logged, true);
 
   console.log('');
+  console.log('');
+  console.log('--- a lab request moves through four states, each dated ---');
+  const labPatient = db.addPatient({ first_name: 'Lab', last_name: 'Case' });
+  const theLab = db.addLab({ name: 'Cairo Dental Lab', phone: '0100 555 1234' });
+  const req = db.addLabRequest({
+    patient_id: labPatient, lab_id: theLab, request_type: 'Crown',
+    teeth: '16', shade: 'A2', due_date: '2026-12-01', status: 'pending'
+  });
+
+  const read = () => db.getLabRequestById(req);
+  check('a new request is not sent yet', read().status, 'pending');
+  check('  ...with no dates on it', [read().sent_date, read().received_date, read().delivered_date],
+    [null, null, null]);
+
+  db.setLabRequestStatus(req, 'sent', '2026-11-01');
+  check('sending stamps the sent date', read().sent_date, '2026-11-01');
+  check('  ...and nothing later', read().received_date, null);
+
+  db.setLabRequestStatus(req, 'received', '2026-11-20');
+  check('receiving stamps its own date', read().received_date, '2026-11-20');
+  check('  ...and keeps the sent date', read().sent_date, '2026-11-01');
+
+  // Delivered recorded no date at all before, so "when did the patient get it"
+  // could not be answered.
+  db.setLabRequestStatus(req, 'delivered', '2026-11-22');
+  check('delivering is dated too', read().delivered_date, '2026-11-22');
+  check('  ...and the earlier dates survive',
+    [read().sent_date, read().received_date], ['2026-11-01', '2026-11-20']);
+
+  db.setLabRequestStatus(req, 'sent');
+  check('stepping back clears the dates that no longer happened',
+    [read().received_date, read().delivered_date], [null, null]);
+  check('  ...but keeps the one that did', read().sent_date, '2026-11-01');
+
+  check('an unknown status is refused rather than stored',
+    (() => { try { db.setLabRequestStatus(req, 'in_progress'); return 'stored'; } catch { return 'refused'; } })(),
+    'refused');
+
+  console.log('');
+  console.log('--- each lab has its own prices ---');
+  const otherLab = db.addLab({ name: 'Nile Prosthetics' });
+  db.setLabPrice(theLab, 'Crown', 900);
+  db.setLabPrice(otherLab, 'Crown', 1200);
+  check('one lab quotes its price', db.getLabPrice(theLab, 'Crown'), 900);
+  check('another quotes differently for the same work', db.getLabPrice(otherLab, 'Crown'), 1200);
+  check('work they have not priced returns nothing', db.getLabPrice(theLab, 'Veneer'), null);
+  check('a lab with no list at all returns nothing', db.getLabPrice(otherLab, 'Denture'), null);
+
+  db.setLabPrice(theLab, 'Crown', 950);
+  check('setting the same price again is an edit, not a duplicate',
+    db.getLabPrices(theLab).filter((p) => p.request_type === 'Crown').length, 1);
+  check('  ...and the new figure sticks', db.getLabPrice(theLab, 'Crown'), 950);
+
+  db.setLabPrice(theLab, 'Bridge', 1500);
+  check('a lab can price several kinds of work', db.getLabPrices(theLab).length, 2);
+  check('  ...without touching the other lab', db.getLabPrices(otherLab).length, 1);
+
   console.log("--- a patient owes their own portion, not the insurer's ---");
   const insPatient = db.addPatient({
     first_name: 'Insured', last_name: 'Person',

@@ -185,6 +185,14 @@ const DB_METHODS = {
   updatePaymentInstallment: permW('manage_billing'),
   // Confirming bookings is front-desk work: any signed-in user may read the
   // list and record what happened when they rang.
+  // Lab work is clinical day-to-day: any signed-in user moves a request along.
+  // Prices are a commercial setting, so they follow the settings permission.
+  setLabRequestStatus: W,
+  getLabPrices: R,
+  getLabPrice: R,
+  setLabPrice: permW('manage_settings'),
+  deleteLabPrice: permW('manage_settings'),
+
   getAppointmentsToConfirm: R,
   countAppointmentsToConfirm: R,
   getContactLog: R,

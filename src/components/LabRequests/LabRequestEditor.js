@@ -20,7 +20,11 @@ import {
 import { format, addDays } from 'date-fns';
 import PatientPicker from '../Common/PatientPicker';
 
-const requestTypes = [
+import { getLabPriceAsync } from '../../services/database';
+
+// Exported so the price list offers exactly the kinds of work a request can
+// name — two lists that drift apart would price work nobody can order.
+export const LAB_REQUEST_TYPES = [
   'Crown',
   'Bridge',
   'Denture',
@@ -156,6 +160,28 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
   };
 
   // Use useCallback to prevent stale closure issues with form updates
+  // Picking a lab and a type fills in what that lab charges for it, so a
+  // request does not go out priced from memory. Typed-over values stay: the
+  // price list is a starting point, not a rule.
+  useEffect(() => {
+    let cancelled = false;
+    if (!form.lab_id || !form.request_type) return undefined;
+    (async () => {
+      const price = await getLabPriceAsync(form.lab_id, form.request_type);
+      if (cancelled || price === null || price === undefined) return;
+      setForm((prev) =>
+        // Only when the cost is still blank or matches the previous list price,
+        // so a deliberate figure is never overwritten.
+        !prev.cost || Number(prev.cost) === Number(prev._listPrice)
+          ? { ...prev, cost: price, _listPrice: price }
+          : { ...prev, _listPrice: price }
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [form.lab_id, form.request_type]);
+
   const handleChange = useCallback(
     (field) => (e) => {
       const value = e.target.value;
@@ -216,7 +242,7 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
                   label="Request Type"
                   onChange={handleChange('request_type')}
                 >
-                  {requestTypes.map((type) => (
+                  {LAB_REQUEST_TYPES.map((type) => (
                     <MenuItem key={type} value={type}>
                       {type}
                     </MenuItem>

@@ -408,6 +408,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('db-add-payment-installment', installment),
     updatePaymentInstallment: (id, installment) =>
       ipcRenderer.invoke('db-update-payment-installment', id, installment),
+    setLabRequestStatus: (id, status, when) =>
+      ipcRenderer.invoke('db-set-lab-request-status', id, status, when),
+    getLabPrices: (labId) => ipcRenderer.invoke('db-get-lab-prices', labId),
+    getLabPrice: (labId, requestType) =>
+      ipcRenderer.invoke('db-get-lab-price', labId, requestType),
+    setLabPrice: (labId, requestType, price) =>
+      ipcRenderer.invoke('db-set-lab-price', labId, requestType, price),
+    deleteLabPrice: (id) => ipcRenderer.invoke('db-delete-lab-price', id),
     getAppointmentsToConfirm: (date) =>
       ipcRenderer.invoke('db-get-appointments-to-confirm', date),
     countAppointmentsToConfirm: (date) =>

@@ -416,6 +416,19 @@ function initDatabase(userDataPath) {
         FOREIGN KEY (patient_id) REFERENCES patients(id)
       );
 
+      -- What each lab charges for each kind of work. Prices are per lab: two
+      -- labs quote differently for the same crown, and typing the figure in by
+      -- hand on every request is how a request goes out priced from memory.
+      CREATE TABLE IF NOT EXISTS lab_prices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lab_id INTEGER NOT NULL,
+        request_type TEXT NOT NULL,
+        price REAL NOT NULL DEFAULT 0,
+        created_at TEXT,
+        UNIQUE (lab_id, request_type),
+        FOREIGN KEY (lab_id) REFERENCES labs(id)
+      );
+
       -- Every attempt to reach a patient about a booking. The clinic confirms
       -- by phone and WhatsApp by hand, so the app cannot know an attempt
       -- happened unless someone records it -- and without that record the desk
@@ -789,6 +802,24 @@ function migrateSchema() {
   if (!columnExists('patient_notes', 'structured_data')) {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
+
+  // Delivered had no date, unlike sent and received, so "when did that go back
+  // to the patient" was unanswerable.
+  if (!columnExists('lab_requests', 'delivered_date')) {
+    db.prepare('ALTER TABLE lab_requests ADD COLUMN delivered_date TEXT').run();
+    // Anything already delivered is dated when it came back, the best figure
+    // available, rather than left blank or stamped with today.
+    db.prepare(
+      "UPDATE lab_requests SET delivered_date = received_date WHERE status = 'delivered'"
+    ).run();
+  }
+
+  // The six-state dropdown offered "in progress" and "ready", which nobody
+  // updated because the lab is the only one who knows and they do not use this
+  // app. Both mean the same thing here: it is with the lab.
+  db.prepare(
+    "UPDATE lab_requests SET status = 'sent' WHERE status IN ('in_progress', 'ready')"
+  ).run();
 
   // Who a payment came from. The patient's balance and the insurer's are two
   // different debts, and without this every payment reduced the same single
@@ -3774,6 +3805,73 @@ function countAppointmentsToConfirm(date) {
     .get(day).count;
 }
 
+/**
+ * Move a lab request to its next state, and stamp the date that state happened.
+ *
+ * The screen offered all six statuses in a dropdown on every row, which made a
+ * mis-click a silent data change and left the dating to the caller — so
+ * "delivered" recorded no date at all while sent and received did. One function
+ * decides now: the status and its date move together, and clearing a state
+ * clears its date rather than leaving a stamp for something that did not
+ * happen.
+ */
+const LAB_STATUSES = ['pending', 'sent', 'received', 'delivered'];
+
+function setLabRequestStatus(id, status, when) {
+  if (!LAB_STATUSES.includes(status)) {
+    throw new Error(`Unknown lab request status: ${status}`);
+  }
+  const requestId = toNumber(id);
+  const date = when || localDateStr();
+  const reached = LAB_STATUSES.indexOf(status);
+
+  db.prepare(
+    `UPDATE lab_requests
+     SET status = ?,
+         sent_date      = CASE WHEN ? >= 1 THEN COALESCE(sent_date, ?)     ELSE NULL END,
+         received_date  = CASE WHEN ? >= 2 THEN COALESCE(received_date, ?) ELSE NULL END,
+         delivered_date = CASE WHEN ? >= 3 THEN COALESCE(delivered_date, ?) ELSE NULL END
+     WHERE id = ?`
+  ).run(status, reached, date, reached, date, reached, date, requestId);
+
+  return db.prepare('SELECT * FROM lab_requests WHERE id = ?').get(requestId);
+}
+
+// ─── Lab price lists ────────────────────────────────────────────────────────
+
+/** What this lab charges, dearest first. */
+function getLabPrices(labId) {
+  return db
+    .prepare('SELECT * FROM lab_prices WHERE lab_id = ? ORDER BY request_type')
+    .all(toNumber(labId));
+}
+
+/** What this lab charges for one kind of work, or null if they have not said. */
+function getLabPrice(labId, requestType) {
+  if (!labId || !requestType) return null;
+  const row = db
+    .prepare('SELECT price FROM lab_prices WHERE lab_id = ? AND request_type = ?')
+    .get(toNumber(labId), String(requestType));
+  return row ? row.price : null;
+}
+
+/** Set or replace one price. Same lab and type twice is an edit, not a second row. */
+function setLabPrice(labId, requestType, price) {
+  if (!labId || !requestType) throw new Error('A lab price needs a lab and a type');
+  const result = db
+    .prepare(
+      `INSERT INTO lab_prices (lab_id, request_type, price, created_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (lab_id, request_type) DO UPDATE SET price = excluded.price`
+    )
+    .run(toNumber(labId), String(requestType), Number(price) || 0, new Date().toISOString());
+  return result.lastInsertRowid;
+}
+
+function deleteLabPrice(id) {
+  db.prepare('DELETE FROM lab_prices WHERE id = ?').run(toNumber(id));
+}
+
 // ============================================
 // Global Search Function
 // ============================================
@@ -3898,6 +3996,12 @@ module.exports = {
   deleteConsentForm,
   getWaitlist,
   getWaitlistCount,
+  setLabRequestStatus,
+  LAB_STATUSES,
+  getLabPrices,
+  getLabPrice,
+  setLabPrice,
+  deleteLabPrice,
   addToWaitlist,
   updateWaitlistEntry,
   resolveWaitlistEntry,

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Box,
   Button,
+  Chip,
   Card,
   CardContent,
   FormControl,
@@ -31,6 +32,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import PrintIcon from '@mui/icons-material/Print';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import UndoIcon from '@mui/icons-material/Undo';
 import ScienceIcon from '@mui/icons-material/Science';
 import BusinessIcon from '@mui/icons-material/Business';
 import { useNavigate } from 'react-router-dom';
@@ -40,6 +42,7 @@ import {
   getLabRequestsAsync,
   addLabRequest,
   updateLabRequest,
+  setLabRequestStatusAsync,
   deleteLabRequest,
   getLabsAsync,
   getPatientsAsync,
@@ -57,14 +60,32 @@ import EmptyState from '../Common/EmptyState';
 import { animations } from '../../theme';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
+/**
+ * Four states, in the order they happen.
+ *
+ * There were six, offered as a dropdown on every row: any of them reachable
+ * from any other, a mis-click was a silent data change, and "in progress" and
+ * "ready" went unused because the lab is the only one who knows and they do not
+ * use this app. What the clinic tracks is: has it gone, has it come back, has
+ * the patient got it.
+ */
 const statusConfig = {
-  pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
-  sent: { label: 'Sent', color: '#3b82f6', bg: '#dbeafe' },
-  in_progress: { label: 'In Progress', color: '#f59e0b', bg: '#fef3c7' },
-  ready: { label: 'Ready', color: '#8b5cf6', bg: '#ede9fe' },
+  pending: { label: 'Not sent', color: 'text.secondary', bg: 'action.hover' },
+  sent: { label: 'At the lab', color: '#3b82f6', bg: '#dbeafe' },
   received: { label: 'Received', color: '#10b981', bg: '#d1fae5' },
   delivered: { label: 'Delivered', color: '#059669', bg: '#a7f3d0' },
 };
+
+// What to offer next, given where a request has got to. One button, the obvious
+// one, rather than every state at once.
+const NEXT_STEP = {
+  pending: { status: 'sent', label: 'Mark sent' },
+  sent: { status: 'received', label: 'Received' },
+  received: { status: 'delivered', label: 'Delivered' },
+};
+
+// Stepping back, for a mis-click.
+const PREVIOUS_STEP = { sent: 'pending', received: 'sent', delivered: 'received' };
 
 function LabRequests() {
   const navigate = useNavigate();
@@ -152,16 +173,14 @@ function LabRequests() {
     }
   };
 
+  // The database stamps the dates for each step, so the screen cannot record a
+  // "delivered" with no date, which is what it used to do.
   const handleStatusChange = async (request, newStatus) => {
-    const updates = { ...request, status: newStatus };
-    if (newStatus === 'sent' && !request.sent_date) {
-      updates.sent_date = format(new Date(), 'yyyy-MM-dd');
+    try {
+      await setLabRequestStatusAsync(request.id, newStatus);
+    } finally {
+      loadData();
     }
-    if (newStatus === 'received' && !request.received_date) {
-      updates.received_date = format(new Date(), 'yyyy-MM-dd');
-    }
-    await updateLabRequest(request.id, updates);
-    loadData();
   };
 
   const formatDate = (dateStr) => {
@@ -539,25 +558,54 @@ function LabRequests() {
                       <Typography variant="body2">{formatDate(request.due_date)}</Typography>
                     </TableCell>
                     <TableCell>
-                      <FormControl size="small" sx={{ minWidth: 120 }}>
-                        <Select
-                          value={request.status || 'pending'}
-                          onChange={(e) => handleStatusChange(request, e.target.value)}
+                      <Stack direction="row" spacing={0.75} alignItems="center">
+                        <Chip
+                          label={status.label}
+                          size="small"
                           sx={{
                             bgcolor: status.bg,
                             color: status.color,
-                            fontWeight: 500,
-                            fontSize: '0.875rem',
-                            '& .MuiSelect-select': { py: 0.5 },
+                            fontWeight: 700,
+                            fontSize: 11,
+                            height: 22,
                           }}
-                        >
-                          {Object.entries(statusConfig).map(([key, config]) => (
-                            <MenuItem key={key} value={key}>
-                              {config.label}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                        />
+                        {NEXT_STEP[request.status || 'pending'] && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() =>
+                              handleStatusChange(
+                                request,
+                                NEXT_STEP[request.status || 'pending'].status
+                              )
+                            }
+                            sx={{
+                              borderRadius: 5,
+                              textTransform: 'none',
+                              fontWeight: 700,
+                              fontSize: 11,
+                              py: 0.1,
+                            }}
+                          >
+                            {NEXT_STEP[request.status || 'pending'].label}
+                          </Button>
+                        )}
+                        {PREVIOUS_STEP[request.status] && (
+                          <Tooltip
+                            title={`Back to ${statusConfig[PREVIOUS_STEP[request.status]].label}`}
+                          >
+                            <IconButton
+                              size="small"
+                              onClick={() =>
+                                handleStatusChange(request, PREVIOUS_STEP[request.status])
+                              }
+                            >
+                              <UndoIcon sx={{ fontSize: 14 }} />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </Stack>
                     </TableCell>
                     <TableCell align="right">
                       <Tooltip title="Print">

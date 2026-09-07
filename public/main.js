@@ -1812,6 +1812,31 @@ handleWrite('db-update-payment-installment', (event, id, installment) => {
   return dbModule.updatePaymentInstallment(id, installment);
 });
 
+handleWrite('db-set-lab-request-status', (event, id, status, when) => {
+  if (!dbModule) return null;
+  return dbModule.setLabRequestStatus(id, status, when);
+});
+
+handleRead('db-get-lab-prices', (event, labId) => {
+  if (!dbModule) return [];
+  return dbModule.getLabPrices(labId);
+});
+
+handleRead('db-get-lab-price', (event, labId, requestType) => {
+  if (!dbModule) return null;
+  return dbModule.getLabPrice(labId, requestType);
+});
+
+handleWrite('db-set-lab-price', (event, labId, requestType, price) => {
+  if (!dbModule) return null;
+  return dbModule.setLabPrice(labId, requestType, price);
+});
+
+handleWrite('db-delete-lab-price', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.deleteLabPrice(id);
+});
+
 handleRead('db-get-appointments-to-confirm', (event, date) => {
   if (!dbModule) return [];
   return dbModule.getAppointmentsToConfirm(date);
