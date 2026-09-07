@@ -1216,6 +1216,35 @@ ipcMain.handle('open-external', async (event, url) => {
 // --- Avatar Handlers ---
 const getAvatarsDir = () => path.join(app.getPath('userData'), 'avatars');
 
+/**
+ * Save a generated file where the user asks.
+ *
+ * The app built its PDFs and then handed them to the browser the way a web page
+ * would: a blob URL and a hidden link click. Electron installs no download
+ * handler, so there was nothing to catch it, and the object URL was revoked on
+ * the very next line — before the download could even start. The file was made
+ * correctly and then dropped on the floor.
+ *
+ * The desktop app has a filesystem and a save dialog, so it should use them.
+ * The browser on a phone still takes the anchor route, where it genuinely works.
+ */
+ipcMain.handle('save-file', async (event, { filename, data, filters }) => {
+  requireSession('save-file');
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showSaveDialog(win, {
+    title: 'Save file',
+    defaultPath: path.join(app.getPath('documents'), filename || 'document.pdf'),
+    filters: filters || [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (result.canceled || !result.filePath) return { saved: false, canceled: true };
+
+  // Sent as base64 because an ArrayBuffer does not survive the IPC boundary
+  // intact in every Electron version.
+  fs.writeFileSync(result.filePath, Buffer.from(data, 'base64'));
+  log('info', `[Files] Saved ${path.basename(result.filePath)}`);
+  return { saved: true, path: result.filePath };
+});
+
 ipcMain.handle('pick-avatar', async (event, patientId) => {
   requireSession('pick-avatar');
   const win = BrowserWindow.fromWebContents(event.sender);

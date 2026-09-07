@@ -20,6 +20,13 @@ const mockDoc = {
 
 jest.mock('jspdf', () => jest.fn().mockImplementation(() => mockDoc));
 
+beforeEach(() => {
+  // The desktop bridge, as the renderer sees it.
+  window.electronAPI = {
+    saveFile: jest.fn().mockResolvedValue({ saved: true, path: 'C:/x.pdf' }),
+  };
+});
+
 const mockPatient = {
   id: 1,
   first_name: 'Alice',
@@ -110,18 +117,37 @@ describe('generateInvoicePDF', () => {
 });
 
 describe('downloadInvoicePDF', () => {
-  it('calls doc.save with a filename containing the patient code', () => {
-    downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
-    expect(mockDoc.save).toHaveBeenCalledTimes(1);
-    const filename = mockDoc.save.mock.calls[0][0];
+  // doc.save() is jsPDF's own anchor-and-blob download, and the desktop app
+  // installs no download handler, so the file was built and then dropped. The
+  // bytes go to the shared saver instead, which uses a save dialog in the app
+  // and the anchor only in a real browser.
+  beforeEach(() => {
+    mockDoc.output.mockClear();
+    mockDoc.save.mockClear();
+  });
+
+  it('produces the file as bytes rather than asking jsPDF to download it', async () => {
+    await downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
+    expect(mockDoc.output).toHaveBeenCalledWith('blob');
+    expect(mockDoc.save).not.toHaveBeenCalled();
+  });
+
+  it('names the file after the patient', async () => {
+    await downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
+    const filename = window.electronAPI.saveFile.mock.calls[0][0].filename;
     expect(filename).toContain('PT-001');
     expect(filename).toMatch(/\.pdf$/);
   });
 
-  it("filename contains today's date", () => {
-    downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
-    const filename = mockDoc.save.mock.calls[0][0];
-    const today = new Date().toISOString().split('T')[0];
-    expect(filename).toContain(today);
+  it("names it with today's date", async () => {
+    await downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
+    const filename = window.electronAPI.saveFile.mock.calls[0][0].filename;
+    expect(filename).toContain(new Date().toISOString().split('T')[0]);
+  });
+
+  it('sends the bytes to the desktop save dialog when there is one', async () => {
+    await downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
+    expect(window.electronAPI.saveFile).toHaveBeenCalledTimes(1);
+    expect(typeof window.electronAPI.saveFile.mock.calls[0][0].data).toBe('string');
   });
 });

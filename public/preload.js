@@ -485,6 +485,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // Avatar / photo management
+  // Write a generated file to disk through a save dialog.
+  saveFile: (payload) => ipcRenderer.invoke('save-file', payload),
+
   avatar: {
     pick: (patientId) => ipcRenderer.invoke('pick-avatar', patientId),
     get: (avatarPath) => ipcRenderer.invoke('get-avatar', avatarPath),

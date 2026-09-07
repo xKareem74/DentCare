@@ -171,13 +171,62 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
   return doc;
 };
 
+// Blob.arrayBuffer() is the modern way and is missing on older mobile browsers,
+// which is exactly the audience reaching this app over the clinic wifi.
+const blobToArrayBuffer = (blob) => {
+  if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  });
+};
+
+/**
+ * Hand a finished file to the user.
+ *
+ * In the desktop app this goes through a save dialog: Electron installs no
+ * download handler, so the browser's anchor-and-blob trick had nothing to catch
+ * it and the file was simply dropped. Over the network, on a phone, the anchor
+ * is the right answer and does work — so both paths exist and the app picks.
+ */
+export const saveBlob = async (blob, filename) => {
+  const ipc = typeof window !== 'undefined' && window.electronAPI?.saveFile;
+  if (ipc) {
+    const buffer = await blobToArrayBuffer(blob);
+    // btoa in chunks: spreading a large array into String.fromCharCode blows
+    // the call stack on anything the size of a real document.
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    }
+    return window.electronAPI.saveFile({ filename, data: btoa(binary) });
+  }
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  // Revoking on the next line cancelled the download before it began: the click
+  // starts the save asynchronously and the URL has to outlive it.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return { saved: true };
+};
+
 /**
  * Download an invoice PDF for a patient.
  */
-export const downloadInvoicePDF = (patient, billingItems, clinicInfo) => {
+export const downloadInvoicePDF = async (patient, billingItems, clinicInfo) => {
   const doc = generateInvoicePDF(patient, billingItems, clinicInfo);
   const filename = `invoice_${patient.patient_code || patient.id}_${new Date().toISOString().split('T')[0]}.pdf`;
-  doc.save(filename);
+  // doc.save() is jsPDF's own version of the anchor trick, with the same hole
+  // in the desktop app. Hand the bytes to the shared saver instead.
+  return saveBlob(doc.output('blob'), filename);
 };
 
 /**
@@ -206,7 +255,13 @@ export const generatePDF = async (htmlContent, _filename = 'document.pdf') => {
       scale: 2,
       useCORS: true,
       logging: false,
-      backgroundColor: 'background.paper',
+      // A real colour, not a theme token. 'background.paper' is a path MUI
+      // understands inside an `sx` prop and nothing else does: html2canvas
+      // parses this string as CSS, found two values where it wanted one, and
+      // threw — so every Save as PDF in the app failed before drawing anything.
+      // White is right regardless of theme: this is a document for paper, and
+      // a clinic running the app in dark mode still wants a white page.
+      backgroundColor: '#ffffff',
     });
 
     // Create PDF
@@ -216,7 +271,12 @@ export const generatePDF = async (htmlContent, _filename = 'document.pdf') => {
       format: 'a4',
     });
 
-    const imgData = canvas.toDataURL('image/png');
+    // JPEG, not PNG. These pages are a photograph of rendered HTML, and PNG
+    // stores every pixel of a mostly-white A4 sheet losslessly — a one-page lab
+    // request came out at 8MB, too big to email and slow to write. At this
+    // quality the text is indistinguishable and the file is a fraction of the
+    // size.
+    const imgData = canvas.toDataURL('image/jpeg', 0.92);
     const imgWidth = 210; // A4 width in mm
     const pageHeight = 297; // A4 height in mm
     const imgHeight = (canvas.height * imgWidth) / canvas.width;
@@ -224,14 +284,14 @@ export const generatePDF = async (htmlContent, _filename = 'document.pdf') => {
     let position = 0;
 
     // Add first page
-    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
     heightLeft -= pageHeight;
 
     // Add additional pages if needed
     while (heightLeft > 0) {
       position = heightLeft - imgHeight;
       pdf.addPage();
-      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
       heightLeft -= pageHeight;
     }
 
@@ -250,15 +310,7 @@ export const generatePDF = async (htmlContent, _filename = 'document.pdf') => {
  */
 export const downloadPDF = async (htmlContent, filename = 'document.pdf') => {
   const blob = await generatePDF(htmlContent, filename);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-  return true;
+  return saveBlob(blob, filename);
 };
 
 /**
