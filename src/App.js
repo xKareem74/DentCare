@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, MotionConfig } from 'framer-motion';
 import MainLayout from './components/Layout/MainLayout';
 import PageLoader from './components/Common/PageLoader';
 import PrivateRoute from './components/Common/PrivateRoute';
@@ -8,6 +8,7 @@ import Login from './components/Common/Login';
 import useKeyboardShortcuts from './hooks/useKeyboardShortcuts';
 import { AuthProvider } from './contexts/AuthContext';
 import { ClinicInfoProvider } from './contexts/ClinicInfoContext';
+import { useReducedMotionSetting } from './hooks/useReducedMotionSetting';
 
 // Lazy load route components for code splitting
 const Dashboard = lazy(() => import('./components/Dashboard/Dashboard'));
@@ -59,17 +60,24 @@ function ProtectedRoutes() {
 }
 
 function App() {
+  const { reduced } = useReducedMotionSetting();
+
   return (
-    <AuthProvider>
-      <ClinicInfoProvider>
-        <HashRouter>
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route path="/*" element={<ProtectedRoutes />} />
-          </Routes>
-        </HashRouter>
-      </ClinicInfoProvider>
-    </AuthProvider>
+    // One switch for all 294 animated elements. Framer Motion drops every
+    // transform and fade to an instant state change when this is on, which is
+    // the difference between usable and juddering on an old tablet.
+    <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
+      <AuthProvider>
+        <ClinicInfoProvider>
+          <HashRouter>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/*" element={<ProtectedRoutes />} />
+            </Routes>
+          </HashRouter>
+        </ClinicInfoProvider>
+      </AuthProvider>
+    </MotionConfig>
   );
 }
 

@@ -13,7 +13,9 @@
  */
 
 const express = require('express');
+const compression = require('compression');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const { authorise, methodSpec } = require('./db-permissions.js');
 
@@ -158,7 +160,62 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     return next();
   });
 
-  app.use(express.static(path.join(__dirname)));
+  /**
+   * Compress everything on the way out.
+   *
+   * The renderer bundle is close to a megabyte of JavaScript and it was going
+   * over the clinic wifi uncompressed, on every load, to phones and tablets
+   * that then had to parse all of it. Gzip takes roughly three quarters off
+   * text like this, which is the single biggest thing between a slow device and
+   * a usable one. The desktop app loads from disk and never touches this.
+   */
+  app.use(compression());
+
+  /**
+   * Say so when the bundle on disk is a development build.
+   *
+   * `npm run dev` writes an unminified bundle with eval-wrapped modules over
+   * the same public/bundle.js this server hands out — six times the bytes, and
+   * markedly slower to run. On the clinic machine that is invisible; on a phone
+   * over wifi it is the difference between quick and unusable, with nothing on
+   * screen to explain it.
+   */
+  try {
+    const bundlePath = path.join(__dirname, 'bundle.js');
+    if (fs.existsSync(bundlePath)) {
+      const head = fs.readFileSync(bundlePath, 'utf8').slice(0, 400);
+      if (head.includes('"eval" devtool') || head.includes('mode: "development"')) {
+        const mb = (fs.statSync(bundlePath).size / 1048576).toFixed(1);
+        log(
+          'warn',
+          `[Server] Serving a development build (${mb}MB). Other devices will be slow. ` +
+            'Run "npm run build", or use the installed app, to serve the production bundle.'
+        );
+      }
+    }
+  } catch {
+    // A missing or unreadable bundle is the static handler's problem, not ours.
+  }
+
+  app.use(
+    express.static(path.join(__dirname), {
+      setHeaders: (res, filePath) => {
+        // Deliberately NOT immutable for scripts. Webpack writes bundle.js and
+        // 130.bundle.js with those exact names every build, so a cached copy
+        // and a fresh one are indistinguishable by URL — telling a tablet to
+        // keep one for a week would leave it running last month's app with no
+        // way to notice. They revalidate instead: a 304 is a few bytes, and the
+        // download only happens when the file has genuinely changed.
+        if (/\.(js|css|html)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (/\.(png|jpe?g|gif|svg|woff2?|ttf|ico)$/i.test(filePath)) {
+          // Icons and fonts are replaced by hand, rarely, and a stale one is
+          // cosmetic rather than wrong.
+          res.setHeader('Cache-Control', 'public, max-age=604800');
+        }
+      }
+    })
+  );
 
   // ----- authentication ---------------------------------------------------
 

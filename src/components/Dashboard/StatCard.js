@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'framer-motion';
 import React, { useEffect, useState } from 'react';
 import { clickable } from '../../utils/clickable';
 import { Box, Card, CardContent, Typography, Stack } from '@mui/material';
@@ -99,6 +100,7 @@ function StatCard({
   sparklineData,
   onClick,
 }) {
+  const reduceMotion = useReducedMotion();
   const [displayValue, setDisplayValue] = useState(0);
   const numericValue = typeof value === 'number' ? value : parseInt(value) || 0;
   const isNumeric = typeof value === 'number' || !isNaN(parseInt(value));
@@ -106,6 +108,14 @@ function StatCard({
   // Animated count-up effect
   useEffect(() => {
     if (!isNumeric) return;
+
+    // Counting up costs twenty renders per card, and the dashboard has several.
+    // On a slow device that is the first thing it does on every visit, and it
+    // shows. Where motion is turned down, put the number straight up.
+    if (reduceMotion) {
+      setDisplayValue(numericValue);
+      return;
+    }
 
     const duration = 800;
     const steps = 20;
@@ -123,7 +133,7 @@ function StatCard({
     }, duration / steps);
 
     return () => clearInterval(timer);
-  }, [numericValue, isNumeric]);
+  }, [numericValue, isNumeric, reduceMotion]);
 
   const config = gradientConfig[color] || gradientConfig.primary;
 

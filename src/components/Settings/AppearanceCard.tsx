@@ -3,9 +3,11 @@ import { Box, Card, CardContent, Stack, Switch, Typography } from '@mui/material
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import PaletteIcon from '@mui/icons-material/Palette';
+import SpeedIcon from '@mui/icons-material/Speed';
 import { motion } from 'framer-motion';
 import { gradients } from '../../theme';
 import { useThemeMode } from '../../contexts/ThemeContext';
+import { useReducedMotionSetting } from '../../hooks/useReducedMotionSetting';
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -14,6 +16,7 @@ const itemVariants = {
 
 export function AppearanceCard() {
   const { mode, toggleTheme } = useThemeMode();
+  const { reduced, followingSystem, setReduced } = useReducedMotionSetting();
 
   return (
     <motion.div variants={itemVariants}>
@@ -91,8 +94,55 @@ export function AppearanceCard() {
                 <Switch checked={mode === 'dark'} onChange={toggleTheme} color="secondary" />
               </Stack>
 
+              {/* Set on the device that is struggling, not clinic-wide: the
+                  desk machine keeps its animations while an old tablet on the
+                  wifi turns them off. */}
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="center"
+                sx={{
+                  p: 2,
+                  bgcolor: 'action.hover',
+                  borderRadius: 2,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                }}
+              >
+                <Stack direction="row" spacing={2} alignItems="center">
+                  <Box
+                    sx={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 2,
+                      bgcolor: 'action.hover',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <SpeedIcon sx={{ color: reduced ? 'success.main' : 'text.disabled' }} />
+                  </Box>
+                  <Box>
+                    <Typography variant="subtitle2" fontWeight={600}>
+                      Reduce animations
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {followingSystem
+                        ? 'Following this device’s own setting'
+                        : 'Faster on older phones and tablets. This device only.'}
+                    </Typography>
+                  </Box>
+                </Stack>
+                <Switch
+                  checked={reduced}
+                  onChange={(event) => setReduced(event.target.checked)}
+                  color="secondary"
+                />
+              </Stack>
+
               <Typography variant="caption" color="text.secondary">
-                Your theme preference is automatically saved and will be applied on next visit.
+                Both settings are saved on this device and applied on your next visit.
               </Typography>
             </Stack>
           </Box>
