@@ -377,7 +377,7 @@ export default function RemindersPage() {
             }}
           >
             <Grid container spacing={2} alignItems="center">
-              <Grid item xs={12} sm={4}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <Typography
                   variant="caption"
                   fontWeight={700}
@@ -401,7 +401,7 @@ export default function RemindersPage() {
                   ))}
                 </TextField>
               </Grid>
-              <Grid item xs={12} sm={4}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <Typography
                   variant="caption"
                   fontWeight={700}
@@ -425,7 +425,7 @@ export default function RemindersPage() {
                   ))}
                 </TextField>
               </Grid>
-              <Grid item xs={12} sm={4}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <Typography
                   variant="caption"
                   fontWeight={700}

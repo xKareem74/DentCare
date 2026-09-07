@@ -95,7 +95,7 @@ function StructuredFields({ template, data, onChange }) {
           if (field.type === 'multicheck') {
             const selected = Array.isArray(data[field.key]) ? data[field.key] : [];
             return (
-              <Grid item xs={12} key={field.key}>
+              <Grid size={12} key={field.key}>
                 <FormLabel
                   sx={{
                     fontSize: 12,
@@ -130,7 +130,7 @@ function StructuredFields({ template, data, onChange }) {
 
           if (field.type === 'select') {
             return (
-              <Grid item xs={12} sm={6} key={field.key}>
+              <Grid size={{ xs: 12, sm: 6 }} key={field.key}>
                 <TextField
                   select
                   label={field.label}
@@ -154,7 +154,7 @@ function StructuredFields({ template, data, onChange }) {
 
           if (field.type === 'number') {
             return (
-              <Grid item xs={12} sm={6} key={field.key}>
+              <Grid size={{ xs: 12, sm: 6 }} key={field.key}>
                 <TextField
                   label={field.label}
                   type="number"
@@ -179,7 +179,7 @@ function StructuredFields({ template, data, onChange }) {
 
           // text
           return (
-            <Grid item xs={12} sm={6} key={field.key}>
+            <Grid size={{ xs: 12, sm: 6 }} key={field.key}>
               <TextField
                 label={field.label}
                 value={data[field.key] || ''}
@@ -220,7 +220,7 @@ function StructuredDataDisplay({ structuredData, template }) {
     >
       <Grid container spacing={0.5}>
         {parts.map(({ label, value }) => (
-          <Grid item xs={12} sm={6} key={label}>
+          <Grid size={{ xs: 12, sm: 6 }} key={label}>
             <Stack direction="row" spacing={0.5}>
               <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
                 {label}:

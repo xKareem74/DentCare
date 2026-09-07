@@ -173,7 +173,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           />
 
           <Grid container spacing={2}>
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 label="Amount"
                 type="number"
@@ -188,7 +188,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 }}
               />
             </Grid>
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 label="Category"
                 select
@@ -207,7 +207,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           </Grid>
 
           <Grid container spacing={2}>
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 label="Service Date"
                 type="date"
@@ -217,7 +217,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 InputLabelProps={{ shrink: true }}
               />
             </Grid>
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 label="Due Date"
                 type="date"
@@ -230,7 +230,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           </Grid>
 
           <Grid container spacing={2}>
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 label="Discount"
                 type="number"
@@ -244,7 +244,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 }}
               />
             </Grid>
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 label="Status"
                 select
@@ -315,7 +315,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
               </Alert>
             )}
             <Grid container spacing={2}>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <TextField
                   label="Insurance Portion"
                   type="number"
@@ -329,7 +329,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                   }}
                 />
               </Grid>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <TextField
                   label="Patient Portion"
                   type="number"

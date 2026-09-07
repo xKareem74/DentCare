@@ -158,7 +158,7 @@ export default function InstructionIssueDialog({
             {INSTRUCTION_TEMPLATES.map((tpl) => {
               const isSuggested = tpl.id === suggestedTemplateId;
               return (
-                <Grid item xs={12} sm={6} md={4} key={tpl.id}>
+                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={tpl.id}>
                   <Paper
                     onClick={() => handleSelectTemplate(tpl)}
                     elevation={0}
