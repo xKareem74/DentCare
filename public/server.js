@@ -172,30 +172,40 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
   app.use(compression());
 
   /**
-   * Say so when the bundle on disk is a development build.
+   * Say so when the bundle being served is a development build.
    *
    * `npm run dev` writes an unminified bundle with eval-wrapped modules over
    * the same public/bundle.js this server hands out — six times the bytes, and
    * markedly slower to run. On the clinic machine that is invisible; on a phone
    * over wifi it is the difference between quick and unusable, with nothing on
    * screen to explain it.
+   *
+   * Checked when the file is actually requested, not once at startup: `npm run
+   * dev` launches webpack and Electron together, so at startup the bundle on
+   * disk is still whatever the last build left there and the warning missed the
+   * very case it exists for. Logged once, so a tablet refreshing does not fill
+   * the log.
    */
-  try {
-    const bundlePath = path.join(__dirname, 'bundle.js');
-    if (fs.existsSync(bundlePath)) {
+  let bundleWarned = false;
+  app.use((req, res, next) => {
+    if (bundleWarned || !/bundle\.js$/.test(req.path)) return next();
+    bundleWarned = true;
+    try {
+      const bundlePath = path.join(__dirname, path.basename(req.path));
       const head = fs.readFileSync(bundlePath, 'utf8').slice(0, 400);
       if (head.includes('"eval" devtool') || head.includes('mode: "development"')) {
         const mb = (fs.statSync(bundlePath).size / 1048576).toFixed(1);
         log(
           'warn',
-          `[Server] Serving a development build (${mb}MB). Other devices will be slow. ` +
-            'Run "npm run build", or use the installed app, to serve the production bundle.'
+          `[Server] Serving a development build (${mb}MB) to other devices, which will be slow. ` +
+            'Use the installed app, or run "npm run build", for the production bundle.'
         );
       }
+    } catch {
+      // Unreadable bundle is the static handler's problem, not ours.
     }
-  } catch {
-    // A missing or unreadable bundle is the static handler's problem, not ours.
-  }
+    return next();
+  });
 
   app.use(
     express.static(path.join(__dirname), {
