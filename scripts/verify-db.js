@@ -898,6 +898,53 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('the stamped dates survive it',
     db.getPatientById(freshPatient).registered_at, todayForReg);
 
+  console.log('\n--- a patient with a full history can actually be deleted ---');
+  const victim = db.addPatient({ first_name: 'Full', last_name: 'History', phone: '0100' });
+  const vApt = db.addAppointment({
+    patient_id: victim, appointment_date: '2026-04-01',
+    appointment_time: '09:00', duration: 30, status: 'scheduled'
+  });
+  const vBill = db.addBillingItem(victim, { description: 'Crown', amount: 500, status: 'unpaid' });
+  db.recordPayment(vBill, { amount: 100, paid_at: '2026-04-02', method: 'cash' });
+  db.addTreatmentPlan(victim, { procedure_name: 'Crown', status: 'planned', cost: 500 });
+  db.addPatientNote(victim, { note: 'Nervous patient', note_type: 'clinical' });
+  db.addPrescription(victim, { medication: 'Amoxicillin', dosage: '500mg' });
+  db.addPatientReminder(victim, { type: 'recall', title: 'Check up', due_date: '2026-10-01' });
+  db.addContactLog({ patient_id: victim, appointment_id: vApt, channel: 'phone', outcome: 'no_answer' });
+  db.addConsentForm({ patient_id: victim, title: 'Extraction', body: 'I consent' });
+  db.addToWaitlist({ patient_id: victim, reason: 'Wants earlier slot', priority: 'normal' });
+  const vPlan = db.addPaymentPlan({
+    patient_id: victim, billing_id: vBill, total_amount: 400, installments: 2,
+    installment_amount: 200, frequency: 'monthly', start_date: '2026-04-01', status: 'active'
+  });
+  db.addPaymentInstallment({ plan_id: vPlan, amount: 200, due_date: '2026-05-01', status: 'pending' });
+
+  // Every table that points at a patient must be covered, or the delete fails
+  // with a foreign key error the user cannot act on.
+  const patientChildren = db.tablesReferencing('patients').map((t) => t.name).sort();
+  check('the schema is read for child tables rather than hard-coded',
+    patientChildren.includes('contact_log') && patientChildren.includes('consent_forms') &&
+    patientChildren.includes('waitlist'), true);
+
+  const result = checkNoThrow('deleting the patient does not throw', () => db.deletePatient(victim));
+  check('  ...and reports success', result && result.deleted, true);
+  check('  ...the patient is gone', db.getPatientById(victim), null);
+  check('  ...their contact log went with them', db.getContactLogByPatient(victim).length, 0);
+  check('  ...their consent forms too', db.getConsentForms(victim).length, 0);
+  check('  ...and their appointments', db.getAppointmentsByPatient(victim).length, 0);
+
+  console.log('\n--- an appointment that has been chased can be deleted ---');
+  const chasedPatient = db.addPatient({ first_name: 'Chased', last_name: 'Booking' });
+  const chasedApt = db.addAppointment({
+    patient_id: chasedPatient, appointment_date: '2026-04-10',
+    appointment_time: '11:00', duration: 30, status: 'scheduled'
+  });
+  db.addContactLog({ patient_id: chasedPatient, appointment_id: chasedApt, channel: 'whatsapp', outcome: 'sent' });
+  checkNoThrow('deleting the booking does not throw', () => db.deleteAppointment(chasedApt));
+  check('  ...it is gone', db.getAppointmentsByPatient(chasedPatient).length, 0);
+  check('  ...and so are its contact attempts', db.getContactLog(chasedApt).length, 0);
+  check('  ...but the patient stays', Boolean(db.getPatientById(chasedPatient)), true);
+
   console.log('\n--- staying signed in stores a pass, never a password ---');
   const devUser = db.getUsers().find((u) => u.username === 'verify_user');
   const pass = 'a'.repeat(64);

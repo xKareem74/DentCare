@@ -1188,11 +1188,42 @@ function getArchivedPatients() {
  * button archives instead. Rows are removed in dependency order because
  * foreign keys are enforced.
  */
+/**
+ * Every table holding rows that point at `target`, read from the schema.
+ *
+ * The delete paths used to carry a hand-written list of child tables, and a
+ * list like that goes stale the moment a table is added: consent forms, the
+ * waitlist and the contact log were all missing, so deleting a patient failed
+ * with a foreign key error and no way for the user to tell why.
+ */
+function tablesReferencing(target) {
+  return db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .all()
+    .map(({ name }) => ({
+      name,
+      columns: db
+        .prepare(`PRAGMA foreign_key_list("${name}")`)
+        .all()
+        .filter((fk) => fk.table === target)
+        .map((fk) => fk.from)
+    }))
+    .filter((t) => t.columns.length > 0);
+}
+
 function deletePatient(id) {
   const patientId = toNumber(id);
   const exists = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
   if (!exists) return { deleted: false };
   db.transaction(() => {
+    // Some of a patient's tables are parents themselves — payments hang off a
+    // bill, instalments off a plan — so no single delete order is safe in
+    // general. Deferring the checks to the commit means order stops mattering:
+    // SQLite verifies once at the end, by which point every row that pointed at
+    // this patient has gone. It applies to this transaction only.
+    db.pragma('defer_foreign_keys = ON');
+
+    // Grandchildren, which point at a bill or a plan rather than the patient.
     db.prepare(
       `DELETE FROM payments WHERE billing_id IN
          (SELECT id FROM billing WHERE patient_id = ?)`
@@ -1201,18 +1232,15 @@ function deletePatient(id) {
       `DELETE FROM payment_installments WHERE plan_id IN
          (SELECT id FROM payment_plans WHERE patient_id = ?)`
     ).run(patientId);
-    db.prepare('DELETE FROM payment_plans WHERE patient_id = ?').run(patientId);
 
-    db.prepare('DELETE FROM dental_charts WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM treatment_plans WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM prescriptions WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM billing WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM patient_images WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM appointments WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM patient_notes WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM patient_instructions WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM patient_reminders WHERE patient_id = ?').run(patientId);
-    db.prepare('DELETE FROM lab_requests WHERE patient_id = ?').run(patientId);
+    // Then everything pointing at the patient, whatever it is. Read from the
+    // schema so a table added later cannot be forgotten here.
+    for (const table of tablesReferencing('patients')) {
+      for (const column of table.columns) {
+        db.prepare(`DELETE FROM "${table.name}" WHERE "${column}" = ?`).run(patientId);
+      }
+    }
+
     db.prepare('DELETE FROM patients WHERE id = ?').run(patientId);
   })();
   return { deleted: true };
@@ -1796,7 +1824,18 @@ function getWaitingRoom(date) {
 }
 
 function deleteAppointment(id) {
-  db.prepare('DELETE FROM appointments WHERE id = ?').run(toNumber(id));
+  const appointmentId = toNumber(id);
+  db.transaction(() => {
+    db.pragma('defer_foreign_keys = ON');
+    // Contact attempts point at the booking — this is why deleting an
+    // appointment that had been chased failed outright.
+    for (const table of tablesReferencing('appointments')) {
+      for (const column of table.columns) {
+        db.prepare(`DELETE FROM "${table.name}" WHERE "${column}" = ?`).run(appointmentId);
+      }
+    }
+    db.prepare('DELETE FROM appointments WHERE id = ?').run(appointmentId);
+  })();
 }
 
 function getAppointmentsBySeries(seriesId) {
@@ -3680,6 +3719,7 @@ module.exports = {
   getPatients,
   getPatientById,
   addPatient,
+  tablesReferencing,
   earliestActivityFor,
   backfillRegisteredAt,
   updatePatient,
