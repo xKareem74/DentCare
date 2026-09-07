@@ -980,7 +980,8 @@ function getPatientById(id) {
 // previous fixed lists were never updated when migrations added columns, so
 // those values were silently dropped on every write. Deriving them means that
 // cannot happen again — for any of these tables.
-const WRITABLE_TABLES = ['patients', 'appointments', 'billing', 'waitlist', 'consent_forms'];
+const WRITABLE_TABLES = ['patients', 'appointments', 'billing', 'waitlist', 'consent_forms',
+                         'providers'];
 const tableColumnsCache = new Map();
 
 function getTableColumns(table) {
@@ -3269,38 +3270,42 @@ function getProviderById(id) {
   return db.prepare('SELECT * FROM providers WHERE id = ?').get(toNumber(id)) || null;
 }
 
+/**
+ * Add a provider.
+ *
+ * Built from the live schema like patients and appointments, rather than a
+ * hand-written column list binding raw form values. The form sends is_active as
+ * a true/false, and SQLite refuses to bind a boolean at all — so every attempt
+ * to add a provider threw, the renderer swallowed it, and the app reported
+ * success while saving nothing. normaliseValue turns it into 1 or 0.
+ */
 function addProvider(provider) {
-  const createdAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO providers (name, title, specialty, phone, email, color, is_active, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    provider.name,
-    provider.title || null,
-    provider.specialty || null,
-    provider.phone || null,
-    provider.email || null,
-    provider.color || '#0ea5e9',
-    provider.is_active !== undefined ? provider.is_active : 1,
-    createdAt
-  );
+  if (!provider || !provider.name) throw new Error('A provider needs a name');
+  const { columns, values } = collectFields('providers', {
+    is_active: 1,
+    color: '#0ea5e9',
+    ...provider,
+    created_at: new Date().toISOString()
+  });
+  const result = db
+    .prepare(
+      `INSERT INTO providers (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
   return result.lastInsertRowid;
 }
 
 function updateProvider(id, provider) {
-  db.prepare(
-    `UPDATE providers SET name = ?, title = ?, specialty = ?, phone = ?, email = ?, color = ?, is_active = ?
-     WHERE id = ?`
-  ).run(
-    provider.name,
-    provider.title || null,
-    provider.specialty || null,
-    provider.phone || null,
-    provider.email || null,
-    provider.color || '#0ea5e9',
-    provider.is_active !== undefined ? provider.is_active : 1,
-    toNumber(id)
-  );
+  if (!provider || typeof provider !== 'object') return 0;
+  const { columns, values } = collectFields('providers', provider, ['created_at']);
+  if (columns.length === 0) return 0;
+  const result = db
+    .prepare(
+      `UPDATE providers SET ${columns.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`
+    )
+    .run(...values, toNumber(id));
+  return result.changes;
 }
 
 function deleteProvider(id) {

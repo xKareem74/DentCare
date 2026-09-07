@@ -303,13 +303,23 @@ function ProviderManagement() {
     setDeleteDialogOpen(true);
   };
 
+  // Say it worked only once it has. This announced success before knowing, so a
+  // save that threw still showed "Provider added successfully".
   const handleSaveProvider = async (providerData) => {
-    if (editingProvider) {
-      await updateProviderAsync(editingProvider.id, providerData);
-      setSnackbar({ open: true, message: 'Provider updated successfully', severity: 'success' });
-    } else {
-      await addProviderAsync(providerData);
-      setSnackbar({ open: true, message: 'Provider added successfully', severity: 'success' });
+    try {
+      if (editingProvider) {
+        await updateProviderAsync(editingProvider.id, providerData);
+        setSnackbar({ open: true, message: 'Provider updated', severity: 'success' });
+      } else {
+        await addProviderAsync(providerData);
+        setSnackbar({ open: true, message: 'Provider added', severity: 'success' });
+      }
+    } catch (e) {
+      setSnackbar({
+        open: true,
+        message: `Could not save the provider: ${e?.message || 'unknown error'}`,
+        severity: 'error',
+      });
     }
     loadProviders();
   };

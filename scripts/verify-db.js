@@ -898,6 +898,22 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('the stamped dates survive it',
     db.getPatientById(freshPatient).registered_at, todayForReg);
 
+  console.log('');
+  console.log('--- a provider saves, including the true/false the form sends ---');
+  const provBool = checkNoThrow('adding with is_active as a boolean', () =>
+    db.addProvider({ name: 'Dr Boolean', title: 'Dr', is_active: true })
+  );
+  check('  ...is stored as 1, not rejected', db.getProviderById(provBool).is_active, 1);
+  const provOff = db.addProvider({ name: 'Dr Inactive', is_active: false });
+  check('  ...and false as 0', db.getProviderById(provOff).is_active, 0);
+  check('a provider with no name is refused rather than half-saved',
+    (() => { try { db.addProvider({ title: 'Dr' }); return 'saved'; } catch { return 'refused'; } })(),
+    'refused');
+  db.updateProvider(provOff, { name: 'Dr Reactivated', is_active: true });
+  check('updating with a boolean works too', db.getProviderById(provOff).is_active, 1);
+  check('  ...and the name changed', db.getProviderById(provOff).name, 'Dr Reactivated');
+  check('the provider list includes them', db.getProviders().length >= 2, true);
+
   console.log('\n--- a patient with a full history can actually be deleted ---');
   const victim = db.addPatient({ first_name: 'Full', last_name: 'History', phone: '0100' });
   const vApt = db.addAppointment({

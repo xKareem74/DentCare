@@ -2085,35 +2085,42 @@ export const getProvidersAsync = async () => {
   return [];
 };
 
+// These three swallowed their errors, which is how adding a provider could fail
+// on every attempt while the screen said "Provider added successfully". A write
+// that fails has to say so and has to throw, or the caller cannot tell either.
 export const addProviderAsync = async (provider) => {
-  if (hasIPC && ipcDbAvailable !== false) {
-    try {
-      return await window.electronAPI.database.addProvider(provider);
-    } catch (e) {
-      // Silent fail
-    }
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const id = await window.electronAPI.database.addProvider(provider);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return id;
+  } catch (e) {
+    reportWriteFailure('addProvider', e);
+    throw e;
   }
-
-  return null;
 };
 
 export const updateProviderAsync = async (id, provider) => {
-  if (hasIPC && ipcDbAvailable !== false) {
-    try {
-      return await window.electronAPI.database.updateProvider(id, provider);
-    } catch (e) {
-      // Silent fail
-    }
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.updateProvider(id, provider);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('updateProvider', e);
+    throw e;
   }
 };
 
 export const deleteProviderAsync = async (id) => {
-  if (hasIPC && ipcDbAvailable !== false) {
-    try {
-      return await window.electronAPI.database.deleteProvider(id);
-    } catch (e) {
-      // Silent fail
-    }
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.deleteProvider(id);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deleteProvider', e);
+    throw e;
   }
 };
 
