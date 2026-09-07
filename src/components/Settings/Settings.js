@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
@@ -69,6 +70,7 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import LockResetIcon from '@mui/icons-material/LockReset';
 import TimerIcon from '@mui/icons-material/Timer';
 import { motion } from 'framer-motion';
+import { currencySymbol } from '../../utils/currency';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { gradients, colors, animations } from '../../theme';
 import { useThemeMode } from '../../contexts/ThemeContext';
@@ -86,6 +88,7 @@ import {
   addProcedureTemplate,
   updateProcedureTemplate,
   deleteProcedureTemplate,
+  deleteBuiltInProcedureTemplates,
 } from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { procedureCategories, getCategoryColor } from '../../data/procedures';
@@ -458,6 +461,10 @@ function Settings() {
     return matchesSearch && matchesCategory;
   });
 
+  // The table shows fifty at a time; "select all" must mean the fifty on screen
+  // and not silently include rows nobody can see.
+  const visibleProcedures = filteredProcedures.slice(0, 50);
+
   // Generate a unique procedure code for custom procedures (D9XXX format)
   const generateProcedureCode = () => {
     let maxNum = 900; // Start from D9901
@@ -511,6 +518,46 @@ function Settings() {
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to save procedure: ' + error.message });
     }
+  };
+
+  // Selecting rows, so a clinic that does not do orthodontics can clear the
+  // orthodontic block in one go instead of confirming forty dialogs.
+  const [selectedProcedures, setSelectedProcedures] = useState([]);
+  const [bulkProcedureDialog, setBulkProcedureDialog] = useState(null);
+
+  const toggleProcedure = (id) =>
+    setSelectedProcedures((prev) =>
+      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
+    );
+
+  const toggleAllProcedures = () =>
+    setSelectedProcedures((prev) =>
+      prev.length === visibleProcedures.length ? [] : visibleProcedures.map((p) => p.id)
+    );
+
+  const deleteSelectedProcedures = async () => {
+    const ids = selectedProcedures;
+    setBulkProcedureDialog(null);
+    setSelectedProcedures([]);
+    await Promise.all(ids.map((id) => deleteProcedureTemplate(id)));
+    setMessage({
+      type: 'success',
+      text: `${ids.length} procedure${ids.length === 1 ? '' : 's'} removed`,
+    });
+    loadProcedures();
+  };
+
+  // The built-in list is a starting point, not the clinic's list. Removing it
+  // has been possible in the database since it was written; nothing ever called
+  // it, so the only way to clear it was one row at a time.
+  const removeBuiltInProcedures = async () => {
+    setBulkProcedureDialog(null);
+    const removed = await deleteBuiltInProcedureTemplates();
+    setMessage({
+      type: 'success',
+      text: `Removed ${removed || 0} built-in procedures. Your own are untouched.`,
+    });
+    loadProcedures();
   };
 
   const handleDeleteProcedure = async (procedure) => {
@@ -1708,14 +1755,34 @@ function Settings() {
                                 </Typography>
                               </Box>
                             </Stack>
-                            <Button
-                              variant="contained"
-                              size="small"
-                              startIcon={<AddIcon />}
-                              onClick={() => handleOpenProcedureDialog()}
-                            >
-                              Add Procedure
-                            </Button>
+                            <Stack direction="row" spacing={1}>
+                              {selectedProcedures.length > 0 && (
+                                <Button
+                                  variant="outlined"
+                                  size="small"
+                                  color="error"
+                                  startIcon={<DeleteIcon />}
+                                  onClick={() => setBulkProcedureDialog('selected')}
+                                >
+                                  Remove {selectedProcedures.length}
+                                </Button>
+                              )}
+                              <Button
+                                variant="outlined"
+                                size="small"
+                                onClick={() => setBulkProcedureDialog('builtin')}
+                              >
+                                Remove built-in
+                              </Button>
+                              <Button
+                                variant="contained"
+                                size="small"
+                                startIcon={<AddIcon />}
+                                onClick={() => handleOpenProcedureDialog()}
+                              >
+                                Add Procedure
+                              </Button>
+                            </Stack>
                           </Stack>
                         </Box>
 
@@ -1762,6 +1829,20 @@ function Settings() {
                             <Table stickyHeader size="small">
                               <TableHead>
                                 <TableRow>
+                                  <TableCell padding="checkbox">
+                                    <Checkbox
+                                      size="small"
+                                      indeterminate={
+                                        selectedProcedures.length > 0 &&
+                                        selectedProcedures.length < visibleProcedures.length
+                                      }
+                                      checked={
+                                        visibleProcedures.length > 0 &&
+                                        selectedProcedures.length === visibleProcedures.length
+                                      }
+                                      onChange={toggleAllProcedures}
+                                    />
+                                  </TableCell>
                                   <TableCell sx={{ fontWeight: 600 }}>Code</TableCell>
                                   <TableCell sx={{ fontWeight: 600 }}>Name</TableCell>
                                   <TableCell sx={{ fontWeight: 600 }}>Category</TableCell>
@@ -1774,8 +1855,19 @@ function Settings() {
                                 </TableRow>
                               </TableHead>
                               <TableBody>
-                                {filteredProcedures.slice(0, 50).map((proc) => (
-                                  <TableRow key={proc.id} hover>
+                                {visibleProcedures.map((proc) => (
+                                  <TableRow
+                                    key={proc.id}
+                                    hover
+                                    selected={selectedProcedures.includes(proc.id)}
+                                  >
+                                    <TableCell padding="checkbox">
+                                      <Checkbox
+                                        size="small"
+                                        checked={selectedProcedures.includes(proc.id)}
+                                        onChange={() => toggleProcedure(proc.id)}
+                                      />
+                                    </TableCell>
                                     <TableCell>
                                       <Typography
                                         variant="body2"
@@ -1803,7 +1895,10 @@ function Settings() {
                                       )}
                                     </TableCell>
                                     <TableCell align="right">
-                                      <Typography variant="body2">${proc.cost || 0}</Typography>
+                                      <Typography variant="body2">
+                                        {currencySymbol()}
+                                        {proc.cost || 0}
+                                      </Typography>
                                     </TableCell>
                                     <TableCell align="right">
                                       <IconButton
@@ -1824,7 +1919,7 @@ function Settings() {
                                 ))}
                                 {filteredProcedures.length === 0 && (
                                   <TableRow>
-                                    <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
+                                    <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
                                       <Typography variant="body2" color="text.secondary">
                                         No procedures found
                                       </Typography>
@@ -2454,6 +2549,48 @@ function Settings() {
             startIcon={<RestoreIcon />}
           >
             {isRestoring ? 'Restoring...' : 'Restore Now'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      {/* Removing procedures wholesale is worth a sentence about what goes and
+          what stays — treatments already recorded against them are untouched. */}
+      <Dialog
+        open={Boolean(bulkProcedureDialog)}
+        onClose={() => setBulkProcedureDialog(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>
+          {bulkProcedureDialog === 'builtin'
+            ? 'Remove the built-in procedures?'
+            : `Remove ${selectedProcedures.length} procedure${
+                selectedProcedures.length === 1 ? '' : 's'
+              }?`}
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {bulkProcedureDialog === 'builtin'
+              ? 'This clears the standard list the app ships with and keeps every procedure you added yourself. Use it if the built-in codes do not match how this clinic works.'
+              : 'These are removed from the list of procedures you can pick from.'}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            Treatments already recorded against them are not affected — this only changes what is
+            offered from now on.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setBulkProcedureDialog(null)} sx={{ textTransform: 'none' }}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={
+              bulkProcedureDialog === 'builtin' ? removeBuiltInProcedures : deleteSelectedProcedures
+            }
+            sx={{ textTransform: 'none' }}
+          >
+            Remove
           </Button>
         </DialogActions>
       </Dialog>

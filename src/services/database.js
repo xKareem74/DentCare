@@ -1564,13 +1564,17 @@ export const deleteProcedureTemplate = (id) => {
   }
 };
 
+// Swallowed its error and returned nothing, so a caller could neither tell it
+// had failed nor say how many went.
 export const deleteBuiltInProcedureTemplates = async () => {
-  if (hasIPC && ipcDbAvailable !== false) {
-    try {
-      await window.electronAPI.database.deleteBuiltInProcedureTemplates();
-    } catch (e) {
-      // Silent fail
-    }
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.deleteBuiltInProcedureTemplates();
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('deleteBuiltInProcedureTemplates', e);
+    throw e;
   }
 };
 

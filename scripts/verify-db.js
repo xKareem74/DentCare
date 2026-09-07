@@ -801,6 +801,24 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
 
   console.log('');
   console.log('');
+  console.log('');
+  console.log('--- clearing the built-in procedure list ---');
+  db.addProcedureTemplate({ code: 'D0001', name: 'Shipped exam', cost: 50, is_custom: 0 });
+  db.addProcedureTemplate({ code: 'D0002', name: 'Shipped clean', cost: 80, is_custom: 0 });
+  const ownProc = db.addProcedureTemplate({
+    code: 'D9001', name: 'Our own procedure', cost: 300, is_custom: 1
+  });
+  const procCountBefore = db.getProcedureTemplates().length;
+  const procRemoved = db.deleteBuiltInProcedureTemplates();
+  check('the shipped ones go', procRemoved >= 2, true);
+  check('  ...and are gone from the list',
+    db.getProcedureTemplates().some((t) => t.code === 'D0001'), false);
+  check('the clinic’s own stay',
+    db.getProcedureTemplates().some((t) => t.id === ownProc), true);
+  check('  ...and only the built-ins went',
+    db.getProcedureTemplates().length, procCountBefore - procRemoved);
+  check('running it again removes nothing', db.deleteBuiltInProcedureTemplates(), 0);
+
   console.log('--- a lab request moves through four states, each dated ---');
   const labPatient = db.addPatient({ first_name: 'Lab', last_name: 'Case' });
   const theLab = db.addLab({ name: 'Cairo Dental Lab', phone: '0100 555 1234' });
