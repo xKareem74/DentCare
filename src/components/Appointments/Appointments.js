@@ -1072,7 +1072,7 @@ function Appointments() {
                                 >
                                   {isToday(parseISO(apt.appointment_date))
                                     ? 'Today'
-                                    : format(parseISO(apt.appointment_date), 'MMM d, yyyy')}
+                                    : format(parseISO(apt.appointment_date), 'dd/MM/yyyy')}
                                 </Typography>
                               )}
                               <Stack direction="row" spacing={1} alignItems="center">

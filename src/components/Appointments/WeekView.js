@@ -87,7 +87,7 @@ function WeekView({
   const showNowLine = nowHours >= START_HOUR && nowHours < END_HOUR;
   const nowTop = (nowHours - START_HOUR) * HOUR_HEIGHT;
 
-  const weekLabel = `${format(currentWeekStart, 'MMM d')} – ${format(addDays(currentWeekStart, 6), 'MMM d, yyyy')}`;
+  const weekLabel = `${format(currentWeekStart, 'd MMM')} – ${format(addDays(currentWeekStart, 6), 'd MMM yyyy')}`;
 
   return (
     <Box>

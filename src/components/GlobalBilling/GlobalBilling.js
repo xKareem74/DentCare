@@ -83,7 +83,7 @@ function fmtDate(s) {
   if (!s) return '—';
   try {
     const d = parseISO(s);
-    return isValid(d) ? format(d, 'MMM d, yyyy') : s;
+    return isValid(d) ? format(d, 'dd/MM/yyyy') : s;
   } catch {
     return s;
   }

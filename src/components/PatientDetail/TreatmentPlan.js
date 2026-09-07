@@ -874,7 +874,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
         <div class="patient-info">
           <h3>Treatment Plan for: ${patientName}</h3>
-          <p>Generated: ${format(new Date(), 'MMMM d, yyyy')}</p>
+          <p>Generated: ${format(new Date(), 'd MMMM yyyy')}</p>
         </div>
 
         <div class="summary">
@@ -923,7 +923,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                     ${statusConfig[step.status]?.label || step.status}
                   </span>
                 </td>
-                <td>${step.planned_date ? format(parseISO(step.planned_date), 'MMM d, yyyy') : '-'}</td>
+                <td>${step.planned_date ? format(parseISO(step.planned_date), 'dd/MM/yyyy') : '-'}</td>
                 <td style="text-align: right;">${step.cost ? currencySymbol() + parseFloat(step.cost).toFixed(2) : '-'}</td>
               </tr>
             `
@@ -957,7 +957,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     if (!dateStr) return '—';
     try {
       const date = parseISO(dateStr);
-      return isValid(date) ? format(date, 'MMM d, yyyy') : dateStr;
+      return isValid(date) ? format(date, 'dd/MM/yyyy') : dateStr;
     } catch {
       return dateStr;
     }

@@ -128,7 +128,7 @@ function SearchResult({ result, type, onClick, selected, query }) {
     if (!dateStr) return '';
     try {
       const date = parseISO(dateStr);
-      return isValid(date) ? format(date, 'MMM d, yyyy') : '';
+      return isValid(date) ? format(date, 'dd/MM/yyyy') : '';
     } catch {
       return '';
     }

@@ -361,7 +361,7 @@ function UserManagement() {
   const formatDate = (dateStr) => {
     if (!dateStr) return '-';
     try {
-      return format(parseISO(dateStr), 'MMM d, yyyy');
+      return format(parseISO(dateStr), 'dd/MM/yyyy');
     } catch {
       return dateStr;
     }

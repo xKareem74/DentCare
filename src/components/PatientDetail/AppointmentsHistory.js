@@ -354,7 +354,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                             >
                               <Box>
                                 <Typography variant="body2" fontWeight={600}>
-                                  {format(aptDate, 'MMM d, yyyy')} at{' '}
+                                  {format(aptDate, 'dd/MM/yyyy')} at{' '}
                                   {formatTime(apt.appointment_time)}
                                 </Typography>
                                 {apt.type && (

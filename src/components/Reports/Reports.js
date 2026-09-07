@@ -1364,7 +1364,7 @@ function Reports() {
                             <TableCell>
                               <Typography variant="body2" fontWeight={500}>
                                 {day.date !== 'Unknown'
-                                  ? format(parseISO(day.date), 'MMM d, yyyy')
+                                  ? format(parseISO(day.date), 'dd/MM/yyyy')
                                   : 'Unknown'}
                               </Typography>
                             </TableCell>
@@ -1799,7 +1799,7 @@ function Reports() {
                             <TableCell>
                               <Typography variant="body2" fontWeight={500}>
                                 {day.date !== 'Unknown'
-                                  ? format(parseISO(day.date), 'MMM d, yyyy')
+                                  ? format(parseISO(day.date), 'dd/MM/yyyy')
                                   : 'Unknown'}
                               </Typography>
                             </TableCell>

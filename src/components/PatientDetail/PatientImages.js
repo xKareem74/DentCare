@@ -227,7 +227,7 @@ function PatientImages({ patientId }) {
                         {image.file_name}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {image.created_at ? format(parseISO(image.created_at), 'MMM d, yyyy') : ''}
+                        {image.created_at ? format(parseISO(image.created_at), 'dd/MM/yyyy') : ''}
                       </Typography>
                     </Box>
                     <Chip

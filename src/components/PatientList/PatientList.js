@@ -346,7 +346,7 @@ function PatientList() {
           </div>
           
           <div class="footer">
-            Printed on ${format(new Date(), 'MMMM d, yyyy')} • ${clinicName}
+            Printed on ${format(new Date(), 'd MMMM yyyy')} • ${clinicName}
           </div>
         </body>
       </html>
@@ -940,7 +940,7 @@ function PatientList() {
                       <Stack direction="row" spacing={0.25} alignItems="center" sx={{ mt: 0.25 }}>
                         <AccessTimeIcon sx={{ fontSize: 10, color: colors.neutral[400] }} />
                         <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
-                          {patient.last_visit ? format(parseISO(patient.last_visit), 'MMM d') : '—'}
+                          {patient.last_visit ? format(parseISO(patient.last_visit), 'd MMM') : '—'}
                         </Typography>
                       </Stack>
                     </Box>

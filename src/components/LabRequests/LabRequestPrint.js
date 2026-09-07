@@ -6,7 +6,7 @@ const formatDate = (dateStr) => {
   if (!dateStr) return '—';
   try {
     const date = parseISO(dateStr);
-    return isValid(date) ? format(date, 'MMMM d, yyyy') : dateStr;
+    return isValid(date) ? format(date, 'd MMMM yyyy') : dateStr;
   } catch {
     return dateStr;
   }
@@ -255,7 +255,7 @@ const generateLabRequestHTML = (request, clinicInfo = {}) => {
             <div class="signature-label">Date</div>
           </div>
           <div style="text-align: center; margin-top: 8px; font-size: 12px;">
-            ${format(new Date(), 'MMMM d, yyyy')}
+            ${format(new Date(), 'd MMMM yyyy')}
           </div>
         </div>
       </div>

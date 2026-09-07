@@ -81,7 +81,7 @@ const quickDateLabel = (dateStr) => {
     if (isToday(d)) return 'Today';
     const tomorrow = addDays(new Date(), 1);
     if (format(d, 'yyyy-MM-dd') === format(tomorrow, 'yyyy-MM-dd')) return 'Tomorrow';
-    return format(d, 'MMM d, yyyy');
+    return format(d, 'dd/MM/yyyy');
   } catch {
     return dateStr;
   }

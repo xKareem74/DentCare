@@ -16,7 +16,7 @@ export const generateInvoiceHTML = (
   clinicInfo = null
 ) => {
   const clinic = { ...defaultClinicInfo, ...clinicInfo };
-  const today = format(new Date(), 'MMMM d, yyyy');
+  const today = format(new Date(), 'd MMMM yyyy');
   const invNumber = invoiceNumber || `INV-${Date.now().toString().slice(-8)}`;
 
   const total = billingItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
@@ -242,7 +242,7 @@ export const generateInvoiceHTML = (
               (item) => `
             <tr>
               <td>${item.description || 'Service'}</td>
-              <td>${item.created_at ? format(new Date(item.created_at), 'MMM d, yyyy') : '-'}</td>
+              <td>${item.created_at ? format(new Date(item.created_at), 'd MMM yyyy') : '-'}</td>
               <td><span class="status-badge status-${item.status}">${item.status}</span></td>
               <td>${currencySymbol()}${parseFloat(item.amount).toFixed(2)}</td>
             </tr>

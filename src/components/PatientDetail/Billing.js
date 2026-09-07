@@ -63,7 +63,7 @@ function formatDate(dateStr) {
   if (!dateStr) return '';
   try {
     const d = parseISO(dateStr);
-    return isValid(d) ? format(d, 'MMM d, yyyy') : dateStr;
+    return isValid(d) ? format(d, 'dd/MM/yyyy') : dateStr;
   } catch {
     return dateStr;
   }

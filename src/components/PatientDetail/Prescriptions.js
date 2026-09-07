@@ -191,7 +191,7 @@ function Prescriptions({ patientId, patientName, patient }) {
     if (!dateStr) return '—';
     try {
       const date = parseISO(dateStr);
-      return isValid(date) ? format(date, 'MMM d, yyyy') : dateStr;
+      return isValid(date) ? format(date, 'dd/MM/yyyy') : dateStr;
     } catch {
       return dateStr;
     }
@@ -355,7 +355,7 @@ function Prescriptions({ patientId, patientName, patient }) {
             </div>
             <div class="header-right">
               <strong>PRESCRIPTION</strong><br>
-              <span style="font-size: 10px; color: #666;">Date: ${format(new Date(), 'MMM d, yyyy')}</span>
+              <span style="font-size: 10px; color: #666;">Date: ${format(new Date(), 'dd/MM/yyyy')}</span>
             </div>
           </div>
           
@@ -546,7 +546,7 @@ function Prescriptions({ patientId, patientName, patient }) {
             </div>
             <div style="text-align: right;">
               <strong>PRESCRIPTION</strong><br>
-              <span style="font-size: 10px; color: #666;">Date: ${format(new Date(), 'MMM d, yyyy')}</span>
+              <span style="font-size: 10px; color: #666;">Date: ${format(new Date(), 'dd/MM/yyyy')}</span>
             </div>
           </div>
           
@@ -587,7 +587,7 @@ function Prescriptions({ patientId, patientName, patient }) {
       .join('\n');
 
     const message = `Prescription for ${patientName || 'Patient'}
-Date: ${format(new Date(), 'MMM d, yyyy')}
+Date: ${format(new Date(), 'dd/MM/yyyy')}
 
 Medications:
 ${medsList}

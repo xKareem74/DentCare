@@ -992,7 +992,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                               {recurringDates.slice(0, 8).map((date, index) => (
                                 <Chip
                                   key={date}
-                                  label={format(new Date(date + 'T00:00:00'), 'MMM d')}
+                                  label={format(new Date(date + 'T00:00:00'), 'd MMM')}
                                   size="small"
                                   variant="outlined"
                                   sx={{

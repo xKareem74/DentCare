@@ -151,7 +151,7 @@ function Expenses() {
     if (!dateStr) return '—';
     try {
       const date = parseISO(dateStr);
-      return isValid(date) ? format(date, 'MMM d, yyyy') : dateStr;
+      return isValid(date) ? format(date, 'dd/MM/yyyy') : dateStr;
     } catch {
       return dateStr;
     }
