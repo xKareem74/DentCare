@@ -429,6 +429,36 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   const [planSteps, setPlanSteps] = useState([]);
   const [procedureHistory, setProcedureHistory] = useState([]);
   const [dentalChart, setDentalChart] = useState({});
+  // The patient's tags decide which price list applies. Held here rather than
+  // fetched inside the picker's onChange: the list of procedures has to show
+  // the price this patient will actually be charged, and it cannot wait until
+  // after they have chosen. Showing the standard price and then changing it on
+  // click is how the wrong figure got quoted over the phone.
+  const [patientTags, setPatientTags] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const patient = await getPatientByIdAsync(patientId);
+      if (cancelled) return;
+      const raw = patient?.tags;
+      const tags = Array.isArray(raw) ? raw : JSON.parse(raw || '[]');
+      setPatientTags(Array.isArray(tags) ? tags : []);
+    })().catch(() => setPatientTags([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
+
+  const priceFor = useCallback(
+    (procedure) => {
+      if (!procedure) return 0;
+      const override = getPriceForProcedure(procedure.code, patientTags);
+      return override !== null ? override : procedure.cost || 0;
+    },
+    [patientTags]
+  );
+
   const [stepDialog, setStepDialog] = useState({ open: false, step: null, isEdit: false });
   const [procedureDialog, setProcedureDialog] = useState({ open: false });
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null, type: null });
@@ -1264,17 +1294,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               options={procedures}
               getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
               value={procedures.find((p) => p.code === stepForm.procedure_code) || null}
-              onChange={async (event, newValue) => {
+              onChange={(event, newValue) => {
                 if (newValue) {
-                  // Check price list override for patient's tags
-                  const patient = await getPatientByIdAsync(patientId);
-                  const patientTags = patient?.tags
-                    ? typeof patient.tags === 'string'
-                      ? JSON.parse(patient.tags || '[]')
-                      : patient.tags
-                    : [];
-                  const overridePrice = getPriceForProcedure(newValue.code, patientTags);
-                  const uc = overridePrice !== null ? overridePrice : newValue.cost || 0;
+                  const uc = priceFor(newValue);
                   const teethCount = stepForm.teeth
                     ? stepForm.teeth.split(',').filter((t) => t.trim()).length
                     : 1;
@@ -1310,7 +1332,13 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                       {option.code} - {option.name}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {option.category} • ${option.cost || 0}
+                      {option.category} • {currencySymbol()}
+                      {priceFor(option)}
+                      {getPriceForProcedure(option.code, patientTags) !== null && (
+                        <Box component="span" sx={{ ml: 0.5, color: 'primary.main' }}>
+                          (price list)
+                        </Box>
+                      )}
                     </Typography>
                   </Box>
                 </li>
@@ -1449,20 +1477,13 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               options={procedures}
               getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
               value={procedures.find((p) => p.code === procedureForm.procedure_code) || null}
-              onChange={async (event, newValue) => {
+              onChange={(event, newValue) => {
                 if (newValue) {
-                  const patient = await getPatientByIdAsync(patientId);
-                  const patientTags = patient?.tags
-                    ? typeof patient.tags === 'string'
-                      ? JSON.parse(patient.tags || '[]')
-                      : patient.tags
-                    : [];
-                  const overridePrice = getPriceForProcedure(newValue.code, patientTags);
                   setProcedureForm({
                     ...procedureForm,
                     procedure_code: newValue.code,
                     procedure_name: newValue.name,
-                    cost: overridePrice !== null ? overridePrice : newValue.cost || '',
+                    cost: priceFor(newValue),
                   });
                 } else {
                   setProcedureForm({
@@ -1488,7 +1509,13 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                       {option.code} - {option.name}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {option.category} • ${option.cost || 0}
+                      {option.category} • {currencySymbol()}
+                      {priceFor(option)}
+                      {getPriceForProcedure(option.code, patientTags) !== null && (
+                        <Box component="span" sx={{ ml: 0.5, color: 'primary.main' }}>
+                          (price list)
+                        </Box>
+                      )}
                     </Typography>
                   </Box>
                 </li>
