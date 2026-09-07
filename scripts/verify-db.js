@@ -832,7 +832,15 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     db.getBillingItems(revPatient).find((b) => b.id === partBill).status, 'partial');
 
   console.log('\n--- when a patient joined, recorded rather than inferred from their last visit ---');
-  const todayForReg = new Date().toISOString().slice(0, 10);
+  // Local, like the app. toISOString() converts to UTC first, so east of
+  // Greenwich this read yesterday's date between midnight and dawn and failed
+  // a correct implementation — the very bug these checks exist to catch.
+  const todayForReg = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+  })();
 
   const freshPatient = db.addPatient({ first_name: 'Brand', last_name: 'New' });
   check('a new patient is stamped with today',
