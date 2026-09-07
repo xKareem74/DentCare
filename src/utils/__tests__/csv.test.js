@@ -47,7 +47,16 @@ describe('CSV export', () => {
 
     it('uses CRLF line endings', () => {
       expect(doc).toContain('\r\n');
-      expect(doc.split('\r\n')[0]).toBe('﻿"Name","Balance"');
+    });
+
+    // Excel picks its separator from the machine's region, and several regions
+    // say semicolon — on those, a comma file lands entirely in column A.
+    it('tells Excel the separator is a comma, before anything else', () => {
+      expect(doc.split('\r\n')[0]).toBe('﻿sep=,');
+    });
+
+    it('puts the header immediately after that', () => {
+      expect(doc.split('\r\n')[1]).toBe('"Name","Balance"');
     });
 
     it('ends with a trailing newline', () => {
@@ -58,17 +67,17 @@ describe('CSV export', () => {
       expect(toCsv(['Name'], [['نادية فاروق']])).toContain('"نادية فاروق"');
     });
 
-    it('produces one line per row plus the header', () => {
+    it('produces one line per row plus the header and the separator hint', () => {
       const rows = [
         ['a', '1'],
         ['b', '2'],
         ['c', '3'],
       ];
-      expect(toCsv(['x', 'y'], rows).trimEnd().split('\r\n')).toHaveLength(4);
+      expect(toCsv(['x', 'y'], rows).trimEnd().split('\r\n')).toHaveLength(5);
     });
 
     it('handles an empty row set', () => {
-      expect(toCsv(['Name'], []).trimEnd()).toBe('﻿"Name"');
+      expect(toCsv(['Name'], []).trimEnd()).toBe('﻿sep=,' + '\r\n' + '"Name"');
     });
   });
 });

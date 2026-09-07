@@ -32,12 +32,20 @@ export function escapeCell(value) {
  * local codepage and mangles any non-ASCII name — and this app ships Arabic
  * patient instruction templates, so Arabic names are expected. Rows end CRLF,
  * which is what the CSV spec and Excel both want.
+ *
+ * Then `sep=,`. Excel does not take the comma in "comma separated values" as a
+ * given: it uses whatever list separator the machine's region names, and plenty
+ * of regions — Egypt among them — say semicolon. On those machines a correct
+ * comma-separated file opens with every row crammed into column A. This line is
+ * Excel's own instruction for which separator to expect. Tools that do not
+ * recognise it show one stray first row, a far smaller problem than an
+ * unreadable export.
  */
 export function toCsv(headers, rows) {
   const lines = [headers, ...rows].map((row) => row.map(escapeCell).join(','));
   // \ufeff written as an escape rather than a literal: an invisible character
   // is too easy to lose in an edit, and losing it breaks non-ASCII names.
-  return `\ufeff${lines.join('\r\n')}\r\n`;
+  return `\ufeffsep=,\r\n${lines.join(`\r\n`)}\r\n`;
 }
 
 /** Build a CSV and hand it to the browser as a download. */
