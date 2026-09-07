@@ -3607,7 +3607,12 @@ function getContactLogByPatient(patientId, limit = 50) {
 }
 
 /**
- * The day's chasing list: who is booked, not confirmed, and still coming.
+ * The day's chasing list: everyone booked and still coming, confirmed or not.
+ *
+ * Confirmed bookings stay on the list. Dropping them the moment they were
+ * confirmed meant the desk lost sight of the day as they worked through it, and
+ * an accidental confirm could not be seen, let alone undone. The screen shows
+ * them separately; only the unconfirmed drive the badge.
  *
  * The phone number travels with the row. It lives only in the patient record
  * today, so confirming a day of appointments meant opening each patient in turn
@@ -3643,7 +3648,6 @@ function getAppointmentsToConfirm(date) {
        LEFT JOIN users AS last_user ON last_try.created_by = last_user.id
        WHERE appointments.appointment_date = ?
          AND appointments.status = 'scheduled'
-         AND COALESCE(appointments.confirmed, 0) = 0
          AND patients.archived_at IS NULL
        ORDER BY appointments.appointment_time`
     )

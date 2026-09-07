@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Avatar,
   Box,
+  Collapse,
   Button,
   Chip,
   IconButton,
@@ -22,6 +23,8 @@ import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import HistoryIcon from '@mui/icons-material/History';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import PhoneIcon from '@mui/icons-material/Phone';
 import { addDays, format, parseISO, isValid } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
@@ -33,6 +36,7 @@ import {
   addContactLogAsync,
   getAppointmentsToConfirmAsync,
   getContactLogAsync,
+  toggleAppointmentConfirmedAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
 
@@ -108,6 +112,7 @@ function ToConfirm() {
   const [menu, setMenu] = useState({ anchor: null, row: null });
   const [copied, setCopied] = useState(null);
   const [historyFor, setHistoryFor] = useState(null);
+  const [showConfirmed, setShowConfirmed] = useState(false);
   const [history, setHistory] = useState([]);
 
   const targetDate = useMemo(
@@ -127,9 +132,13 @@ function ToConfirm() {
   useDataSync(load);
 
   const log = async (row, channel, outcome) => {
-    // Confirming takes the row off the list, so drop it straight away rather
-    // than leaving it under the cursor for a round trip.
-    if (outcome === 'confirmed') setRows((prev) => prev.filter((r) => r.id !== row.id));
+    // Confirming used to take the row off the list, which lost the desk its
+    // view of the day halfway through working it and made an accidental
+    // confirm impossible to see. Flip it in place instead; the confirmed ones
+    // gather in their own section below.
+    if (outcome === 'confirmed') {
+      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, confirmed: 1 } : r)));
+    }
     try {
       await addContactLogAsync({
         patient_id: row.patient_id,
@@ -137,6 +146,15 @@ function ToConfirm() {
         channel,
         outcome,
       });
+    } finally {
+      load();
+    }
+  };
+
+  const unconfirm = async (row) => {
+    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, confirmed: 0 } : r)));
+    try {
+      await toggleAppointmentConfirmedAsync(row.id, 0);
     } finally {
       load();
     }
@@ -160,6 +178,10 @@ function ToConfirm() {
     setHistoryFor(row.id);
     setHistory(await getContactLogAsync(row.id));
   };
+
+  // The two halves of the day. Only the outstanding ones are work.
+  const outstanding = rows.filter((row) => !row.confirmed);
+  const confirmed = rows.filter((row) => row.confirmed);
 
   const dayLabel = (() => {
     const parsed = parseISO(targetDate);
@@ -189,7 +211,8 @@ function ToConfirm() {
               To Confirm
             </Typography>
             <Typography variant="body2" sx={{ opacity: 0.9 }}>
-              {dayLabel} · {rows.length} still to reach
+              {dayLabel} · {outstanding.length} still to reach
+              {confirmed.length > 0 && ` · ${confirmed.length} confirmed`}
             </Typography>
           </Box>
           <ToggleButtonGroup
@@ -218,17 +241,21 @@ function ToConfirm() {
         </Stack>
       </Paper>
 
-      {!loading && rows.length === 0 && (
+      {!loading && outstanding.length === 0 && (
         <EmptyState
           type="appointments"
-          title="Nobody left to confirm"
-          subtitle={`Everyone booked for ${dayLabel.toLowerCase()} has been reached, or there are no bookings yet.`}
+          title={confirmed.length > 0 ? 'Everyone is confirmed' : 'Nothing booked'}
+          subtitle={
+            confirmed.length > 0
+              ? `All ${confirmed.length} of ${dayLabel.toLowerCase()}'s appointments have been reached.`
+              : `Nothing is booked for ${dayLabel.toLowerCase()} yet.`
+          }
         />
       )}
 
       <Stack spacing={1.5}>
         <AnimatePresence initial={false}>
-          {rows.map((row) => {
+          {outstanding.map((row) => {
             const attempt = describeAttempt(row);
             const initials = `${row.first_name?.[0] || '?'}${row.last_name?.[0] || ''}`;
             const chased = row.attempts > 0;
@@ -446,6 +473,73 @@ function ToConfirm() {
           })}
         </AnimatePresence>
       </Stack>
+
+      {/* Confirmed, folded away. Still there to check or undo, but not work. */}
+      {confirmed.length > 0 && (
+        <Box sx={{ mt: 3 }}>
+          <Button
+            onClick={() => setShowConfirmed((open) => !open)}
+            startIcon={showConfirmed ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+            sx={{
+              textTransform: 'none',
+              fontWeight: 700,
+              color: 'success.dark',
+              borderRadius: 2,
+            }}
+          >
+            {confirmed.length} confirmed
+          </Button>
+          <Collapse in={showConfirmed}>
+            <Stack spacing={1} sx={{ mt: 1 }}>
+              {confirmed.map((row) => (
+                <Paper
+                  key={row.id}
+                  elevation={0}
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 3,
+                    border: '1px solid',
+                    borderColor: 'success.softBorder',
+                    bgcolor: 'success.soft',
+                  }}
+                >
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <HowToRegIcon sx={{ fontSize: 18, color: 'success.dark' }} />
+                    <Typography
+                      variant="subtitle2"
+                      fontWeight={800}
+                      sx={{ width: 74, color: 'success.dark' }}
+                    >
+                      {formatTime(row.appointment_time)}
+                    </Typography>
+                    <Typography
+                      variant="body2"
+                      fontWeight={700}
+                      noWrap
+                      sx={{ cursor: 'pointer', minWidth: 0, flex: 1 }}
+                      onClick={() => navigate(`/patients/${row.patient_id}`)}
+                    >
+                      {row.patient_name}
+                    </Typography>
+                    {describeAttempt(row) && (
+                      <Typography variant="caption" color="text.secondary" noWrap>
+                        {describeAttempt(row)}
+                      </Typography>
+                    )}
+                    <Button
+                      size="small"
+                      onClick={() => unconfirm(row)}
+                      sx={{ textTransform: 'none', fontWeight: 600, fontSize: 12 }}
+                    >
+                      Undo
+                    </Button>
+                  </Stack>
+                </Paper>
+              ))}
+            </Stack>
+          </Collapse>
+        </Box>
+      )}
 
       <Menu
         anchorEl={menu.anchor}

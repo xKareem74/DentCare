@@ -772,7 +772,8 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('  ...newest first', db.getContactLog(ccApt)[0].outcome, 'sent');
 
   db.addContactLog({ patient_id: ccPatient, appointment_id: ccApt, channel: 'phone', outcome: 'confirmed' });
-  check('confirming takes them off the list', db.getAppointmentsToConfirm(confDay).length, 0);
+  check('confirming keeps them on the list, marked', db.getAppointmentsToConfirm(confDay).length, 1);
+  check('  ...as confirmed', db.getAppointmentsToConfirm(confDay)[0].confirmed, 1);
   check('  ...and the badge with them', db.countAppointmentsToConfirm(confDay), 0);
   check('  ...because the booking itself is now confirmed',
     db.getAppointments(confDay).find((a) => a.id === ccApt).confirmed, 1);
@@ -787,7 +788,8 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     status: 'scheduled'
   });
   db.updateAppointment(cancelled, { status: 'cancelled' });
-  check('a cancelled booking is nobody to chase', db.getAppointmentsToConfirm(confDay).length, 0);
+  check('a cancelled booking is nobody to chase',
+    db.getAppointmentsToConfirm(confDay).some((a) => a.id === cancelled), false);
 
   const junk = db.addContactLog({
     patient_id: ccPatient, appointment_id: ccApt, channel: 'carrier-pigeon', outcome: 'vibes'
