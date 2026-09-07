@@ -1,4 +1,5 @@
 import {
+  format,
   endOfDay,
   endOfMonth,
   isWithinInterval,
@@ -20,8 +21,22 @@ import {
  * period, and "This Month" reported figures six months old.
  */
 
-/** Whole days at both ends. `null` means all time. */
+/**
+ * Whole days at both ends. `null` means all time.
+ *
+ * A preset of the form `month:2026-09` is a named calendar month. "Last 30
+ * days" is the wrong question when someone wants to know how September went,
+ * and it moves under them: the same report run a week later covers a different
+ * period and the figures quietly change.
+ */
 export function resolveRange(preset, custom = {}, now = new Date()) {
+  if (typeof preset === 'string' && preset.startsWith('month:')) {
+    const [year, month] = preset.slice(6).split('-').map(Number);
+    if (!Number.isFinite(year) || !Number.isFinite(month)) return null;
+    const first = new Date(year, month - 1, 1);
+    return { start: startOfMonth(first), end: endOfMonth(first) };
+  }
+
   switch (preset) {
     case '7d':
       return { start: startOfDay(subDays(now, 7)), end: endOfDay(now) };
@@ -67,6 +82,20 @@ export function procedureDate(treatment) {
  * The date a charge belongs to: when the work was done, not when somebody got
  * round to typing it in.
  */
+/**
+ * The last `count` calendar months, newest first, as pickable options.
+ * Value is the `month:YYYY-MM` form resolveRange understands.
+ */
+export function recentMonths(count = 12, now = new Date()) {
+  const months = [];
+  for (let back = 0; back < count; back += 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const value = `month:${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    months.push({ value, label: format(date, 'MMMM yyyy'), date });
+  }
+  return months;
+}
+
 export function chargeDate(item) {
   return item?.service_date || item?.created_at || null;
 }

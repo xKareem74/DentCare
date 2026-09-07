@@ -6,6 +6,7 @@ import {
   isInRange as isInDateRange,
   procedureDate,
   chargeDate,
+  recentMonths,
 } from '../../utils/dateRange';
 import { printHtml } from '../../utils/printHtml';
 import {
@@ -34,6 +35,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  MenuItem,
   TextField,
   Typography,
 } from '@mui/material';
@@ -91,6 +93,9 @@ const itemOnMount = animations.itemOnMount;
 function Reports() {
   const [activeTab, setActiveTab] = useState(0);
   const [datePreset, setDatePreset] = useState('30d');
+  // Computed once: the list is only the last year of months and does not change
+  // while the page is open.
+  const monthOptions = React.useMemo(() => recentMonths(12), []);
   const [customDateRange, setCustomDateRange] = useState({
     start: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
     end: format(new Date(), 'yyyy-MM-dd'),
@@ -448,7 +453,12 @@ function Reports() {
   };
 
   const exportToPDF = () => {
-    const dateRangeLabel = datePresets.find((p) => p.value === datePreset)?.label || 'Custom';
+    // A printed report has to name its own period, or it is a page of numbers
+    // with no way to tell what they cover.
+    const dateRangeLabel =
+      monthOptions.find((m) => m.value === datePreset)?.label ||
+      datePresets.find((p) => p.value === datePreset)?.label ||
+      'Custom';
 
     const __html = `
       <!DOCTYPE html>
@@ -794,6 +804,26 @@ function Reports() {
             </Stack>
 
             <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+              {/* A named month is the question people actually ask — "how did
+                  September go" — and unlike "last 30 days" it does not move
+                  under them a week later. */}
+              <TextField
+                select
+                size="small"
+                value={datePreset.startsWith('month:') ? datePreset : ''}
+                onChange={(e) => e.target.value && setDatePreset(e.target.value)}
+                SelectProps={{ displayEmpty: true }}
+                sx={{ minWidth: 160, '& .MuiInputBase-root': { borderRadius: 5, height: 32 } }}
+              >
+                <MenuItem value="" disabled>
+                  Pick a month
+                </MenuItem>
+                {monthOptions.map((month) => (
+                  <MenuItem key={month.value} value={month.value}>
+                    {month.label}
+                  </MenuItem>
+                ))}
+              </TextField>
               {datePresets.map((preset) => (
                 <Chip
                   key={preset.value}

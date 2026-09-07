@@ -1,4 +1,4 @@
-import { resolveRange, isInRange, procedureDate, chargeDate } from '../dateRange';
+import { resolveRange, isInRange, procedureDate, chargeDate, recentMonths } from '../dateRange';
 
 // A fixed "now" so these read the same in every timezone and every month.
 const NOW = new Date(2026, 8, 6, 15, 30); // 6 Sep 2026, 15:30 local
@@ -31,6 +31,57 @@ describe('resolveRange', () => {
   it('returns null for a custom range that is not two readable dates', () => {
     expect(resolveRange('custom', { start: 'nonsense', end: '2026-09-30' }, NOW)).toBeNull();
     expect(resolveRange('custom', {}, NOW)).toBeNull();
+  });
+});
+
+describe('a named calendar month', () => {
+  it('covers exactly that month, whatever "now" is', () => {
+    const range = resolveRange('month:2026-02', {}, NOW);
+    expect(range.start.getDate()).toBe(1);
+    expect(range.start.getMonth()).toBe(1);
+    expect(range.end.getDate()).toBe(28); // 2026 is not a leap year
+    expect(range.end.getMonth()).toBe(1);
+  });
+
+  it('does not move as time passes, unlike "last 30 days"', () => {
+    const asked = resolveRange('month:2026-09', {}, NOW);
+    const askedLater = resolveRange('month:2026-09', {}, new Date(2027, 0, 1));
+    expect(asked.start.getTime()).toBe(askedLater.start.getTime());
+    expect(asked.end.getTime()).toBe(askedLater.end.getTime());
+  });
+
+  it('handles a leap February', () => {
+    expect(resolveRange('month:2028-02', {}, NOW).end.getDate()).toBe(29);
+  });
+
+  it('ignores a malformed month', () => {
+    expect(resolveRange('month:nonsense', {}, NOW)).toBeNull();
+  });
+
+  it('includes the first and last day', () => {
+    const september = resolveRange('month:2026-09', {}, NOW);
+    expect(isInRange('2026-09-01', september)).toBe(true);
+    expect(isInRange('2026-09-30', september)).toBe(true);
+    expect(isInRange('2026-08-31', september)).toBe(false);
+    expect(isInRange('2026-10-01', september)).toBe(false);
+  });
+});
+
+describe('recentMonths', () => {
+  it('starts with the current month and counts back', () => {
+    const months = recentMonths(3, NOW);
+    expect(months.map((m) => m.label)).toEqual(['September 2026', 'August 2026', 'July 2026']);
+  });
+
+  it('gives values resolveRange understands', () => {
+    const [current] = recentMonths(1, NOW);
+    expect(current.value).toBe('month:2026-09');
+    expect(resolveRange(current.value, {}, NOW).start.getMonth()).toBe(8);
+  });
+
+  it('crosses the year boundary', () => {
+    const months = recentMonths(2, new Date(2026, 0, 15));
+    expect(months.map((m) => m.label)).toEqual(['January 2026', 'December 2025']);
   });
 });
 
