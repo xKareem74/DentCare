@@ -803,6 +803,24 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
 
+  // Cancelling a bill, without destroying the record of it. A charge raised in
+  // error, or for work that did not happen, should stop counting — but a
+  // clinic's financial history is not something to delete, and "where did that
+  // invoice go" needs an answer.
+  if (!columnExists('billing', 'voided_at')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN voided_at TEXT').run();
+    db.prepare('ALTER TABLE billing ADD COLUMN voided_by INTEGER').run();
+    db.prepare('ALTER TABLE billing ADD COLUMN void_reason TEXT').run();
+  }
+
+  // A refund is not a mistake. The payment happened and the money went back:
+  // both are true, and erasing the first to represent the second loses the fact
+  // that the patient ever paid.
+  if (!columnExists('payments', 'kind')) {
+    db.prepare("ALTER TABLE payments ADD COLUMN kind TEXT NOT NULL DEFAULT 'payment'").run();
+    db.prepare('ALTER TABLE payments ADD COLUMN refund_of INTEGER').run();
+  }
+
   // Delivered had no date, unlike sent and received, so "when did that go back
   // to the patient" was unanswerable.
   if (!columnExists('lab_requests', 'delivered_date')) {
@@ -997,7 +1015,7 @@ function getPatients() {
        FROM patients
        LEFT JOIN (
          SELECT patient_id, SUM(${SQL_OUTSTANDING}) AS total
-         FROM billing GROUP BY patient_id
+         FROM billing WHERE voided_at IS NULL GROUP BY patient_id
        ) AS owed ON owed.patient_id = patients.id
        WHERE patients.archived_at IS NULL
        ORDER BY patients.last_name`
@@ -1010,7 +1028,8 @@ function getPatientById(id) {
     .prepare(
       `SELECT patients.*,
               (SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0)
-               FROM billing WHERE billing.patient_id = patients.id) AS outstanding_balance
+               FROM billing WHERE billing.patient_id = patients.id
+                 AND billing.voided_at IS NULL) AS outstanding_balance
        FROM patients WHERE patients.id = ?`
     )
     // null rather than undefined for a missing row, matching getUserById and
@@ -1216,7 +1235,7 @@ function getArchivedPatients() {
        FROM patients
        LEFT JOIN (
          SELECT patient_id, SUM(${SQL_OUTSTANDING}) AS total
-         FROM billing GROUP BY patient_id
+         FROM billing WHERE voided_at IS NULL GROUP BY patient_id
        ) AS owed ON owed.patient_id = patients.id
        WHERE patients.archived_at IS NOT NULL
        ORDER BY patients.archived_at DESC`
@@ -1424,7 +1443,11 @@ function deletePrescription(id) {
 }
 
 function getBillingItems(patientId) {
-  return db.prepare('SELECT * FROM billing WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+  return db
+    .prepare(
+      'SELECT * FROM billing WHERE patient_id = ? AND voided_at IS NULL ORDER BY id DESC'
+    )
+    .all(toNumber(patientId));
 }
 
 function addBillingItem(patientId, item) {
@@ -1536,11 +1559,17 @@ function syncBillingFromPayments(billingId) {
     .get(id);
   if (!item) return { paid_amount: 0, claim_paid_amount: 0, status: null };
 
+  // A refund counts against what that payer has paid, so the balance goes back
+  // up by exactly what went out of the till.
   const totals = db
     .prepare(
       `SELECT
-         COALESCE(SUM(CASE WHEN payer = 'insurer' THEN amount ELSE 0 END), 0) AS insurer,
-         COALESCE(SUM(CASE WHEN payer = 'insurer' THEN 0 ELSE amount END), 0) AS patient
+         COALESCE(SUM(CASE WHEN payer = 'insurer'
+                           THEN CASE WHEN kind = 'refund' THEN -amount ELSE amount END
+                           ELSE 0 END), 0) AS insurer,
+         COALESCE(SUM(CASE WHEN payer = 'insurer' THEN 0
+                           ELSE CASE WHEN kind = 'refund' THEN -amount ELSE amount END
+                      END), 0) AS patient
        FROM payments WHERE billing_id = ?`
     )
     .get(id);
@@ -1646,7 +1675,11 @@ function getWeeklyRevenue(range = {}) {
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   return db
-    .prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM payments ${clause}`)
+    // Money in, less money given back — a refund is not income.
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END), 0) AS total
+       FROM payments ${clause}`
+    )
     .get(...params).total;
 }
 
@@ -1659,7 +1692,9 @@ function getRevenueByDate(range = {}) {
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   return db
     .prepare(
-      `SELECT paid_at AS date, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+      `SELECT paid_at AS date,
+              COALESCE(SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END), 0) AS total,
+              COUNT(*) AS count
        FROM payments ${clause}
        GROUP BY paid_at ORDER BY paid_at DESC`
     )
@@ -2222,7 +2257,7 @@ function createRecallReminders(asOf, createdBy) {
  * claim.
  */
 function getInsuranceClaims(status = null) {
-  const clauses = ['billing.insurance_portion > 0'];
+  const clauses = ['billing.insurance_portion > 0', 'billing.voided_at IS NULL'];
   const params = [];
   if (status === 'outstanding') {
     // Everything still owed by an insurer: not yet sent, sent and unanswered,
@@ -2256,7 +2291,7 @@ function getInsuranceClaimSummary() {
          COALESCE(SUM(billing.insurance_portion - COALESCE(billing.claim_paid_amount, 0)), 0)
            AS outstanding
        FROM billing
-       WHERE billing.insurance_portion > 0
+       WHERE billing.insurance_portion > 0 AND billing.voided_at IS NULL
          AND COALESCE(billing.claim_status, 'none') NOT IN ('paid', 'rejected')`
     )
     .get();
@@ -2587,7 +2622,9 @@ function getPendingBillingTotal() {
   // No status filter: a settled row contributes 0 by arithmetic, so this also
   // copes with rows whose stored status drifted from their numbers.
   const result = db
-    .prepare(`SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing`)
+    .prepare(
+      `SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing WHERE voided_at IS NULL`
+    )
     .get();
   return result.total || 0;
 }
@@ -2615,6 +2652,7 @@ function getAllBillingItems() {
      patients.patient_code
      FROM billing
      LEFT JOIN patients ON billing.patient_id = patients.id
+     WHERE billing.voided_at IS NULL
      ORDER BY COALESCE(billing.service_date, billing.created_at) DESC`
   ).all();
 }
@@ -2624,7 +2662,9 @@ function getBillingStats() {
   const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   
   const outstanding = db
-    .prepare(`SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing`)
+    .prepare(
+      `SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing WHERE voided_at IS NULL`
+    )
     .get();
   // Genuinely money received this month, by the date it arrived — which is
   // what the payments table now records. This used to sum charges dated this
@@ -3387,7 +3427,7 @@ function getOverdueBillingPatients(daysPastDue = 30) {
       COUNT(DISTINCT patient_id) AS patient_count,
       COALESCE(SUM(amount - COALESCE(paid_amount, 0)), 0) AS total_amount
     FROM billing
-    WHERE status != 'paid'
+    WHERE status != 'paid' AND voided_at IS NULL
       AND (
         (due_date IS NOT NULL AND due_date != '' AND due_date < date('now'))
         OR (
@@ -3709,6 +3749,146 @@ function addContactLog(entry = {}) {
   })();
 }
 
+/**
+ * Give money back to whoever paid it.
+ *
+ * Not the same as removing a payment. Removing says the payment never happened
+ * — a mistyped figure — and erases it. A refund says it did happen and then
+ * came back: both are true, the patient's history should show both, and the
+ * money leaving the till has its own date, which is the date the accounts care
+ * about.
+ *
+ * Clamped to what that payer has actually paid and not already had back, so a
+ * bill cannot be refunded twice over.
+ */
+function refundPayment(paymentId, refund = {}) {
+  const id = toNumber(paymentId);
+  return db.transaction(() => {
+    const original = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
+    if (!original) return { refunded: 0, notFound: true };
+    if (original.kind === 'refund') return { refunded: 0, alreadyRefund: true };
+
+    const { given } = db
+      .prepare(
+        `SELECT COALESCE(SUM(amount), 0) AS given FROM payments
+         WHERE refund_of = ? AND kind = 'refund'`
+      )
+      .get(id);
+    const refundable = round2(original.amount - given);
+    const requested = refund.amount === undefined ? refundable : Number(refund.amount) || 0;
+    const accepted = round2(Math.max(0, Math.min(requested, refundable)));
+
+    if (accepted > 0) {
+      db.prepare(
+        `INSERT INTO payments
+           (billing_id, patient_id, amount, paid_at, method, reference, notes, payer, kind,
+            refund_of, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'refund', ?, ?, ?)`
+      ).run(
+        original.billing_id,
+        original.patient_id,
+        accepted,
+        refund.paid_at || localDateStr(),
+        refund.method || original.method || null,
+        refund.reference || null,
+        refund.reason || refund.notes || null,
+        original.payer || 'patient',
+        id,
+        refund.created_by ? toNumber(refund.created_by) : null,
+        new Date().toISOString()
+      );
+    }
+
+    return { ...syncBillingFromPayments(original.billing_id), refunded: accepted };
+  })();
+}
+
+/** What is still refundable on one payment. */
+function refundableAmount(paymentId) {
+  const id = toNumber(paymentId);
+  const row = db
+    .prepare(
+      `SELECT p.amount - COALESCE(
+         (SELECT SUM(amount) FROM payments r WHERE r.refund_of = p.id AND r.kind = 'refund'), 0
+       ) AS refundable
+       FROM payments p WHERE p.id = ? AND p.kind = 'payment'`
+    )
+    .get(id);
+  return row ? round2(Math.max(0, row.refundable)) : 0;
+}
+
+/**
+ * Cancel a charge without destroying it.
+ *
+ * A voided bill stops counting anywhere money is counted — balances, reports,
+ * the overdue list — while staying visible with who cancelled it, when and why.
+ * Deleting would answer "it is not owed" and lose "it existed", and a clinic's
+ * financial history is not ours to erase.
+ *
+ * Money on the bill has to be dealt with first. Cancelling a charge somebody
+ * has paid, and saying nothing about their money, is how a patient ends up out
+ * of pocket with no record of it.
+ */
+function voidBillingItem(id, options = {}) {
+  const billingId = toNumber(id);
+  return db.transaction(() => {
+    const item = db.prepare('SELECT * FROM billing WHERE id = ?').get(billingId);
+    if (!item) return { voided: false, notFound: true };
+    if (item.voided_at) return { voided: false, alreadyVoided: true };
+
+    const held = round2((Number(item.paid_amount) || 0) + (Number(item.claim_paid_amount) || 0));
+    if (held > 0 && !options.refundFirst) {
+      return { voided: false, outstandingPayments: held };
+    }
+
+    if (held > 0 && options.refundFirst) {
+      const paid = db
+        .prepare("SELECT id FROM payments WHERE billing_id = ? AND kind = 'payment'")
+        .all(billingId);
+      for (const payment of paid) {
+        refundPayment(payment.id, {
+          reason: options.reason ? `Bill cancelled: ${options.reason}` : 'Bill cancelled',
+          created_by: options.created_by,
+          paid_at: options.voided_at || localDateStr()
+        });
+      }
+    }
+
+    db.prepare(
+      'UPDATE billing SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?'
+    ).run(
+      options.voided_at || new Date().toISOString(),
+      options.created_by ? toNumber(options.created_by) : null,
+      options.reason || null,
+      billingId
+    );
+
+    return { voided: true, refunded: held > 0 };
+  })();
+}
+
+/** Undo a cancellation — the charge counts again. */
+function unvoidBillingItem(id) {
+  const billingId = toNumber(id);
+  db.prepare(
+    'UPDATE billing SET voided_at = NULL, voided_by = NULL, void_reason = NULL WHERE id = ?'
+  ).run(billingId);
+  return db.prepare('SELECT * FROM billing WHERE id = ?').get(billingId);
+}
+
+/** Cancelled charges for one patient, most recently cancelled first. */
+function getVoidedBillingItems(patientId) {
+  return db
+    .prepare(
+      `SELECT billing.*, COALESCE(users.name, users.username) AS voided_by_name
+       FROM billing
+       LEFT JOIN users ON billing.voided_by = users.id
+       WHERE billing.patient_id = ? AND billing.voided_at IS NOT NULL
+       ORDER BY billing.voided_at DESC`
+    )
+    .all(toNumber(patientId));
+}
+
 /** Every attempt on one appointment, most recent first. */
 function getContactLog(appointmentId) {
   return db
@@ -3998,6 +4178,11 @@ module.exports = {
   getWaitlistCount,
   setLabRequestStatus,
   LAB_STATUSES,
+  refundPayment,
+  refundableAmount,
+  voidBillingItem,
+  unvoidBillingItem,
+  getVoidedBillingItems,
   getLabPrices,
   getLabPrice,
   setLabPrice,

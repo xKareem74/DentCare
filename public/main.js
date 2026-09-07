@@ -1812,6 +1812,32 @@ handleWrite('db-update-payment-installment', (event, id, installment) => {
   return dbModule.updatePaymentInstallment(id, installment);
 });
 
+handleWrite('db-refund-payment', (event, paymentId, refund) => {
+  if (!dbModule) return null;
+  // Who handed the money back comes from the session, like every other write.
+  return dbModule.refundPayment(paymentId, { ...refund, created_by: currentSessionUserId });
+});
+
+handleRead('db-refundable-amount', (event, paymentId) => {
+  if (!dbModule) return 0;
+  return dbModule.refundableAmount(paymentId);
+});
+
+handleWrite('db-void-billing-item', (event, id, options) => {
+  if (!dbModule) return null;
+  return dbModule.voidBillingItem(id, { ...options, created_by: currentSessionUserId });
+});
+
+handleWrite('db-unvoid-billing-item', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.unvoidBillingItem(id);
+});
+
+handleRead('db-get-voided-billing-items', (event, patientId) => {
+  if (!dbModule) return [];
+  return dbModule.getVoidedBillingItems(patientId);
+});
+
 handleWrite('db-set-lab-request-status', (event, id, status, when) => {
   if (!dbModule) return null;
   return dbModule.setLabRequestStatus(id, status, when);

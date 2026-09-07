@@ -718,6 +718,67 @@ export const deletePaymentAsync = async (id) => {
   }
 };
 
+/**
+ * Give money back. The payment stays on the record and the refund sits beside
+ * it — removing the payment instead would say it never happened.
+ */
+export const refundPaymentAsync = async (paymentId, refund = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.refundPayment(toNumber(paymentId), refund);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('refundPayment', e);
+    throw e;
+  }
+};
+
+export const refundableAmountAsync = async (paymentId) => {
+  if (!hasIPC || ipcDbAvailable === false) return 0;
+  try {
+    return (await window.electronAPI.database.refundableAmount(toNumber(paymentId))) || 0;
+  } catch (e) {
+    reportReadFailure('refundableAmount', e);
+    return 0;
+  }
+};
+
+/** Cancel a charge. It stops counting but stays on the record. */
+export const voidBillingItemAsync = async (id, options = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.voidBillingItem(toNumber(id), options);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('voidBillingItem', e);
+    throw e;
+  }
+};
+
+export const unvoidBillingItemAsync = async (id) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const result = await window.electronAPI.database.unvoidBillingItem(toNumber(id));
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('unvoidBillingItem', e);
+    throw e;
+  }
+};
+
+export const getVoidedBillingItemsAsync = async (patientId) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (await window.electronAPI.database.getVoidedBillingItems(toNumber(patientId))) || [];
+  } catch (e) {
+    reportReadFailure('getVoidedBillingItems', e);
+    return [];
+  }
+};
+
 /** Move a lab request along. The date of that step is stamped for you. */
 export const setLabRequestStatusAsync = async (id, status, when = null) => {
   if (!hasIPC || ipcDbAvailable === false) return null;

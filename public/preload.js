@@ -408,6 +408,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('db-add-payment-installment', installment),
     updatePaymentInstallment: (id, installment) =>
       ipcRenderer.invoke('db-update-payment-installment', id, installment),
+    refundPayment: (paymentId, refund) => ipcRenderer.invoke('db-refund-payment', paymentId, refund),
+    refundableAmount: (paymentId) => ipcRenderer.invoke('db-refundable-amount', paymentId),
+    voidBillingItem: (id, options) => ipcRenderer.invoke('db-void-billing-item', id, options),
+    unvoidBillingItem: (id) => ipcRenderer.invoke('db-unvoid-billing-item', id),
+    getVoidedBillingItems: (patientId) =>
+      ipcRenderer.invoke('db-get-voided-billing-items', patientId),
     setLabRequestStatus: (id, status, when) =>
       ipcRenderer.invoke('db-set-lab-request-status', id, status, when),
     getLabPrices: (labId) => ipcRenderer.invoke('db-get-lab-prices', labId),

@@ -10,6 +10,7 @@ import {
   outstanding as outstandingFor,
 } from '../../../public/billing-math';
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -29,6 +30,8 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import DeleteIcon from '@mui/icons-material/Delete';
+import UndoIcon from '@mui/icons-material/Undo';
+import BlockIcon from '@mui/icons-material/Block';
 import EditIcon from '@mui/icons-material/Edit';
 import PaymentIcon from '@mui/icons-material/Payment';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -48,6 +51,8 @@ import {
   recordPayment,
   getPaymentsAsync,
   deletePaymentAsync,
+  refundPaymentAsync,
+  voidBillingItemAsync,
   getPatientByIdAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -167,7 +172,12 @@ function Billing({ patientId }) {
   const [openHistory, setOpenHistory] = useState(null);
   const [payments, setPayments] = useState([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
-  const [refundDialog, setRefundDialog] = useState({ open: false, payment: null });
+  const [removeDialog, setRemoveDialog] = useState({ open: false, payment: null });
+  const [refundTarget, setRefundTarget] = useState(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [voidTarget, setVoidTarget] = useState(null);
+  const [voidReason, setVoidReason] = useState('');
   const [patientInsurance, setPatientInsurance] = useState(null);
 
   const loadItems = React.useCallback(async () => {
@@ -195,9 +205,39 @@ function Billing({ patientId }) {
     loadPayments(item.id);
   };
 
+  const submitRefund = async () => {
+    const payment = refundTarget;
+    setRefundTarget(null);
+    if (!payment) return;
+    await refundPaymentAsync(payment.id, {
+      amount: parseFloat(refundAmount) || 0,
+      reason: refundReason.trim() || null,
+      paid_at: today,
+    });
+    await Promise.all([loadItems(), loadPlans(), loadPayments(payment.billing_id)]);
+  };
+
+  // Cancelling a charge somebody has paid needs the money dealt with, or the
+  // patient is out of pocket with nothing on the record to show it.
+  const submitVoid = async (refundFirst) => {
+    const item = voidTarget;
+    setVoidTarget(null);
+    if (!item) return;
+    const result = await voidBillingItemAsync(item.id, {
+      reason: voidReason.trim() || null,
+      refundFirst,
+    });
+    if (result && result.outstandingPayments) {
+      // Money is held against it, so ask again with that fact on the screen.
+      setVoidTarget({ ...item, _held: result.outstandingPayments });
+      return;
+    }
+    await Promise.all([loadItems(), loadPlans()]);
+  };
+
   const handleDeletePayment = async () => {
-    const { payment } = refundDialog;
-    setRefundDialog({ open: false, payment: null });
+    const { payment } = removeDialog;
+    setRemoveDialog({ open: false, payment: null });
     if (!payment) return;
     await deletePaymentAsync(payment.id);
     await Promise.all([loadItems(), loadPlans(), loadPayments(payment.billing_id)]);
@@ -572,6 +612,22 @@ function Billing({ patientId }) {
                             <PrintIcon sx={{ fontSize: 18 }} />
                           </IconButton>
                         </Tooltip>
+                        <Tooltip title="Cancel this charge">
+                          <IconButton
+                            size="small"
+                            onClick={() => {
+                              setVoidTarget(item);
+                              setVoidReason('');
+                            }}
+                            sx={{
+                              bgcolor: 'warning.soft',
+                              color: 'warning.dark',
+                              '&:hover': { bgcolor: 'warning.softBorder' },
+                            }}
+                          >
+                            <BlockIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Delete">
                           <IconButton
                             size="small"
@@ -618,10 +674,31 @@ function Billing({ patientId }) {
                             spacing={1.5}
                             sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}
                           >
-                            <Typography variant="body2" fontWeight={700} sx={{ minWidth: 90 }}>
+                            <Typography
+                              variant="body2"
+                              fontWeight={700}
+                              sx={{
+                                minWidth: 90,
+                                color: p.kind === 'refund' ? 'error.main' : undefined,
+                              }}
+                            >
+                              {p.kind === 'refund' ? '− ' : ''}
                               {currencySymbol()}
                               {parseFloat(p.amount || 0).toFixed(2)}
                             </Typography>
+                            {p.kind === 'refund' && (
+                              <Chip
+                                label="Refunded"
+                                size="small"
+                                sx={{
+                                  height: 18,
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  bgcolor: 'error.soft',
+                                  color: 'error.dark',
+                                }}
+                              />
+                            )}
                             <Typography variant="caption" color="text.secondary">
                               {formatDate(p.paid_at)}
                             </Typography>
@@ -648,10 +725,31 @@ function Billing({ patientId }) {
                                 Taken by {p.taken_by}
                               </Typography>
                             )}
-                            <Tooltip title="Remove this payment">
+                            {p.kind !== 'refund' && (
+                              <Tooltip title="Money went back to the patient">
+                                <IconButton
+                                  size="small"
+                                  onClick={() => {
+                                    setRefundTarget(p);
+                                    setRefundAmount(String(p.amount));
+                                    setRefundReason('');
+                                  }}
+                                  sx={{ color: 'warning.dark' }}
+                                >
+                                  <UndoIcon sx={{ fontSize: 16 }} />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                            <Tooltip
+                              title={
+                                p.kind === 'refund'
+                                  ? 'Remove this refund — it was never given'
+                                  : 'Remove — this payment was never taken'
+                              }
+                            >
                               <IconButton
                                 size="small"
-                                onClick={() => setRefundDialog({ open: true, payment: p })}
+                                onClick={() => setRemoveDialog({ open: true, payment: p })}
                                 sx={{ color: 'error.main' }}
                               >
                                 <DeleteIcon sx={{ fontSize: 16 }} />
@@ -840,22 +938,121 @@ function Billing({ patientId }) {
       />
 
       <ConfirmDialog
-        open={refundDialog.open}
-        onClose={() => setRefundDialog({ open: false, payment: null })}
+        open={removeDialog.open}
+        onClose={() => setRemoveDialog({ open: false, payment: null })}
         onConfirm={handleDeletePayment}
         title="Remove this payment?"
         message={
-          refundDialog.payment
-            ? `Remove the ${currencySymbol()}${parseFloat(refundDialog.payment.amount || 0).toFixed(
+          removeDialog.payment
+            ? `Remove the ${currencySymbol()}${parseFloat(removeDialog.payment.amount || 0).toFixed(
                 2
               )} payment taken on ${formatDate(
-                refundDialog.payment.paid_at
+                removeDialog.payment.paid_at
               )}? The charge goes back to owing that amount. Use this to correct a mistake, not to record a refund.`
             : ''
         }
         confirmText="Remove"
         variant="danger"
       />
+
+      {/* A refund is not a correction: the payment happened, and this records
+          that the money went back out. Both stay on the patient's record. */}
+      <Dialog
+        open={Boolean(refundTarget)}
+        onClose={() => setRefundTarget(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>Give money back</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {refundTarget &&
+              `${currencySymbol()}${parseFloat(refundTarget.amount || 0).toFixed(
+                2
+              )} was taken on ${formatDate(refundTarget.paid_at)}. Recording a refund keeps that
+               payment on the record and adds the money going back out.`}
+          </Typography>
+          <Stack spacing={2}>
+            <TextField
+              label="Amount to give back"
+              type="number"
+              value={refundAmount}
+              onChange={(e) => setRefundAmount(e.target.value)}
+              fullWidth
+              InputProps={{
+                startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
+              }}
+              helperText="Part of it is fine — the rest stays paid"
+            />
+            <TextField
+              label="Reason"
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              fullWidth
+              placeholder="Treatment cancelled, patient unhappy…"
+            />
+          </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: 'block' }}>
+            The charge goes back to owing this amount, unless you cancel it too.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button onClick={() => setRefundTarget(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={submitRefund}
+            disabled={!refundAmount || parseFloat(refundAmount) <= 0}
+          >
+            Record refund
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Cancelling keeps the charge on file — it stops counting, it does not
+          disappear. */}
+      <Dialog
+        open={Boolean(voidTarget)}
+        onClose={() => setVoidTarget(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>Cancel this charge?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {voidTarget?.description} — {currencySymbol()}
+            {parseFloat(voidTarget?.amount || 0).toFixed(2)}
+          </Typography>
+          {voidTarget?._held > 0 && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {currencySymbol()}
+              {parseFloat(voidTarget._held).toFixed(2)} has been paid against this charge. Cancel
+              and give it back, or deal with the money first.
+            </Alert>
+          )}
+          <TextField
+            label="Reason"
+            value={voidReason}
+            onChange={(e) => setVoidReason(e.target.value)}
+            fullWidth
+            placeholder="Charged in error, work not done…"
+          />
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: 'block' }}>
+            It stops counting towards what the patient owes and drops out of reports, but stays on
+            file with who cancelled it and why.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button onClick={() => setVoidTarget(null)}>Keep it</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={() => submitVoid(Boolean(voidTarget?._held))}
+          >
+            {voidTarget?._held > 0 ? 'Cancel and refund' : 'Cancel charge'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </motion.div>
   );
 }

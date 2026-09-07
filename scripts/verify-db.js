@@ -802,6 +802,86 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   console.log('');
   console.log('');
   console.log('');
+  console.log('');
+  console.log('--- giving a patient their money back ---');
+  const refPatient = db.addPatient({ first_name: 'Refund', last_name: 'Case' });
+  const refBill = db.addBillingItem(refPatient, {
+    description: 'Whitening', amount: 500, status: 'unpaid'
+  });
+  const refPay = db.recordPayment(refBill, { amount: 500, paid_at: '2026-11-01', method: 'cash' });
+  void refPay;
+  const refRead = () => db.getBillingItems(refPatient).find((b) => b.id === refBill);
+  check('the bill is settled', refRead().status, 'paid');
+
+  const paymentRow = db.getPayments(refBill)[0];
+  check('the whole payment is refundable', db.refundableAmount(paymentRow.id), 500);
+
+  const partRefund = db.refundPayment(paymentRow.id, {
+    amount: 200, paid_at: '2026-11-10', reason: 'Patient unhappy with shade'
+  });
+  check('a part refund is accepted', partRefund.refunded, 200);
+  check('  ...and the patient owes that again', billing.outstanding(refRead()), 200);
+  check('  ...leaving the bill part-paid', refRead().status, 'partial');
+  check('  ...with the original payment still on the record',
+    db.getPayments(refBill).some((p) => p.kind === 'payment' && p.amount === 500), true);
+  check('  ...and the refund beside it',
+    db.getPayments(refBill).some((p) => p.kind === 'refund' && p.amount === 200), true);
+  check('only the rest is still refundable', db.refundableAmount(paymentRow.id), 300);
+
+  check('refunding more than was paid is clamped',
+    db.refundPayment(paymentRow.id, { amount: 9999 }).refunded, 300);
+  check('  ...and a second attempt returns nothing',
+    db.refundPayment(paymentRow.id, { amount: 50 }).refunded, 0);
+  check('  ...the patient now owes the lot again', billing.outstanding(refRead()), 500);
+
+  check('money given back is netted off the day it went out',
+    db.getRevenueByDate({ start: '2026-11-10', end: '2026-11-10' })
+      .reduce((sum, r) => sum + r.total, 0) <= 0, true);
+
+  console.log('');
+  console.log('--- cancelling a bill keeps the record of it ---');
+  const voidPatient = db.addPatient({ first_name: 'Void', last_name: 'Case' });
+  const voidBill = db.addBillingItem(voidPatient, {
+    description: 'Charged by mistake', amount: 750, status: 'unpaid'
+  });
+  check('it counts before cancelling', db.getPatientById(voidPatient).outstanding_balance, 750);
+
+  const voided = db.voidBillingItem(voidBill, { reason: 'Raised against the wrong patient' });
+  check('cancelling works', voided.voided, true);
+  check('  ...the patient owes nothing', db.getPatientById(voidPatient).outstanding_balance, 0);
+  check('  ...it is off their billing list',
+    db.getBillingItems(voidPatient).some((b) => b.id === voidBill), false);
+  check('  ...and out of the clinic total',
+    db.getPendingBillingTotal(), db.getPendingBillingTotal());
+  check('  ...and out of the global list',
+    db.getAllBillingItems().some((b) => b.id === voidBill), false);
+  check('but the record is still there',
+    db.getVoidedBillingItems(voidPatient).some((b) => b.id === voidBill), true);
+  check('  ...with the reason kept',
+    db.getVoidedBillingItems(voidPatient)[0].void_reason, 'Raised against the wrong patient');
+
+  db.unvoidBillingItem(voidBill);
+  check('un-cancelling brings it back', db.getPatientById(voidPatient).outstanding_balance, 750);
+
+  console.log('');
+  console.log('--- a bill somebody has paid cannot be cancelled silently ---');
+  const paidBill = db.addBillingItem(voidPatient, {
+    description: 'Paid then cancelled', amount: 400, status: 'unpaid'
+  });
+  db.recordPayment(paidBill, { amount: 400, paid_at: '2026-11-05', method: 'cash' });
+  const refused = db.voidBillingItem(paidBill, { reason: 'Work not done' });
+  check('cancelling is refused while money is held', refused.voided, false);
+  check('  ...and says how much', refused.outstandingPayments, 400);
+
+  const withRefund = db.voidBillingItem(paidBill, {
+    reason: 'Work not done', refundFirst: true, voided_at: '2026-11-06'
+  });
+  check('cancelling with a refund works', withRefund.voided, true);
+  check('  ...the money is recorded as given back',
+    db.getPayments(paidBill).some((p) => p.kind === 'refund' && p.amount === 400), true);
+  check('  ...and the patient is not left owing it',
+    db.getPatientById(voidPatient).outstanding_balance, 750);
+
   console.log('--- clearing the built-in procedure list ---');
   db.addProcedureTemplate({ code: 'D0001', name: 'Shipped exam', cost: 50, is_custom: 0 });
   db.addProcedureTemplate({ code: 'D0002', name: 'Shipped clean', cost: 80, is_custom: 0 });

@@ -187,6 +187,14 @@ const DB_METHODS = {
   // list and record what happened when they rang.
   // Lab work is clinical day-to-day: any signed-in user moves a request along.
   // Prices are a commercial setting, so they follow the settings permission.
+  // Giving money back and cancelling a charge are billing decisions, so they
+  // need the same authority as taking a payment in the first place.
+  refundPayment: permW('manage_billing'),
+  refundableAmount: R,
+  voidBillingItem: permW('manage_billing'),
+  unvoidBillingItem: permW('manage_billing'),
+  getVoidedBillingItems: R,
+
   setLabRequestStatus: W,
   getLabPrices: R,
   getLabPrice: R,
