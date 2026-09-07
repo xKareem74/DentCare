@@ -799,6 +799,85 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     { channel: 'other', outcome: 'no_answer' });
   check('  ...and it still logged', junk.logged, true);
 
+  console.log('');
+  console.log("--- a patient owes their own portion, not the insurer's ---");
+  const insPatient = db.addPatient({
+    first_name: 'Insured', last_name: 'Person',
+    insurer_name: 'BlueCare', policy_number: 'BC-1', coverage_percent: 70
+  });
+  const insBill = db.addBillingItem(insPatient, {
+    description: 'Crown', amount: 1000, status: 'unpaid',
+    insurance_portion: 700, patient_portion: 300
+  });
+
+  const readBill = () => db.getBillingItems(insPatient).find((b) => b.id === insBill);
+  check('the patient owes only their share', billing.outstanding(readBill()), 300);
+  check('  ...not the whole charge', billing.netAmount(readBill()), 1000);
+  check('the insurer owes theirs', billing.insurerOutstanding(readBill()), 700);
+
+  db.recordPayment(insBill, { amount: 300, paid_at: todayStr, method: 'cash' });
+  check('the patient paying their share settles them', billing.outstanding(readBill()), 0);
+  check('  ...and the bill reads paid for reception', readBill().status, 'paid');
+  check('  ...while the insurer still owes', billing.insurerOutstanding(readBill()), 700);
+
+  check('a patient cannot overpay into the insurer share',
+    db.recordPayment(insBill, { amount: 500, paid_at: todayStr }).accepted, 0);
+
+  db.updateClaimStatus(insBill, 'submitted');
+  check('submitting does not move money', billing.insurerOutstanding(readBill()), 700);
+
+  db.updateClaimStatus(insBill, 'paid');
+  check('settling the claim clears what the insurer owed',
+    billing.insurerOutstanding(readBill()), 0);
+  check('  ...and records it as a real payment',
+    db.getPayments(insBill).filter((p) => p.payer === 'insurer').length, 1);
+  check("  ...for the insurer's share", readBill().claim_paid_amount, 700);
+  check('  ...which counts as money received that day',
+    db.getRevenueByDate({ start: todayStr, end: todayStr })
+      .reduce((sum, r) => sum + r.total, 0) >= 700, true);
+  check('  ...without touching what the patient paid', readBill().paid_amount, 300);
+
+  db.updateClaimStatus(insBill, 'none');
+  check('clearing the claim takes the insurer money back off',
+    readBill().claim_paid_amount, 0);
+  check('  ...and removes its payment row',
+    db.getPayments(insBill).filter((p) => p.payer === 'insurer').length, 0);
+  check('  ...leaving the patient side alone', readBill().paid_amount, 300);
+
+  console.log('');
+  console.log('--- a bill with no insurer behaves exactly as before ---');
+  const plainPatient = db.addPatient({ first_name: 'Self', last_name: 'Funded' });
+  const plainBill = db.addBillingItem(plainPatient, {
+    description: 'Filling', amount: 400, discount: 50, status: 'unpaid'
+  });
+  const readPlain = () => db.getBillingItems(plainPatient).find((b) => b.id === plainBill);
+  check('they owe the whole net charge', billing.outstanding(readPlain()), 350);
+  db.recordPayment(plainBill, { amount: 350, paid_at: todayStr, method: 'cash' });
+  check('  ...and settling clears it', readPlain().status, 'paid');
+
+  console.log('');
+  console.log('--- the SQL and the JS agree on the patient share ---');
+  // outstanding_balance is computed in SQL by getPatients/getPatientById; the
+  // totals are the JS path over the same rows. They must not disagree.
+  check('one insured patient, SQL and JS',
+    db.getPatientById(insPatient).outstanding_balance,
+    billing.totalOutstanding(db.getBillingItems(insPatient)));
+  check('  ...and the insured patient owes only their share',
+    db.getPatientById(insPatient).outstanding_balance, 0);
+
+  check('one self-funding patient, SQL and JS',
+    db.getPatientById(plainPatient).outstanding_balance,
+    billing.totalOutstanding(db.getBillingItems(plainPatient)));
+
+  // A split left behind by an edited amount must not invent a debt.
+  const staleBill = db.addBillingItem(plainPatient, {
+    description: 'Reduced later', amount: 100, status: 'unpaid',
+    insurance_portion: 700, patient_portion: 300
+  });
+  const stale = db.getBillingItems(plainPatient).find((b) => b.id === staleBill);
+  check('a stale split cannot exceed what the line is worth', billing.outstanding(stale), 100);
+  check('  ...nor can the insurer share', billing.insurerShare(stale), 100);
+
   console.log('\n--- money is reported on the day it arrived, not the day it was charged ---');
   const revPatient = db.addPatient({ first_name: 'Late', last_name: 'Payer' });
   const marchBill = db.addBillingItem(revPatient, {

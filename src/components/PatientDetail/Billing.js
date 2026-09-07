@@ -5,6 +5,8 @@ import {
   totalBilled as sumBilled,
   totalCollected as sumCollected,
   totalOutstanding as sumOutstanding,
+  totalInsurerOutstanding as sumInsurerOutstanding,
+  insurerOutstanding as insurerOutstandingFor,
   outstanding as outstandingFor,
 } from '../../../public/billing-math';
 import {
@@ -83,6 +85,11 @@ function SummaryBar({ items }) {
   const outstanding = sumOutstanding(items);
   const overdueCount = items.filter(isOverdue).length;
 
+  // Two debts, shown as two. "Outstanding" used to mean the whole unpaid charge
+  // including the insurer's share, so reception chased patients for money that
+  // was never theirs.
+  const insurerOwes = sumInsurerOutstanding(items);
+
   const stats = [
     {
       label: 'Total Billed',
@@ -95,15 +102,21 @@ function SummaryBar({ items }) {
       color: '#059669',
     },
     {
-      label: 'Outstanding',
+      label: 'Patient Owes',
       value: `${currencySymbol()}${outstanding.toFixed(2)}`,
       color: '#d97706',
     },
-    {
-      label: 'Overdue Items',
-      value: overdueCount,
-      color: overdueCount > 0 ? '#be123c' : 'text.disabled',
-    },
+    insurerOwes > 0
+      ? {
+          label: 'Insurer Owes',
+          value: `${currencySymbol()}${insurerOwes.toFixed(2)}`,
+          color: '#6366f1',
+        }
+      : {
+          label: 'Overdue Items',
+          value: overdueCount,
+          color: overdueCount > 0 ? '#be123c' : 'text.disabled',
+        },
   ];
 
   return (
@@ -745,12 +758,19 @@ function Billing({ patientId }) {
             )}
             <Box sx={{ p: 2, bgcolor: 'warning.softBorder', borderRadius: 2 }}>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                Remaining Balance
+                Patient still owes
               </Typography>
               <Typography variant="h5" fontWeight={700} color="#b45309">
                 {currencySymbol()}
                 {outstandingFor(selectedItem || {}).toFixed(2)}
               </Typography>
+              {insurerOutstandingFor(selectedItem || {}) > 0 && (
+                <Typography variant="caption" color="text.secondary">
+                  The insurer still owes {currencySymbol()}
+                  {insurerOutstandingFor(selectedItem || {}).toFixed(2)} on this charge — record
+                  that against the claim, not here.
+                </Typography>
+              )}
             </Box>
             <TextField
               label="Payment Amount"

@@ -44,14 +44,47 @@ function netAmount(item) {
   return round2(Math.max(0, num(item.amount) - num(item.discount)));
 }
 
-/** Money received against this line, never counted above its net value. */
-function collected(item) {
-  return round2(Math.min(num(item.paid_amount), netAmount(item)));
+/**
+ * What the patient themselves owes on this line.
+ *
+ * Where an insurer covers part of a charge, the patient owes their portion and
+ * nothing more. This was the whole of "insurance is a mess": the split was
+ * recorded on the row and then ignored, so a 1000 charge split 700/300 showed
+ * the patient owing 1000, and settling the claim moved nothing.
+ *
+ * A line with no insurer share behaves exactly as before.
+ */
+function patientShare(item) {
+  const net = netAmount(item);
+  if (num(item.insurance_portion) <= 0) return net;
+  // The recorded portion, but never more than the line is worth — a stale split
+  // left behind by an edited amount must not invent a debt.
+  return round2(Math.min(Math.max(0, num(item.patient_portion)), net));
 }
 
-/** Still owed on this line. Never negative. */
+/** What the insurer owes on this line, likewise capped at its value. */
+function insurerShare(item) {
+  return round2(Math.min(Math.max(0, num(item.insurance_portion)), netAmount(item)));
+}
+
+/** Money received from the patient, never counted above their share. */
+function collected(item) {
+  return round2(Math.min(num(item.paid_amount), patientShare(item)));
+}
+
+/** Still owed by the patient. Never negative. */
 function outstanding(item) {
-  return round2(Math.max(0, netAmount(item) - num(item.paid_amount)));
+  return round2(Math.max(0, patientShare(item) - num(item.paid_amount)));
+}
+
+/** Money received from the insurer against this line. */
+function insurerCollected(item) {
+  return round2(Math.min(num(item.claim_paid_amount), insurerShare(item)));
+}
+
+/** Still owed by the insurer. */
+function insurerOutstanding(item) {
+  return round2(Math.max(0, insurerShare(item) - num(item.claim_paid_amount)));
 }
 
 /**
@@ -60,9 +93,12 @@ function outstanding(item) {
  * discounted) counts as paid.
  */
 function statusFor(item) {
-  const net = netAmount(item);
+  // The patient's own status. What the insurer still owes is a separate
+  // question with its own claim status, and mixing the two left bills looking
+  // unpaid to reception when the patient had settled up and gone home.
+  const share = patientShare(item);
   const paid = round2(num(item.paid_amount));
-  if (net <= 0 || paid >= net) return 'paid';
+  if (share <= 0 || paid >= share) return 'paid';
   if (paid > 0) return 'partial';
   return 'unpaid';
 }
@@ -96,12 +132,23 @@ function totalBilled(items) {
   return round2((items || []).reduce((sum, item) => sum + netAmount(item), 0));
 }
 
+/** Sum of what insurers still owe across rows already in memory. */
+function totalInsurerOutstanding(items) {
+  return round2((items || []).reduce((sum, item) => sum + insurerOutstanding(item), 0));
+}
+
 // --- SQL mirrors --------------------------------------------------------
 // MAX/MIN with two arguments are SQLite's scalar forms, so these compose
 // inside SUM() correctly.
 const SQL_NET = 'MAX(0, COALESCE(amount, 0) - COALESCE(discount, 0))';
-const SQL_OUTSTANDING = `MAX(0, ${SQL_NET} - COALESCE(paid_amount, 0))`;
-const SQL_COLLECTED = `MIN(COALESCE(paid_amount, 0), ${SQL_NET})`;
+// The patient's own share: their portion where an insurer covers part of the
+// line, the whole net value otherwise. Must mirror patientShare() above —
+// verify-db checks the two agree on real rows.
+const SQL_PATIENT_SHARE = `CASE WHEN COALESCE(insurance_portion, 0) > 0
+       THEN MIN(MAX(0, COALESCE(patient_portion, 0)), ${SQL_NET})
+       ELSE ${SQL_NET} END`;
+const SQL_OUTSTANDING = `MAX(0, ${SQL_PATIENT_SHARE} - COALESCE(paid_amount, 0))`;
+const SQL_COLLECTED = `MIN(COALESCE(paid_amount, 0), ${SQL_PATIENT_SHARE})`;
 
 // The date a *charge* is attributed to — when the work was done. Still the
 // right field for "what did we bill in March". For "what did we take in
@@ -111,14 +158,20 @@ const SQL_CHARGE_DATE = "COALESCE(NULLIF(service_date, ''), substr(created_at, 1
 module.exports = {
   round2,
   netAmount,
+  patientShare,
+  insurerShare,
   collected,
   outstanding,
+  insurerCollected,
+  insurerOutstanding,
+  totalInsurerOutstanding,
   statusFor,
   applyPayment,
   totalOutstanding,
   totalCollected,
   totalBilled,
   SQL_NET,
+  SQL_PATIENT_SHARE,
   SQL_OUTSTANDING,
   SQL_COLLECTED,
   SQL_CHARGE_DATE

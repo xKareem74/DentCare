@@ -8,7 +8,8 @@ const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const {
   outstanding: outstandingFor,
-  applyPayment,
+  outstanding,
+  insurerOutstanding,
   statusFor,
   round2,
   SQL_OUTSTANDING,
@@ -789,6 +790,16 @@ function migrateSchema() {
     db.prepare('ALTER TABLE patient_notes ADD COLUMN structured_data TEXT').run();
   }
 
+  // Who a payment came from. The patient's balance and the insurer's are two
+  // different debts, and without this every payment reduced the same single
+  // pot — so an insurer settling a claim appeared to pay off the patient.
+  if (!columnExists('payments', 'payer')) {
+    db.prepare("ALTER TABLE payments ADD COLUMN payer TEXT NOT NULL DEFAULT 'patient'").run();
+    // Everything recorded before this was money over the counter, except where
+    // the method says otherwise.
+    db.prepare("UPDATE payments SET payer = 'insurer' WHERE method = 'insurance'").run();
+  }
+
   // An instalment marked paid now records real money, and this is the link back
   // to the payment row it created — so deleting that payment can put the
   // instalment back to pending instead of leaving the two views disagreeing.
@@ -1435,53 +1446,80 @@ function updateBillingItem(id, updates) {
  */
 function recordPayment(billingId, payment = {}) {
   const id = toNumber(billingId);
+  const payer = payment.payer === 'insurer' ? 'insurer' : 'patient';
   return db.transaction(() => {
     const item = db
-      .prepare('SELECT id, patient_id, amount, discount, paid_amount FROM billing WHERE id = ?')
+      .prepare(
+        `SELECT id, patient_id, amount, discount, paid_amount, insurance_portion,
+                patient_portion, claim_paid_amount
+         FROM billing WHERE id = ?`
+      )
       .get(id);
     if (!item) return { accepted: 0, status: null, notFound: true };
 
-    // Clamped to what is still owed, so a double-submitted payment is accepted
-    // as zero rather than pushing the bill into credit.
-    const applied = applyPayment(item, payment.amount);
-    if (applied.accepted > 0) {
+    // Clamped to what that payer still owes, so a double-submitted payment is
+    // accepted as zero rather than pushing the bill into credit — and so an
+    // insurer cannot overpay a patient's share, or the reverse.
+    const owed = payer === 'insurer' ? insurerOutstanding(item) : outstanding(item);
+    const accepted = round2(Math.max(0, Math.min(Number(payment.amount) || 0, owed)));
+
+    if (accepted > 0) {
       db.prepare(
         `INSERT INTO payments
-           (billing_id, patient_id, amount, paid_at, method, reference, notes, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (billing_id, patient_id, amount, paid_at, method, reference, notes, payer,
+            created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         item.patient_id,
-        applied.accepted,
+        accepted,
         payment.paid_at || localDateStr(),
         payment.method || null,
         payment.reference || null,
         payment.notes || null,
+        payer,
         payment.created_by ? toNumber(payment.created_by) : null,
         new Date().toISOString()
       );
     }
 
-    return { ...syncBillingFromPayments(id), accepted: applied.accepted };
+    return { ...syncBillingFromPayments(id), accepted, payer };
   })();
 }
 
-/** Recalculate a bill's paid total and status from its payment rows. */
+/**
+ * Recalculate a bill's totals from its payment rows.
+ *
+ * Two totals now, because there are two debts: what the patient has paid
+ * towards their share, and what the insurer has paid towards theirs. Both are
+ * caches derived from the payments table — claim_paid_amount used to be typed
+ * in by hand on a separate screen, which is how a settled claim could move no
+ * money at all.
+ */
 function syncBillingFromPayments(billingId) {
   const id = toNumber(billingId);
   const item = db
-    .prepare('SELECT amount, discount FROM billing WHERE id = ?')
+    .prepare(
+      'SELECT amount, discount, insurance_portion, patient_portion FROM billing WHERE id = ?'
+    )
     .get(id);
-  if (!item) return { paid_amount: 0, status: null };
+  if (!item) return { paid_amount: 0, claim_paid_amount: 0, status: null };
 
-  const { total } = db
-    .prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE billing_id = ?')
+  const totals = db
+    .prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN payer = 'insurer' THEN amount ELSE 0 END), 0) AS insurer,
+         COALESCE(SUM(CASE WHEN payer = 'insurer' THEN 0 ELSE amount END), 0) AS patient
+       FROM payments WHERE billing_id = ?`
+    )
     .get(id);
-  const paid_amount = round2(total);
+
+  const paid_amount = round2(totals.patient);
+  const claim_paid_amount = round2(totals.insurer);
   const status = statusFor({ ...item, paid_amount });
-  db.prepare('UPDATE billing SET paid_amount = ?, status = ? WHERE id = ?')
-    .run(paid_amount, status, id);
-  return { paid_amount, status };
+  db.prepare('UPDATE billing SET paid_amount = ?, claim_paid_amount = ?, status = ? WHERE id = ?')
+    .run(paid_amount, claim_paid_amount, status, id);
+  return { paid_amount, claim_paid_amount, status };
 }
 
 function getPayments(billingId) {
@@ -2199,24 +2237,90 @@ function getInsuranceClaimSummary() {
  * asked of the user, so "submitted" always means the day it was actually sent
  * from here.
  */
+/**
+ * Move a claim along, and take the insurer's money when they pay.
+ *
+ * Marking a claim paid used to write claim_paid_amount straight onto the row —
+ * a number in a column nothing else read. The bill's balance did not move, the
+ * payments table never saw it, and revenue reports could not count it. The
+ * insurer's money is money: it goes through recordPayment like anyone else's,
+ * tagged as coming from the insurer, and claim_paid_amount becomes a cache
+ * derived from those rows rather than a figure typed on one screen.
+ */
 function updateClaimStatus(billingId, status, extra = {}) {
   const id = toNumber(billingId);
   const now = new Date().toISOString();
-  const updates = { claim_status: status, ...extra };
+  return db.transaction(() => {
+    const { claim_paid_amount: requested, ...rest } = extra;
+    const updates = { claim_status: status, ...rest };
 
-  if (status === 'submitted') {
-    updates.claim_submitted_at = extra.claim_submitted_at || now;
-    updates.claim_settled_at = null;
-  } else if (status === 'paid' || status === 'rejected') {
-    updates.claim_settled_at = extra.claim_settled_at || now;
-  } else if (status === 'none') {
-    updates.claim_submitted_at = null;
-    updates.claim_settled_at = null;
-    updates.claim_paid_amount = 0;
-  }
+    if (status === 'submitted') {
+      updates.claim_submitted_at = extra.claim_submitted_at || now;
+      updates.claim_settled_at = null;
+    } else if (status === 'paid' || status === 'rejected') {
+      updates.claim_settled_at = extra.claim_settled_at || now;
+    } else if (status === 'none') {
+      updates.claim_submitted_at = null;
+      updates.claim_settled_at = null;
+    }
 
-  updateBillingItem(id, updates);
-  return db.prepare('SELECT * FROM billing WHERE id = ?').get(id);
+    updateBillingItem(id, updates);
+
+    // Clearing a claim removes what the insurer paid towards it, so the two
+    // cannot disagree.
+    if (status === 'none') {
+      db.prepare("DELETE FROM payments WHERE billing_id = ? AND payer = 'insurer'").run(id);
+      syncBillingFromPayments(id);
+    } else {
+      // An insurer can pay part of a claim at any stage — approved and half
+      // settled is an ordinary state — so a stated amount is honoured whatever
+      // the status. Marking it paid with no amount means they paid it all.
+      const row = db
+        .prepare(
+          `SELECT COALESCE(claim_paid_amount, 0) AS paid,
+                  COALESCE(insurance_portion, 0) AS share
+           FROM billing WHERE id = ?`
+        )
+        .get(id);
+      let settled = null;
+      if (requested !== undefined && requested !== null && requested !== '') {
+        settled = Number(requested);
+      } else if (status === 'paid') {
+        settled = row.share;
+      }
+
+      if (settled !== null && Number.isFinite(settled)) {
+        const topUp = round2(settled - row.paid);
+        if (topUp > 0) {
+          recordPayment(id, {
+            amount: topUp,
+            payer: 'insurer',
+            method: 'insurance',
+            paid_at: (extra.claim_settled_at || now).slice(0, 10),
+            notes: 'Insurance claim payment',
+            created_by: extra.created_by || null
+          });
+        } else if (topUp < 0) {
+          // Corrected downwards: drop the insurer rows and re-add the new total,
+          // so the payments remain the single record of what they sent.
+          db.prepare("DELETE FROM payments WHERE billing_id = ? AND payer = 'insurer'").run(id);
+          syncBillingFromPayments(id);
+          if (settled > 0) {
+            recordPayment(id, {
+              amount: settled,
+              payer: 'insurer',
+              method: 'insurance',
+              paid_at: (extra.claim_settled_at || now).slice(0, 10),
+              notes: 'Insurance claim payment (corrected)',
+              created_by: extra.created_by || null
+            });
+          }
+        }
+      }
+    }
+
+    return db.prepare('SELECT * FROM billing WHERE id = ?').get(id);
+  })();
 }
 
 // ============================================
