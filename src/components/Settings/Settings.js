@@ -797,16 +797,29 @@ function Settings() {
         </Paper>
       </motion.div>
       {/* Sidebar + Content layout */}
-      <Box sx={{ display: 'flex', gap: 3, alignItems: 'flex-start' }}>
+      {/* Side by side on a desktop; stacked on a phone, where a fixed 220px
+          navigation column beside the content left the settings themselves
+          about a hundred pixels wide. */}
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', md: 'row' },
+          gap: 3,
+          alignItems: { xs: 'stretch', md: 'flex-start' },
+        }}
+      >
         {/* Left sidebar navigation */}
-        <motion.div variants={itemVariants} style={{ width: 220, flexShrink: 0 }}>
+        <motion.div variants={itemVariants} style={{ flexShrink: 0 }} className="settings-nav">
           <Paper
             elevation={0}
             sx={{
               borderRadius: 3,
               border: `1px solid ${colors.neutral[200]}`,
               overflow: 'hidden',
-              position: 'sticky',
+              width: { xs: '100%', md: 220 },
+              // Sticky only where there is a column for it to sit in; on a
+              // phone it is simply the first thing on the page.
+              position: { xs: 'static', md: 'sticky' },
               top: 24,
             }}
           >
@@ -824,7 +837,23 @@ function Settings() {
                 Settings
               </Typography>
             </Box>
-            <List disablePadding sx={{ px: 1, pb: 1 }}>
+            {/* Nine settings stacked vertically is most of a phone screen
+                before the first setting appears, so on narrow screens the same
+                list runs across as a scrolling row instead. */}
+            <List
+              disablePadding
+              sx={{
+                px: 1,
+                pb: 1,
+                display: { xs: 'flex', md: 'block' },
+                overflowX: { xs: 'auto', md: 'visible' },
+                gap: { xs: 0.5, md: 0 },
+                '& .MuiListItemButton-root': {
+                  flexShrink: { xs: 0, md: 1 },
+                  width: { xs: 'auto', md: '100%' },
+                },
+              }}
+            >
               {[
                 { label: 'General', icon: <SettingsIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Procedures', icon: <MedicalServicesIcon sx={{ fontSize: 20 }} /> },
@@ -864,6 +893,9 @@ function Settings() {
                     primaryTypographyProps={{
                       fontSize: 13.5,
                       fontWeight: activeTab === idx ? 700 : 500,
+                      // In the horizontal row, a wrapped label would make every
+                      // item a different height.
+                      whiteSpace: 'nowrap',
                     }}
                   />
                 </ListItemButton>

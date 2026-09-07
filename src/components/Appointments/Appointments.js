@@ -106,7 +106,13 @@ function Appointments() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [open, setOpen] = useState(false);
   const [editingAppointment, setEditingAppointment] = useState(null);
-  const [view, setView] = useState('calendar');
+  // A month grid beside a day list, or a seven-column week with the hours down
+  // the side, needs width this app does not have on a phone. The agenda is the
+  // same information as a list, so that is where a phone starts. Switching to
+  // either of the others still works for anyone who wants to.
+  const [view, setView] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 900 ? 'agenda' : 'calendar'
+  );
   const [agendaFilter, setAgendaFilter] = useState('today');
 
   // Get clinic info from context

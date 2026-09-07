@@ -417,6 +417,10 @@ const theme = createTheme({
             backgroundColor: alpha(colors.primary.main, 0.08),
             transform: 'scale(1.05)',
           },
+          // Fingers are not mouse pointers, and much of this app is small icon
+          // buttons at 34px. `pointer: coarse` picks out touch specifically, so
+          // nothing changes for someone at the desk with a mouse.
+          '@media (pointer: coarse)': { minWidth: 44, minHeight: 44 },
         },
         sizeSmall: {
           padding: 5,
@@ -426,12 +430,29 @@ const theme = createTheme({
         },
       },
     },
+    /**
+     * Dialogs fill the screen on a phone.
+     *
+     * There are 201 dialogs in the app and not one handled a small screen: each
+     * stayed a floating box with the page dimmed behind it, so a form squeezed
+     * into a narrow column with its buttons somewhere below the fold. Done here
+     * rather than as a prop in 201 places, so a dialog written tomorrow behaves
+     * too.
+     */
     MuiDialog: {
       styleOverrides: {
-        paper: {
+        paper: ({ theme: t }) => ({
           borderRadius: 20,
           boxShadow: shadows['2xl'],
-        },
+          [t.breakpoints.down('sm')]: {
+            margin: 0,
+            width: '100%',
+            maxWidth: '100%',
+            height: '100%',
+            maxHeight: '100%',
+            borderRadius: 0,
+          },
+        }),
       },
     },
     MuiDialogTitle: {
@@ -445,16 +466,24 @@ const theme = createTheme({
     },
     MuiDialogContent: {
       styleOverrides: {
-        root: {
+        root: ({ theme: t }) => ({
           padding: '20px 24px',
-        },
+          [t.breakpoints.down('sm')]: { padding: '16px' },
+        }),
       },
     },
     MuiDialogActions: {
       styleOverrides: {
-        root: {
+        root: ({ theme: t }) => ({
           padding: '8px 24px 16px',
-        },
+          [t.breakpoints.down('sm')]: {
+            // Thumbs reach the bottom of a phone, not the middle, and a row of
+            // small buttons is the easiest thing to mis-tap.
+            padding: 16,
+            gap: 8,
+            '& .MuiButton-root': { flex: 1, minHeight: 44 },
+          },
+        }),
       },
     },
     MuiChip: {
@@ -494,6 +523,17 @@ const theme = createTheme({
             background: colors.info[50],
             color: colors.info.dark,
           },
+        },
+      },
+    },
+    MuiTableContainer: {
+      styleOverrides: {
+        // Ten screens show tables of five or six columns. On a phone they were
+        // cut off at the edge with nothing to say more existed; the table now
+        // scrolls sideways inside its card while the page itself does not.
+        root: {
+          overflowX: 'auto',
+          WebkitOverflowScrolling: 'touch',
         },
       },
     },
@@ -609,6 +649,9 @@ const theme = createTheme({
     },
     MuiTabs: {
       styleOverrides: {
+        // A tab row wider than the screen was cropped, so the last tabs could
+        // not be reached at all on a phone.
+        root: { '& .MuiTabs-scroller': { overflowX: 'auto !important' } },
         indicator: {
           height: 3,
           borderRadius: '3px 3px 0 0',
