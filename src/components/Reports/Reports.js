@@ -74,6 +74,7 @@ import {
 } from '../../services/database';
 import ChartCard from './ChartCard';
 import { useDataSync } from '../../hooks/useDataSync';
+import DateField from '../Common/DateField';
 
 // Date range presets
 const datePresets = [
@@ -869,8 +870,7 @@ function Reports() {
 
             {datePreset === 'custom' && (
               <Stack direction="row" spacing={1} alignItems="center">
-                <TextField
-                  type="date"
+                <DateField
                   size="small"
                   value={customDateRange.start}
                   onChange={(e) =>
@@ -882,8 +882,7 @@ function Reports() {
                 <Typography variant="body2" color="text.secondary">
                   to
                 </Typography>
-                <TextField
-                  type="date"
+                <DateField
                   size="small"
                   value={customDateRange.end}
                   onChange={(e) => setCustomDateRange({ ...customDateRange, end: e.target.value })}
@@ -1630,8 +1629,7 @@ function Reports() {
 
               {summaryMode === 'custom' && (
                 <Stack direction="row" spacing={1} alignItems="center">
-                  <TextField
-                    type="date"
+                  <DateField
                     size="small"
                     value={summaryCustomRange.start}
                     onChange={(e) =>
@@ -1643,8 +1641,7 @@ function Reports() {
                   <Typography variant="body2" color="text.secondary">
                     to
                   </Typography>
-                  <TextField
-                    type="date"
+                  <DateField
                     size="small"
                     value={summaryCustomRange.end}
                     onChange={(e) =>

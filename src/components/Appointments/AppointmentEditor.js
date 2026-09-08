@@ -54,6 +54,7 @@ import { validateRequired } from '../../utils/validation';
 import { procedureCategories } from '../../data/procedures';
 import { useDataSync } from '../../hooks/useDataSync';
 import TimeSlotGrid, { getTimeLabel } from '../Common/TimeSlotGrid';
+import DateField from '../Common/DateField';
 
 // Section header component
 const SectionHeader = ({ icon: Icon, label }) => (
@@ -680,9 +681,8 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               <SectionHeader icon={AccessTimeIcon} label="Schedule" />
               <Stack spacing={2}>
                 <Stack direction="row" spacing={2}>
-                  <TextField
+                  <DateField
                     label="Date"
-                    type="date"
                     value={form.appointment_date}
                     onChange={(e) => setForm({ ...form, appointment_date: e.target.value })}
                     InputLabelProps={{ shrink: true }}
@@ -960,9 +960,8 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                         <Typography variant="caption" color="text.secondary">
                           Or set an end date:
                         </Typography>
-                        <TextField
+                        <DateField
                           label="End Date (optional)"
-                          type="date"
                           size="small"
                           value={form.recurrence_end_date}
                           onChange={(e) =>

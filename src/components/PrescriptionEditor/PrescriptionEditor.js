@@ -32,6 +32,7 @@ import {
   deletePrescriptionTemplate,
 } from '../../services/database';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
+import DateField from '../Common/DateField';
 
 // Common dental medications database
 const commonMedications = [
@@ -464,8 +465,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
               {isEditMode ? 'Update medication details' : 'Add one or more medications'}
             </Typography>
           </Box>
-          <TextField
-            type="date"
+          <DateField
             label="Prescription Date"
             size="small"
             value={prescriptionDate}

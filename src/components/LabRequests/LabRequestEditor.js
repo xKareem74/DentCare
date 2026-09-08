@@ -21,6 +21,7 @@ import { format, addDays } from 'date-fns';
 import PatientPicker from '../Common/PatientPicker';
 
 import { getLabPriceAsync } from '../../services/database';
+import DateField from '../Common/DateField';
 
 // Exported so the price list offers exactly the kinds of work a request can
 // name — two lists that drift apart would price work nobody can order.
@@ -294,9 +295,8 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
               </FormControl>
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField
+              <DateField
                 label="Due Date"
-                type="date"
                 value={form.due_date}
                 onChange={handleChange('due_date')}
                 InputLabelProps={{ shrink: true }}

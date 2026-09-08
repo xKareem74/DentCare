@@ -38,6 +38,7 @@ import ScheduleIcon from '@mui/icons-material/Schedule';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { colors, gradients } from '../../theme';
 import { payInstallmentAsync, unpayInstallmentAsync } from '../../services/database';
+import DateField from '../Common/DateField';
 
 // Check for IPC availability
 const hasIPC = typeof window !== 'undefined' && window.electronAPI?.database;
@@ -365,10 +366,9 @@ function PaymentPlanEditor({
                 </Select>
               </FormControl>
 
-              <TextField
+              <DateField
                 fullWidth
                 label="First Payment Date"
-                type="date"
                 value={formData.start_date}
                 onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
                 error={!!errors.start_date}

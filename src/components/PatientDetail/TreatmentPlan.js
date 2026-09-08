@@ -74,6 +74,7 @@ import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import TeethPickerDialog from '../Common/TeethPickerDialog';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import DateField from '../Common/DateField';
 
 const statusConfig = {
   pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
@@ -1383,9 +1384,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
             <Grid container spacing={2}>
               <Grid size={6}>
-                <TextField
+                <DateField
                   label="Planned Date"
-                  type="date"
                   InputLabelProps={{ shrink: true }}
                   value={stepForm.planned_date}
                   onChange={(e) => setStepForm({ ...stepForm, planned_date: e.target.value })}
@@ -1560,9 +1560,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
             <Grid container spacing={2}>
               <Grid size={6}>
-                <TextField
+                <DateField
                   label="Date Performed"
-                  type="date"
                   InputLabelProps={{ shrink: true }}
                   value={procedureForm.date_performed}
                   onChange={(e) =>

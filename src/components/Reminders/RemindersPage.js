@@ -49,6 +49,7 @@ import {
 } from '../../services/database';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
+import DateField from '../Common/DateField';
 
 const REMINDER_TYPES = [
   { value: 'call', label: 'Call Patient', icon: '📞', color: '#3b82f6' },
@@ -788,9 +789,8 @@ export default function RemindersPage() {
                 })}
               </Stack>
               <Stack direction="row" spacing={1.5}>
-                <TextField
+                <DateField
                   label="Date"
-                  type="date"
                   size="small"
                   value={form.due_date}
                   onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}

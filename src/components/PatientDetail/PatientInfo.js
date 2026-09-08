@@ -41,6 +41,7 @@ import MedicalAlertBanner, {
   hasMedicalAlerts,
   parseAlertList,
 } from '../Common/MedicalAlertBanner';
+import DateField from '../Common/DateField';
 
 // How often this patient should be seen. Blank means "whatever the clinic
 // default is", which is what almost everyone should be on; the override exists
@@ -425,9 +426,8 @@ function PatientInfo({ patient, onUpdated }) {
                 size="small"
               />
             </Stack>
-            <TextField
+            <DateField
               label="Date of Birth"
-              type="date"
               InputLabelProps={{ shrink: true }}
               value={form.dob || ''}
               onChange={(event) => setForm({ ...form, dob: event.target.value })}

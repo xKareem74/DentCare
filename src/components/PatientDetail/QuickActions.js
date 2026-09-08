@@ -43,6 +43,7 @@ import TeethPickerDialog from '../Common/TeethPickerDialog';
 import { syncChartForPlan } from '../../services/chartSync';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 import TimeSlotGrid from '../Common/TimeSlotGrid';
+import DateField from '../Common/DateField';
 
 const quickActionItems = [
   {
@@ -342,9 +343,8 @@ function QuickActions({ patient, onActionComplete }) {
               </Alert>
             )}
             <Stack direction="row" spacing={2}>
-              <TextField
+              <DateField
                 label="Date"
-                type="date"
                 InputLabelProps={{ shrink: true }}
                 value={appointmentForm.date}
                 onChange={(e) => setAppointmentForm({ ...appointmentForm, date: e.target.value })}
@@ -551,9 +551,8 @@ function QuickActions({ patient, onActionComplete }) {
             />
 
             <Stack direction="row" spacing={2}>
-              <TextField
+              <DateField
                 label="Date Performed"
-                type="date"
                 InputLabelProps={{ shrink: true }}
                 value={procedureForm.date_performed}
                 onChange={(e) =>
@@ -660,9 +659,8 @@ function QuickActions({ patient, onActionComplete }) {
               />
             </Stack>
             <Stack direction="row" spacing={2}>
-              <TextField
+              <DateField
                 label="Start Date"
-                type="date"
                 InputLabelProps={{ shrink: true }}
                 value={prescriptionForm.start_date}
                 onChange={(e) =>
@@ -671,9 +669,8 @@ function QuickActions({ patient, onActionComplete }) {
                 fullWidth
                 size="small"
               />
-              <TextField
+              <DateField
                 label="End Date"
-                type="date"
                 InputLabelProps={{ shrink: true }}
                 value={prescriptionForm.end_date}
                 onChange={(e) =>
@@ -796,9 +793,8 @@ function QuickActions({ patient, onActionComplete }) {
               fullWidth
               size="small"
             />
-            <TextField
+            <DateField
               label="Due Date"
-              type="date"
               InputLabelProps={{ shrink: true }}
               value={labForm.due_date}
               onChange={(e) => setLabForm({ ...labForm, due_date: e.target.value })}

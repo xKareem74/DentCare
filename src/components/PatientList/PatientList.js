@@ -76,6 +76,7 @@ import PrescriptionEditor from '../PrescriptionEditor/PrescriptionEditor';
 import { validateRequired, validateEmail, validatePhone } from '../../utils/validation';
 import { useDataSync } from '../../hooks/useDataSync';
 import { formatCurrency } from '../../utils/currency';
+import DateField from '../Common/DateField';
 
 // Generate time slots in 12-hour format
 const generateTimeSlots = () => {
@@ -1595,9 +1596,8 @@ function PatientList() {
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
+            <DateField
               label="Date"
-              type="date"
               value={appointmentForm.appointment_date}
               onChange={(e) =>
                 setAppointmentForm({ ...appointmentForm, appointment_date: e.target.value })

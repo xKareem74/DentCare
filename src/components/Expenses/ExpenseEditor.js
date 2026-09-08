@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import { format } from 'date-fns';
 import { getInventoryItemsAsync } from '../../services/database';
+import DateField from '../Common/DateField';
 
 const initialForm = {
   category: '',
@@ -150,9 +151,8 @@ function ExpenseEditor({ open, onClose, onSave, expense, categories }) {
               </FormControl>
             </Grid>
             <Grid size={6}>
-              <TextField
+              <DateField
                 label="Date"
-                type="date"
                 value={form.expense_date}
                 onChange={handleChange('expense_date')}
                 error={!!errors.expense_date}

@@ -58,6 +58,7 @@ import WaitlistDialog from './WaitlistDialog';
 import DateRangeIcon from '@mui/icons-material/DateRange';
 import CalendarView from './CalendarView';
 import WeekView from './WeekView';
+import DateField from '../Common/DateField';
 
 // Format 24-hour time (HH:MM) to 12-hour format with AM/PM
 const formatTime = (time24) => {
@@ -941,8 +942,7 @@ function Appointments() {
               </Button>
             ))}
             {agendaFilter === 'date' && (
-              <TextField
-                type="date"
+              <DateField
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 size="small"

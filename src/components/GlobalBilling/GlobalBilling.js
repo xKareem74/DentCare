@@ -69,6 +69,7 @@ import {
 import { useDataSync } from '../../hooks/useDataSync';
 import { useAuth } from '../../contexts/AuthContext';
 import ConfirmDialog from '../Common/ConfirmDialog';
+import DateField from '../Common/DateField';
 
 const containerVariants = animations.container;
 const itemVariants = animations.item;
@@ -550,18 +551,16 @@ function GlobalBilling() {
                     </Stack>
 
                     <Stack direction="row" spacing={2} alignItems="center">
-                      <TextField
+                      <DateField
                         size="small"
-                        type="date"
                         label="From"
                         value={dateFrom}
                         onChange={(e) => setDateFrom(e.target.value)}
                         InputLabelProps={{ shrink: true }}
                         sx={{ width: 160 }}
                       />
-                      <TextField
+                      <DateField
                         size="small"
-                        type="date"
                         label="To"
                         value={dateTo}
                         onChange={(e) => setDateTo(e.target.value)}

@@ -65,6 +65,7 @@ import EmptyState from '../Common/EmptyState';
 import { printInvoice } from '../Invoice/InvoiceTemplate';
 import { downloadInvoicePDF } from '../../utils/pdfUtils';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import DateField from '../Common/DateField';
 
 function formatDate(dateStr) {
   if (!dateStr) return '';
@@ -881,9 +882,8 @@ function Billing({ patientId }) {
                 startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
               }}
             />
-            <TextField
+            <DateField
               label="Date Received"
-              type="date"
               value={paymentDate}
               onChange={(e) => setPaymentDate(e.target.value)}
               fullWidth

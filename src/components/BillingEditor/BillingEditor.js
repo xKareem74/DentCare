@@ -19,6 +19,7 @@ import {
 } from '@mui/material';
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
+import DateField from '../Common/DateField';
 
 const CATEGORIES = [
   'Examination',
@@ -231,9 +232,8 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
 
           <Grid container spacing={2}>
             <Grid size={6}>
-              <TextField
+              <DateField
                 label="Service Date"
-                type="date"
                 value={form.service_date}
                 onChange={(e) => setForm({ ...form, service_date: e.target.value })}
                 fullWidth
@@ -241,9 +241,8 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
               />
             </Grid>
             <Grid size={6}>
-              <TextField
+              <DateField
                 label="Due Date"
-                type="date"
                 value={form.due_date}
                 onChange={(e) => setForm({ ...form, due_date: e.target.value })}
                 fullWidth
