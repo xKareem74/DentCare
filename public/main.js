@@ -1480,6 +1480,11 @@ handleWrite('db-seed-procedure-templates', (event, procedures) => {
   return dbModule.seedProcedureTemplates(procedures);
 });
 
+handleWrite('db-restore-built-in-procedure-templates', (event, procedures) => {
+  if (!dbModule) return null;
+  return dbModule.restoreBuiltInProcedureTemplates(procedures);
+});
+
 // Inventory
 handleRead('db-get-inventory-items', () => {
   if (!dbModule) return [];

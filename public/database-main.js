@@ -2804,9 +2804,24 @@ function getProcedureTemplateCount() {
   return db.prepare('SELECT COUNT(*) as count FROM procedure_templates').get().count;
 }
 
+/**
+ * Put the shipped procedure list in, once ever.
+ *
+ * The rule used to be "seed whenever the table is empty", which quietly undid
+ * the clinic's own decision: a practice that cleared the 163 built-in codes and
+ * had not yet added its own got every one of them back the next time the
+ * procedures screen loaded. Emptiness is not the same as never having been
+ * given them, so that is recorded instead.
+ */
 function seedProcedureTemplates(procedures) {
-  const count = getProcedureTemplateCount();
-  if (count > 0) return false;
+  if (getSetting('procedure_templates_seeded') === '1') return false;
+
+  // An existing clinic already has the list; mark it done so a later clear-out
+  // sticks rather than being treated as a fresh install.
+  if (getProcedureTemplateCount() > 0) {
+    setSetting('procedure_templates_seeded', '1');
+    return false;
+  }
 
   procedures.forEach((proc) => {
     addProcedureTemplate({
@@ -2817,7 +2832,36 @@ function seedProcedureTemplates(procedures) {
       is_custom: 0
     });
   });
+  setSetting('procedure_templates_seeded', '1');
   return true;
+}
+
+/**
+ * Put the shipped list back, for a clinic that clears it and changes its mind.
+ * Removal is permanent now, so there has to be a way back.
+ */
+function restoreBuiltInProcedureTemplates(procedures) {
+  // Adds them outright rather than going through the seeding rule, which only
+  // fires on an empty table — a clinic that had cleared the list and since
+  // added two of its own would otherwise ask for the standard codes back and
+  // get nothing. The insert ignores codes already present, so it cannot
+  // duplicate anything the clinic already has.
+  let added = 0;
+  db.transaction(() => {
+    procedures.forEach((proc) => {
+      const before = getProcedureTemplateCount();
+      addProcedureTemplate({
+        code: proc.code,
+        name: proc.name,
+        category: proc.category,
+        cost: proc.cost,
+        is_custom: 0
+      });
+      if (getProcedureTemplateCount() > before) added += 1;
+    });
+    setSetting('procedure_templates_seeded', '1');
+  })();
+  return { restored: added > 0, count: added };
 }
 
 function getBillingBalance(id) {
@@ -4402,6 +4446,7 @@ module.exports = {
   deleteBuiltInProcedureTemplates,
   getProcedureTemplateCount,
   seedProcedureTemplates,
+  restoreBuiltInProcedureTemplates,
   // Inventory
   getInventoryItems,
   getInventoryItemById,

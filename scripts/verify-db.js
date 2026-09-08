@@ -955,22 +955,39 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('  ...and the patient is not left owing it',
     db.getPatientById(voidPatient).outstanding_balance, 750);
 
-  console.log('--- clearing the built-in procedure list ---');
-  db.addProcedureTemplate({ code: 'D0001', name: 'Shipped exam', cost: 50, is_custom: 0 });
-  db.addProcedureTemplate({ code: 'D0002', name: 'Shipped clean', cost: 80, is_custom: 0 });
-  const ownProc = db.addProcedureTemplate({
-    code: 'D9001', name: 'Our own procedure', cost: 300, is_custom: 1
-  });
-  const procCountBefore = db.getProcedureTemplates().length;
+  console.log('');
+  console.log('--- the shipped procedure list is given once, not whenever empty ---');
+  const shipped = [
+    { code: 'S0001', name: 'Shipped exam', category: 'Diagnostic', cost: 50 },
+    { code: 'S0002', name: 'Shipped clean', category: 'Preventive', cost: 80 },
+  ];
+  // Pretend this is a fresh clinic.
+  db.setSetting('procedure_templates_seeded', '0');
+  db.getProcedureTemplates().forEach((t) => db.deleteProcedureTemplate(t.id));
+
+  check('a new clinic gets the list', db.seedProcedureTemplates(shipped), true);
+  check('  ...and it is there', db.getProcedureTemplates().length, 2);
+  check('asking again does nothing', db.seedProcedureTemplates(shipped), false);
+
+  // The whole point: a clinic that clears it must not have it forced back.
   const procRemoved = db.deleteBuiltInProcedureTemplates();
-  check('the shipped ones go', procRemoved >= 2, true);
-  check('  ...and are gone from the list',
-    db.getProcedureTemplates().some((t) => t.code === 'D0001'), false);
-  check('the clinic’s own stay',
+  check('the clinic can clear it', procRemoved, 2);
+  check('  ...leaving nothing', db.getProcedureTemplates().length, 0);
+  check('an empty list is NOT treated as a fresh clinic',
+    db.seedProcedureTemplates(shipped), false);
+  check('  ...so it stays cleared', db.getProcedureTemplates().length, 0);
+
+  const ownProc = db.addProcedureTemplate({ code: 'C9001', name: 'Ours', cost: 300, is_custom: 1 });
+  check('the clinic adds its own', db.getProcedureTemplates().length, 1);
+  check('  ...and the shipped list still does not come back',
+    db.seedProcedureTemplates(shipped), false);
+
+  const back = db.restoreBuiltInProcedureTemplates(shipped);
+  check('asking for it back works', back.restored, true);
+  check('  ...alongside their own', db.getProcedureTemplates().length, 3);
+  check('  ...and their own survived',
     db.getProcedureTemplates().some((t) => t.id === ownProc), true);
-  check('  ...and only the built-ins went',
-    db.getProcedureTemplates().length, procCountBefore - procRemoved);
-  check('running it again removes nothing', db.deleteBuiltInProcedureTemplates(), 0);
+
 
   console.log('--- a lab request moves through four states, each dated ---');
   const labPatient = db.addPatient({ first_name: 'Lab', last_name: 'Case' });

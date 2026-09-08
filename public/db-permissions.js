@@ -278,6 +278,7 @@ const DB_METHODS = {
   deleteProcedureTemplate: permW('manage_settings'),
   deleteBuiltInProcedureTemplates: permW('manage_settings'),
   seedProcedureTemplates: permW('manage_settings'),
+  restoreBuiltInProcedureTemplates: permW('manage_settings'),
   getProviders: R,
   getProviderById: R,
   addProvider: permW('manage_settings'),

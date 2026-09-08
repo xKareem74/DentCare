@@ -90,6 +90,7 @@ import {
   updateProcedureTemplate,
   deleteProcedureTemplate,
   deleteBuiltInProcedureTemplates,
+  restoreBuiltInProcedureTemplatesAsync,
 } from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { procedureCategories, getCategoryColor } from '../../data/procedures';
@@ -558,6 +559,17 @@ function Settings() {
     setMessage({
       type: 'success',
       text: `Removed ${removed || 0} built-in procedures. Your own are untouched.`,
+    });
+    loadProcedures();
+  };
+
+  const restoreBuiltInProcedures = async () => {
+    const result = await restoreBuiltInProcedureTemplatesAsync();
+    setMessage({
+      type: 'success',
+      text: result?.restored
+        ? `Put the standard list back (${result.count} procedures).`
+        : 'The standard list is already there.',
     });
     loadProcedures();
   };
@@ -1802,13 +1814,25 @@ function Settings() {
                                   Remove {selectedProcedures.length}
                                 </Button>
                               )}
-                              <Button
-                                variant="outlined"
-                                size="small"
-                                onClick={() => setBulkProcedureDialog('builtin')}
-                              >
-                                Remove built-in
-                              </Button>
+                              {procedures.some((p) => !p.is_custom) ? (
+                                <Button
+                                  variant="outlined"
+                                  size="small"
+                                  onClick={() => setBulkProcedureDialog('builtin')}
+                                >
+                                  Remove built-in
+                                </Button>
+                              ) : (
+                                // Removal sticks now, so there has to be a way
+                                // back for a clinic that changes its mind.
+                                <Button
+                                  variant="outlined"
+                                  size="small"
+                                  onClick={restoreBuiltInProcedures}
+                                >
+                                  Restore built-in
+                                </Button>
+                              )}
                               <Button
                                 variant="contained"
                                 size="small"

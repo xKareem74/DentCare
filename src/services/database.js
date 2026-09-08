@@ -1698,6 +1698,20 @@ export const deleteBuiltInProcedureTemplates = async () => {
 
 // The main process owns the "only seed an empty table" check, so this just
 // forwards. It used to run its own count against the renderer's shadow store.
+/** Put the shipped list back after it has been cleared. */
+export const restoreBuiltInProcedureTemplatesAsync = async () => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    const { procedures } = await import('../data/procedures');
+    const result = await window.electronAPI.database.restoreBuiltInProcedureTemplates(procedures);
+    window.dispatchEvent(new CustomEvent('db-changed'));
+    return result;
+  } catch (e) {
+    reportWriteFailure('restoreBuiltInProcedureTemplates', e);
+    throw e;
+  }
+};
+
 export const seedProcedureTemplates = (procedures) => {
   if (hasIPC && ipcDbAvailable !== false) {
     return window.electronAPI.database
