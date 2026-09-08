@@ -14,6 +14,7 @@ import {
   DialogTitle,
   Divider,
   FormControl,
+  FormHelperText,
   FormControlLabel,
   InputLabel,
   MenuItem,
@@ -248,6 +249,13 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
     if (timeError) newErrors.appointment_time = timeError;
 
     if (form.duration < 5) newErrors.duration = 'Duration must be at least 5 minutes';
+
+    // A booking belongs to somebody. Only enforced once the clinic has
+    // registered providers — a clinic that has not set them up yet must still
+    // be able to book.
+    if (providers.length > 0 && !form.provider_id) {
+      newErrors.provider_id = 'Choose who is seeing this patient';
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -636,17 +644,26 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                   }}
                 />
 
-                {providers.length > 0 && (
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Provider (Optional)</InputLabel>
+                {/* Who is seeing the patient is part of booking, not an
+                    afterthought: this was hidden entirely until a provider
+                    existed, and optional once one did, so bookings carried no
+                    provider and the schedule could not say who anyone was with. */}
+                {providers.length === 0 ? (
+                  <Alert severity="info" sx={{ borderRadius: 2 }}>
+                    No providers yet. Add the clinic&apos;s dentists in Settings &rarr; Providers,
+                    and appointments can be booked with one.
+                  </Alert>
+                ) : (
+                  <FormControl fullWidth size="small" required error={Boolean(errors.provider_id)}>
+                    <InputLabel>Provider</InputLabel>
                     <Select
                       value={form.provider_id}
-                      label="Provider (Optional)"
+                      label="Provider"
                       onChange={(e) => setForm({ ...form, provider_id: e.target.value })}
                       sx={{ bgcolor: 'background.paper' }}
                     >
                       <MenuItem value="">
-                        <em>No provider assigned</em>
+                        <em>Not assigned yet</em>
                       </MenuItem>
                       {providers.map((provider) => (
                         <MenuItem key={provider.id} value={provider.id}>
@@ -669,6 +686,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                         </MenuItem>
                       ))}
                     </Select>
+                    {errors.provider_id && <FormHelperText>{errors.provider_id}</FormHelperText>}
                   </FormControl>
                 )}
               </Stack>

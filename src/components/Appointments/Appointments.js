@@ -565,7 +565,7 @@ function Appointments() {
           ))}
         </Paper>
 
-        {providers.length > 1 && (
+        {providers.length > 0 && (
           <FormControl size="small" sx={{ minWidth: 170 }}>
             <InputLabel>Provider</InputLabel>
             <Select
@@ -574,6 +574,11 @@ function Appointments() {
               onChange={(e) => setProviderFilter(e.target.value)}
             >
               <MenuItem value="all">All providers</MenuItem>
+              {/* The way to find bookings nobody is down for, which is how a
+                  clinic tidies up the ones made before providers existed. */}
+              <MenuItem value="">
+                <em>Not assigned</em>
+              </MenuItem>
               {providers.map((provider) => (
                 <MenuItem key={provider.id} value={provider.id}>
                   <Stack direction="row" spacing={1} alignItems="center">
@@ -1114,9 +1119,12 @@ function Appointments() {
                                   Duration: {apt.duration} min
                                 </Typography>
                               )}
-                              {/* Who is seeing them. Only worth the space once
-                                  there is more than one person it could be. */}
-                              {providers.length > 1 && providerById[apt.provider_id] && (
+                              {/* Who is seeing them. Shown whenever a booking
+                                  has someone assigned: hiding it below two
+                                  providers meant a single-dentist clinic could
+                                  never see that its bookings had a dentist at
+                                  all, which reads as the feature not working. */}
+                              {providerById[apt.provider_id] && (
                                 <Chip
                                   size="small"
                                   label={providerById[apt.provider_id].name}
