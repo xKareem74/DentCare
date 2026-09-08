@@ -21,11 +21,35 @@ const { authorise, methodForChannel, roleHas } = require('./db-permissions.js');
 // did see was an installer build writing to dist/, which is why the app would
 // occasionally reload for no visible reason.
 //
-// Watching __dirname fixes both. The `electron` + hardResetMethod options are
-// gone with it: they restart the whole app on every change, which is far too
-// blunt for a CSS tweak. A renderer reload is what is wanted here.
+// Watching __dirname fixes both. A renderer reload is what is wanted for a UI
+// change: restarting the whole app for a CSS tweak is far too blunt.
+//
+// But the main process is loaded once at startup, and a reload of the window
+// does not touch it — so an edit to the database queries, the IPC handlers, the
+// preload bridge or the network server appeared to do nothing at all. That is
+// hours of looking at an unchanged screen and concluding the change did not
+// work. Those four files get a real restart; everything else keeps the gentle
+// reload.
 if (process.env.NODE_ENV === 'development') {
-  require('electron-reload')(__dirname);
+  const electronReload = require('electron-reload');
+
+  electronReload(__dirname, {
+    ignored: /database-main\.js|db-permissions\.js|server\.js|preload\.js|main\.js/
+  });
+
+  electronReload(
+    [
+      path.join(__dirname, 'database-main.js'),
+      path.join(__dirname, 'db-permissions.js'),
+      path.join(__dirname, 'billing-math.js'),
+      path.join(__dirname, 'server.js'),
+      path.join(__dirname, 'preload.js')
+    ],
+    {
+      electron: path.join(__dirname, '..', 'node_modules', '.bin', 'electron'),
+      hardResetMethod: 'exit'
+    }
+  );
 }
 
 // Set app user model ID so Windows notifications show "DentCare" instead of "Electron"
