@@ -32,6 +32,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { gradients } from '../../theme';
 import EmptyState from '../Common/EmptyState';
 import RemindDialog from '../Appointments/RemindDialog';
+import ProviderChip from '../Appointments/ProviderChip';
 import {
   addContactLogAsync,
   getAppointmentsToConfirmAsync,
@@ -318,6 +319,7 @@ function ToConfirm() {
                               sx={{ height: 18, fontSize: 10, bgcolor: 'action.hover' }}
                             />
                           )}
+                          <ProviderChip appointment={row} dense />
                         </Stack>
 
                         {/* The number, large enough to dial from a handset

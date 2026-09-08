@@ -1225,6 +1225,44 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
 
   console.log('');
   console.log('');
+  console.log('');
+  console.log('--- the provider travels with the appointment ---');
+  const pnPatient = db.addPatient({ first_name: 'Chip', last_name: 'Test' });
+  const pnDoc = db.addProvider({ name: 'Dr Amira Fouad', title: 'BDS', color: '#14b8a6' });
+  const pnDay = '2026-12-01';
+  const withDoc = db.addAppointment({
+    patient_id: pnPatient, appointment_date: pnDay, appointment_time: '09:00',
+    duration: 30, status: 'scheduled', provider_id: pnDoc
+  });
+  const noDoc = db.addAppointment({
+    patient_id: pnPatient, appointment_date: pnDay, appointment_time: '11:00',
+    duration: 30, status: 'scheduled', allow_overlap: true
+  });
+
+  const onDay = db.getAppointments(pnDay);
+  const assigned = onDay.find((a) => a.id === withDoc);
+  const unassigned = onDay.find((a) => a.id === noDoc);
+
+  check("the day's list carries the provider name", assigned.provider_name, 'Dr Amira Fouad');
+  check('  ...and their colour, so the chip matches the calendar', assigned.provider_color, '#14b8a6');
+  check('an unassigned booking carries none', unassigned.provider_name, null);
+
+  // Every screen reads appointments through one of these, so each has to carry it.
+  check('the whole-list query carries it too',
+    db.getAppointments().find((a) => a.id === withDoc).provider_name, 'Dr Amira Fouad');
+  check("the patient's own history carries it",
+    db.getAppointmentsByPatient(pnPatient).find((a) => a.id === withDoc).provider_name,
+    'Dr Amira Fouad');
+  check('the confirmation list carries it',
+    db.getAppointmentsToConfirm(pnDay).find((a) => a.id === withDoc).provider_name,
+    'Dr Amira Fouad');
+
+  // Renaming a provider must not leave old bookings showing the old name.
+  db.updateProvider(pnDoc, { name: 'Dr Amira Fouad-Hassan' });
+  check('renaming the provider updates every booking at once',
+    db.getAppointments(pnDay).find((a) => a.id === withDoc).provider_name,
+    'Dr Amira Fouad-Hassan');
+
   console.log('--- two appointments at the same time, when the desk says so ---');
   const olPatientA = db.addPatient({ first_name: 'Chair', last_name: 'One' });
   const olPatientB = db.addPatient({ first_name: 'Chair', last_name: 'Two' });

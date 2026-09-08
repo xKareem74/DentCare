@@ -1830,13 +1830,20 @@ function deletePatientImage(id) {
 // Joined to patients so callers get patient_name. Without it the reminder
 // service read appointment.patient_name, found undefined, and every desktop
 // notification said "Patient - Checkup in 15 minutes" instead of a name.
+// The provider travels with the booking, like the patient does. Every screen
+// that shows an appointment can then say who it is with, without each one
+// separately loading the provider list and looking the name up — which is why
+// only one card in the app managed to show it.
 const APPOINTMENTS_SELECT = `
   SELECT appointments.*,
          patients.first_name,
          patients.last_name,
-         (patients.first_name || ' ' || patients.last_name) AS patient_name
+         (patients.first_name || ' ' || patients.last_name) AS patient_name,
+         providers.name AS provider_name,
+         providers.color AS provider_color
   FROM appointments
-  LEFT JOIN patients ON appointments.patient_id = patients.id`;
+  LEFT JOIN patients ON appointments.patient_id = patients.id
+  LEFT JOIN providers ON appointments.provider_id = providers.id`;
 
 function getAppointments(date) {
   if (date) {
@@ -1857,7 +1864,15 @@ function getAppointments(date) {
 }
 
 function getAppointmentsByPatient(patientId) {
-  return db.prepare('SELECT * FROM appointments WHERE patient_id = ? ORDER BY appointment_date DESC, appointment_time DESC').all(toNumber(patientId));
+  return db
+    .prepare(
+      `SELECT appointments.*, providers.name AS provider_name, providers.color AS provider_color
+       FROM appointments
+       LEFT JOIN providers ON appointments.provider_id = providers.id
+       WHERE appointments.patient_id = ?
+       ORDER BY appointments.appointment_date DESC, appointments.appointment_time DESC`
+    )
+    .all(toNumber(patientId));
 }
 
 function addAppointment(appointment) {
@@ -4001,6 +4016,8 @@ function getAppointmentsToConfirm(date) {
               patients.last_name,
               patients.phone,
               (patients.first_name || ' ' || patients.last_name) AS patient_name,
+              providers.name AS provider_name,
+              providers.color AS provider_color,
               last_try.channel    AS last_channel,
               last_try.outcome    AS last_outcome,
               last_try.created_at AS last_attempt_at,
@@ -4009,6 +4026,7 @@ function getAppointmentsToConfirm(date) {
                 WHERE contact_log.appointment_id = appointments.id) AS attempts
        FROM appointments
        JOIN patients ON appointments.patient_id = patients.id
+       LEFT JOIN providers ON appointments.provider_id = providers.id
        LEFT JOIN contact_log AS last_try
               ON last_try.id = (
                    SELECT id FROM contact_log

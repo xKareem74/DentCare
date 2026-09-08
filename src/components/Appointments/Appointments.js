@@ -17,11 +17,9 @@ import {
   Paper,
   Select,
   Stack,
-  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import EventIcon from '@mui/icons-material/Event';
 import RepeatIcon from '@mui/icons-material/Repeat';
@@ -53,6 +51,7 @@ import AppointmentEditor from './AppointmentEditor';
 import RemindDialog from './RemindDialog';
 import AppointmentActions from './AppointmentActions';
 import MedicalAlertChip from '../Common/MedicalAlertChip';
+import ProviderChip from './ProviderChip';
 import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import WaitlistDialog from './WaitlistDialog';
 import DateRangeIcon from '@mui/icons-material/DateRange';
@@ -308,14 +307,6 @@ function Appointments() {
     (apt) => providerFilter === 'all' || String(apt.provider_id ?? '') === String(providerFilter),
     [providerFilter]
   );
-
-  const providerById = React.useMemo(() => {
-    const map = {};
-    providers.forEach((p) => {
-      map[p.id] = p;
-    });
-    return map;
-  }, [providers]);
 
   const filteredAppointments = (
     view === 'agenda' && agendaFilter === 'upcoming'
@@ -766,6 +757,7 @@ function Appointments() {
                                       </Typography>
                                     )}
                                     <MedicalAlertChip patient={patient} dense />
+                                    <ProviderChip appointment={apt} dense />
                                   </Stack>
                                 </Box>
                               </Stack>
@@ -1119,28 +1111,7 @@ function Appointments() {
                                   Duration: {apt.duration} min
                                 </Typography>
                               )}
-                              {/* Who is seeing them. Shown whenever a booking
-                                  has someone assigned: hiding it below two
-                                  providers meant a single-dentist clinic could
-                                  never see that its bookings had a dentist at
-                                  all, which reads as the feature not working. */}
-                              {providerById[apt.provider_id] && (
-                                <Chip
-                                  size="small"
-                                  label={providerById[apt.provider_id].name}
-                                  sx={{
-                                    alignSelf: 'flex-start',
-                                    height: 20,
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    bgcolor: alpha(
-                                      providerById[apt.provider_id].color || '#6366F1',
-                                      0.14
-                                    ),
-                                    color: providerById[apt.provider_id].color || '#6366F1',
-                                  }}
-                                />
-                              )}
+                              <ProviderChip appointment={apt} />
                             </Box>
                           </Stack>
                           {/* Right: Status + Quick Actions */}

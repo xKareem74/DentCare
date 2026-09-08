@@ -493,6 +493,38 @@ function WeekView({
                                       ? `${patient.first_name} ${patient.last_name}`
                                       : `Patient #${apt.patient_id}`}
                                   </Typography>
+                                  {/* Whose block it is. A coloured dot rather
+                                      than the name: these blocks are minutes
+                                      wide and the provider's own colour already
+                                      identifies them on the grid. */}
+                                  {apt.provider_name && (
+                                    <Stack
+                                      direction="row"
+                                      spacing={0.4}
+                                      alignItems="center"
+                                      sx={{ mt: 0.25, minWidth: 0 }}
+                                    >
+                                      <Box
+                                        sx={{
+                                          width: 6,
+                                          height: 6,
+                                          borderRadius: '50%',
+                                          flexShrink: 0,
+                                          bgcolor: apt.provider_color || '#6366F1',
+                                        }}
+                                      />
+                                      <Typography
+                                        noWrap
+                                        sx={{
+                                          fontSize: 9,
+                                          color: 'text.secondary',
+                                          lineHeight: 1.2,
+                                        }}
+                                      >
+                                        {apt.provider_name}
+                                      </Typography>
+                                    </Stack>
+                                  )}
                                   {!isCompact && apt.procedure_name && height >= 58 && (
                                     <Typography
                                       noWrap

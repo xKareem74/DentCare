@@ -66,6 +66,7 @@ import ActivityFeed from './ActivityFeed';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import AppointmentActions from '../Appointments/AppointmentActions';
 import MedicalAlertChip from '../Common/MedicalAlertChip';
+import ProviderChip from '../Appointments/ProviderChip';
 import RemindDialog from '../Appointments/RemindDialog';
 import { useDataSync } from '../../hooks/useDataSync';
 
@@ -919,6 +920,7 @@ function Dashboard() {
                                       : `Patient #${apt.patient_id}`}
                                   </Typography>
                                   <MedicalAlertChip patient={patient} dense />
+                                  <ProviderChip appointment={apt} dense />
                                   <Chip
                                     label={apt.status || 'scheduled'}
                                     size="small"
