@@ -865,6 +865,20 @@ function migrateSchema() {
      WHERE insurer_id IS NULL AND COALESCE(insurance_portion, 0) > 0`
   ).run();
 
+  // The app no longer ships a procedure list; a clinic builds its own. Clear
+  // the 163 standard codes once from any database that was given them, leaving
+  // anything the clinic added. Treatments already recorded keep their own copy
+  // of the code, name and cost, so history is unaffected.
+  if (getSetting('built_in_procedures_removed') !== '1') {
+    const removed = db
+      .prepare('DELETE FROM procedure_templates WHERE is_custom = 0 OR is_custom IS NULL')
+      .run().changes;
+    setSetting('built_in_procedures_removed', '1');
+    if (removed > 0) {
+      console.log(`[Database] Removed ${removed} built-in procedure templates`);
+    }
+  }
+
   // Cancelling a bill, without destroying the record of it. A charge raised in
   // error, or for work that did not happen, should stop counting — but a
   // clinic's financial history is not something to delete, and "where did that
@@ -2795,73 +2809,8 @@ function deleteProcedureTemplate(id) {
   db.prepare('DELETE FROM procedure_templates WHERE id = ?').run(toNumber(id));
 }
 
-function deleteBuiltInProcedureTemplates() {
-  const result = db.prepare('DELETE FROM procedure_templates WHERE is_custom = 0 OR is_custom IS NULL').run();
-  return result.changes;
-}
-
 function getProcedureTemplateCount() {
   return db.prepare('SELECT COUNT(*) as count FROM procedure_templates').get().count;
-}
-
-/**
- * Put the shipped procedure list in, once ever.
- *
- * The rule used to be "seed whenever the table is empty", which quietly undid
- * the clinic's own decision: a practice that cleared the 163 built-in codes and
- * had not yet added its own got every one of them back the next time the
- * procedures screen loaded. Emptiness is not the same as never having been
- * given them, so that is recorded instead.
- */
-function seedProcedureTemplates(procedures) {
-  if (getSetting('procedure_templates_seeded') === '1') return false;
-
-  // An existing clinic already has the list; mark it done so a later clear-out
-  // sticks rather than being treated as a fresh install.
-  if (getProcedureTemplateCount() > 0) {
-    setSetting('procedure_templates_seeded', '1');
-    return false;
-  }
-
-  procedures.forEach((proc) => {
-    addProcedureTemplate({
-      code: proc.code,
-      name: proc.name,
-      category: proc.category,
-      cost: proc.cost,
-      is_custom: 0
-    });
-  });
-  setSetting('procedure_templates_seeded', '1');
-  return true;
-}
-
-/**
- * Put the shipped list back, for a clinic that clears it and changes its mind.
- * Removal is permanent now, so there has to be a way back.
- */
-function restoreBuiltInProcedureTemplates(procedures) {
-  // Adds them outright rather than going through the seeding rule, which only
-  // fires on an empty table — a clinic that had cleared the list and since
-  // added two of its own would otherwise ask for the standard codes back and
-  // get nothing. The insert ignores codes already present, so it cannot
-  // duplicate anything the clinic already has.
-  let added = 0;
-  db.transaction(() => {
-    procedures.forEach((proc) => {
-      const before = getProcedureTemplateCount();
-      addProcedureTemplate({
-        code: proc.code,
-        name: proc.name,
-        category: proc.category,
-        cost: proc.cost,
-        is_custom: 0
-      });
-      if (getProcedureTemplateCount() > before) added += 1;
-    });
-    setSetting('procedure_templates_seeded', '1');
-  })();
-  return { restored: added > 0, count: added };
 }
 
 function getBillingBalance(id) {
@@ -4443,10 +4392,7 @@ module.exports = {
   addProcedureTemplate,
   updateProcedureTemplate,
   deleteProcedureTemplate,
-  deleteBuiltInProcedureTemplates,
   getProcedureTemplateCount,
-  seedProcedureTemplates,
-  restoreBuiltInProcedureTemplates,
   // Inventory
   getInventoryItems,
   getInventoryItemById,

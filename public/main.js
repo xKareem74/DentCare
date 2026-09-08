@@ -1465,24 +1465,9 @@ handleWrite('db-delete-procedure-template', (event, id) => {
   return dbModule.deleteProcedureTemplate(id);
 });
 
-handleWrite('db-delete-builtin-procedure-templates', () => {
-  if (!dbModule) return 0;
-  return dbModule.deleteBuiltInProcedureTemplates();
-});
-
 handleRead('db-get-procedure-template-count', () => {
   if (!dbModule) return 0;
   return dbModule.getProcedureTemplateCount();
-});
-
-handleWrite('db-seed-procedure-templates', (event, procedures) => {
-  if (!dbModule) return false;
-  return dbModule.seedProcedureTemplates(procedures);
-});
-
-handleWrite('db-restore-built-in-procedure-templates', (event, procedures) => {
-  if (!dbModule) return null;
-  return dbModule.restoreBuiltInProcedureTemplates(procedures);
 });
 
 // Inventory

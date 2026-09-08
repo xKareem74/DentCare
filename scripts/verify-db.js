@@ -956,37 +956,28 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     db.getPatientById(voidPatient).outstanding_balance, 750);
 
   console.log('');
-  console.log('--- the shipped procedure list is given once, not whenever empty ---');
-  const shipped = [
-    { code: 'S0001', name: 'Shipped exam', category: 'Diagnostic', cost: 50 },
-    { code: 'S0002', name: 'Shipped clean', category: 'Preventive', cost: 80 },
-  ];
-  // Pretend this is a fresh clinic.
-  db.setSetting('procedure_templates_seeded', '0');
-  db.getProcedureTemplates().forEach((t) => db.deleteProcedureTemplate(t.id));
+  console.log('');
+  console.log('--- the app ships no procedure list; the clinic builds its own ---');
+  // Anything the previous version seeded is cleared by the migration on start,
+  // so a database that has been opened by this build holds only what the clinic
+  // put there.
+  check('no built-in codes remain',
+    db.getProcedureTemplates().filter((t) => !t.is_custom).length, 0);
 
-  check('a new clinic gets the list', db.seedProcedureTemplates(shipped), true);
-  check('  ...and it is there', db.getProcedureTemplates().length, 2);
-  check('asking again does nothing', db.seedProcedureTemplates(shipped), false);
+  const ownProc = db.addProcedureTemplate({
+    code: 'C9001', name: 'Our own scale and polish', category: 'Preventive', cost: 300, is_custom: 1
+  });
+  check('the clinic adds one', db.getProcedureTemplates().length, 1);
+  check('  ...and it is theirs, not shipped',
+    db.getProcedureTemplates()[0].is_custom, 1);
 
-  // The whole point: a clinic that clears it must not have it forced back.
-  const procRemoved = db.deleteBuiltInProcedureTemplates();
-  check('the clinic can clear it', procRemoved, 2);
-  check('  ...leaving nothing', db.getProcedureTemplates().length, 0);
-  check('an empty list is NOT treated as a fresh clinic',
-    db.seedProcedureTemplates(shipped), false);
-  check('  ...so it stays cleared', db.getProcedureTemplates().length, 0);
+  // The old rule refilled the table whenever it was found empty, which undid a
+  // clinic's decision to clear it. Nothing refills it now.
+  db.deleteProcedureTemplate(ownProc);
+  check('clearing the list leaves it empty', db.getProcedureTemplates().length, 0);
+  check('  ...and reading it again does not refill it',
+    db.getProcedureTemplates().length, 0);
 
-  const ownProc = db.addProcedureTemplate({ code: 'C9001', name: 'Ours', cost: 300, is_custom: 1 });
-  check('the clinic adds its own', db.getProcedureTemplates().length, 1);
-  check('  ...and the shipped list still does not come back',
-    db.seedProcedureTemplates(shipped), false);
-
-  const back = db.restoreBuiltInProcedureTemplates(shipped);
-  check('asking for it back works', back.restored, true);
-  check('  ...alongside their own', db.getProcedureTemplates().length, 3);
-  check('  ...and their own survived',
-    db.getProcedureTemplates().some((t) => t.id === ownProc), true);
 
 
   console.log('--- a lab request moves through four states, each dated ---');

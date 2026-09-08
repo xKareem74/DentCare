@@ -276,9 +276,6 @@ const DB_METHODS = {
   addProcedureTemplate: permW('manage_settings'),
   updateProcedureTemplate: permW('manage_settings'),
   deleteProcedureTemplate: permW('manage_settings'),
-  deleteBuiltInProcedureTemplates: permW('manage_settings'),
-  seedProcedureTemplates: permW('manage_settings'),
-  restoreBuiltInProcedureTemplates: permW('manage_settings'),
   getProviders: R,
   getProviderById: R,
   addProvider: permW('manage_settings'),
@@ -309,12 +306,11 @@ const DB_METHODS = {
   //   initDatabase — startup only, takes a filesystem path
 };
 
-// IPC channel names are `db-` + the kebab-cased method name for all but three
+// IPC channel names are `db-` + the kebab-cased method name for all but two
 // methods, which were named before the convention settled.
 const CHANNEL_OVERRIDES = {
   isDatabaseAvailable: 'db-is-available',
-  getDatabasePath: 'db-get-path',
-  deleteBuiltInProcedureTemplates: 'db-delete-builtin-procedure-templates'
+  getDatabasePath: 'db-get-path'
 };
 
 function channelForMethod(method) {

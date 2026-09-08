@@ -311,13 +311,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     updateProcedureTemplate: (id, template) =>
       ipcRenderer.invoke('db-update-procedure-template', id, template),
     deleteProcedureTemplate: (id) => ipcRenderer.invoke('db-delete-procedure-template', id),
-    deleteBuiltInProcedureTemplates: () =>
-      ipcRenderer.invoke('db-delete-builtin-procedure-templates'),
     getProcedureTemplateCount: () => ipcRenderer.invoke('db-get-procedure-template-count'),
-    restoreBuiltInProcedureTemplates: (procedures) =>
-      ipcRenderer.invoke('db-restore-built-in-procedure-templates', procedures),
-    seedProcedureTemplates: (procedures) =>
-      ipcRenderer.invoke('db-seed-procedure-templates', procedures),
 
     // Inventory
     getInventoryItems: () => ipcRenderer.invoke('db-get-inventory-items'),

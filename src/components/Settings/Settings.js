@@ -89,8 +89,6 @@ import {
   addProcedureTemplate,
   updateProcedureTemplate,
   deleteProcedureTemplate,
-  deleteBuiltInProcedureTemplates,
-  restoreBuiltInProcedureTemplatesAsync,
 } from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { procedureCategories, getCategoryColor } from '../../data/procedures';
@@ -546,30 +544,6 @@ function Settings() {
     setMessage({
       type: 'success',
       text: `${ids.length} procedure${ids.length === 1 ? '' : 's'} removed`,
-    });
-    loadProcedures();
-  };
-
-  // The built-in list is a starting point, not the clinic's list. Removing it
-  // has been possible in the database since it was written; nothing ever called
-  // it, so the only way to clear it was one row at a time.
-  const removeBuiltInProcedures = async () => {
-    setBulkProcedureDialog(null);
-    const removed = await deleteBuiltInProcedureTemplates();
-    setMessage({
-      type: 'success',
-      text: `Removed ${removed || 0} built-in procedures. Your own are untouched.`,
-    });
-    loadProcedures();
-  };
-
-  const restoreBuiltInProcedures = async () => {
-    const result = await restoreBuiltInProcedureTemplatesAsync();
-    setMessage({
-      type: 'success',
-      text: result?.restored
-        ? `Put the standard list back (${result.count} procedures).`
-        : 'The standard list is already there.',
     });
     loadProcedures();
   };
@@ -1814,25 +1788,6 @@ function Settings() {
                                   Remove {selectedProcedures.length}
                                 </Button>
                               )}
-                              {procedures.some((p) => !p.is_custom) ? (
-                                <Button
-                                  variant="outlined"
-                                  size="small"
-                                  onClick={() => setBulkProcedureDialog('builtin')}
-                                >
-                                  Remove built-in
-                                </Button>
-                              ) : (
-                                // Removal sticks now, so there has to be a way
-                                // back for a clinic that changes its mind.
-                                <Button
-                                  variant="outlined"
-                                  size="small"
-                                  onClick={restoreBuiltInProcedures}
-                                >
-                                  Restore built-in
-                                </Button>
-                              )}
                               <Button
                                 variant="contained"
                                 size="small"
@@ -2623,17 +2578,13 @@ function Settings() {
         fullWidth
       >
         <DialogTitle sx={{ fontWeight: 700 }}>
-          {bulkProcedureDialog === 'builtin'
-            ? 'Remove the built-in procedures?'
-            : `Remove ${selectedProcedures.length} procedure${
-                selectedProcedures.length === 1 ? '' : 's'
-              }?`}
+          {`Remove ${selectedProcedures.length} procedure${
+            selectedProcedures.length === 1 ? '' : 's'
+          }?`}
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            {bulkProcedureDialog === 'builtin'
-              ? 'This clears the standard list the app ships with and keeps every procedure you added yourself. Use it if the built-in codes do not match how this clinic works.'
-              : 'These are removed from the list of procedures you can pick from.'}
+            These are removed from the list of procedures you can pick from.
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
             Treatments already recorded against them are not affected — this only changes what is
@@ -2647,9 +2598,7 @@ function Settings() {
           <Button
             variant="contained"
             color="error"
-            onClick={
-              bulkProcedureDialog === 'builtin' ? removeBuiltInProcedures : deleteSelectedProcedures
-            }
+            onClick={deleteSelectedProcedures}
             sx={{ textTransform: 'none' }}
           >
             Remove

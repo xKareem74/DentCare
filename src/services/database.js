@@ -1635,15 +1635,10 @@ export const getProcedureTemplatesAsync = async () => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {
       const templates = await window.electronAPI.database.getProcedureTemplates();
-      if (templates) {
-        if (templates.length === 0) {
-          // Auto-seed from static procedures on first empty load
-          const { procedures: defaultProcs } = await import('../data/procedures');
-          seedProcedureTemplates(defaultProcs);
-          return [];
-        }
-        return templates;
-      }
+      // An empty list is a new clinic that has not added its procedures yet,
+      // not a database waiting to be filled with a standard set. The app used
+      // to seed 163 codes here; a clinic builds its own list now.
+      if (templates) return templates;
     } catch (e) {
       // Silent fail
     }
@@ -1680,45 +1675,6 @@ export const deleteProcedureTemplate = (id) => {
       .deleteProcedureTemplate(templateId)
       .catch((e) => reportWriteFailure('deleteProcedureTemplate', e));
   }
-};
-
-// Swallowed its error and returned nothing, so a caller could neither tell it
-// had failed nor say how many went.
-export const deleteBuiltInProcedureTemplates = async () => {
-  if (!hasIPC || ipcDbAvailable === false) return null;
-  try {
-    const result = await window.electronAPI.database.deleteBuiltInProcedureTemplates();
-    window.dispatchEvent(new CustomEvent('db-changed'));
-    return result;
-  } catch (e) {
-    reportWriteFailure('deleteBuiltInProcedureTemplates', e);
-    throw e;
-  }
-};
-
-// The main process owns the "only seed an empty table" check, so this just
-// forwards. It used to run its own count against the renderer's shadow store.
-/** Put the shipped list back after it has been cleared. */
-export const restoreBuiltInProcedureTemplatesAsync = async () => {
-  if (!hasIPC || ipcDbAvailable === false) return null;
-  try {
-    const { procedures } = await import('../data/procedures');
-    const result = await window.electronAPI.database.restoreBuiltInProcedureTemplates(procedures);
-    window.dispatchEvent(new CustomEvent('db-changed'));
-    return result;
-  } catch (e) {
-    reportWriteFailure('restoreBuiltInProcedureTemplates', e);
-    throw e;
-  }
-};
-
-export const seedProcedureTemplates = (procedures) => {
-  if (hasIPC && ipcDbAvailable !== false) {
-    return window.electronAPI.database
-      .seedProcedureTemplates(procedures)
-      .catch((e) => reportWriteFailure('seedProcedureTemplates', e));
-  }
-  return Promise.resolve();
 };
 
 // ============================================
