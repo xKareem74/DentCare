@@ -55,7 +55,6 @@ const categoryColors = {
 
 // Use enhanced animations from theme
 const containerVariants = animations.container;
-const itemVariants = animations.item;
 
 function Inventory() {
   const { hasPermission } = useAuth();
@@ -380,7 +379,10 @@ function Inventory() {
           <Grid container spacing={2}>
             {filteredItems.map((item) => (
               <Grid key={item.id} size={{ xs: 12, sm: 6, md: 4 }}>
-                <motion.div variants={itemVariants}>
+                {/* Animates itself in: the parent's entrance runs once on
+                    mount, before the items have loaded, so cards arriving after
+                    it inherited "hidden" and were never shown. */}
+                <motion.div {...animations.itemOnMount}>
                   <Card
                     sx={{
                       borderRadius: 3,

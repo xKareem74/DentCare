@@ -34,7 +34,7 @@ import {
   updateProviderAsync,
   deleteProviderAsync,
 } from '../../services/database';
-import { colors, gradients } from '../../theme';
+import { animations, colors, gradients } from '../../theme';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 
@@ -424,7 +424,13 @@ function ProviderManagement() {
       <Grid container spacing={2}>
         {providers.map((provider) => (
           <Grid key={provider.id} size={{ xs: 12, sm: 6, md: 4 }}>
-            <motion.div variants={itemVariants}>
+            {/* Animates itself in rather than waiting to be told by the parent.
+                The parent's entrance runs once, on mount, when the providers
+                have not loaded yet — so cards arriving afterwards inherited
+                "hidden" and were never moved to "visible". They were on the
+                page at zero opacity: present, findable, and completely
+                invisible, which reads exactly like nothing having saved. */}
+            <motion.div {...animations.itemOnMount}>
               <Card
                 elevation={0}
                 sx={{
