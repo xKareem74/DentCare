@@ -13,7 +13,6 @@ import {
   Divider,
   Grid,
   IconButton,
-  Paper,
   Stack,
   Tooltip,
   Typography,
@@ -318,165 +317,57 @@ function Dashboard() {
 
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible">
-      {/* Enhanced Welcome Banner */}
+      {/* The page header.
+          This was a full-width indigo slab carrying a radial gradient, a
+          decorative circle, a text shadow and two glassmorphism buttons that
+          forced their colours with !important. It was the largest block of
+          colour in the app and it sat above the numbers, so the first thing
+          anyone saw each morning was decoration. It also repeated the
+          appointment count that the card directly below it already gives.
+          A greeting and the date do the same job quietly. */}
       <motion.div variants={headerVariants}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: { xs: 2.5, md: 4 },
-            mb: 3,
-            borderRadius: 4,
-            background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 50%, #A855F7 100%)',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 100% 0%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              bottom: -50,
-              right: -50,
-              width: 200,
-              height: 200,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none',
-            },
-          }}
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'flex-start', sm: 'flex-end' }}
+          spacing={2}
+          sx={{ mb: 3 }}
         >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'flex-start', sm: 'center' }}
-            spacing={2}
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Box>
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0, duration: 0.2 }}
-              >
-                <Typography
-                  variant="h4"
-                  fontWeight={800}
-                  sx={{
-                    letterSpacing: '-0.02em',
-                    textShadow: '0 2px 10px rgba(0,0,0,0.2)',
-                  }}
-                >
-                  {greeting()}, {doctorName}!
-                </Typography>
-              </motion.div>
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.03, duration: 0.2 }}
-              >
-                <Typography variant="body1" sx={{ opacity: 0.95, mt: 1, fontWeight: 500 }}>
-                  You have{' '}
-                  <Box
-                    component="span"
-                    sx={{
-                      fontWeight: 700,
-                      background: 'rgba(255,255,255,0.2)',
-                      px: 1,
-                      py: 0.25,
-                      borderRadius: 1,
-                    }}
-                  >
-                    {stats.todayAppointments} appointment{stats.todayAppointments !== 1 ? 's' : ''}
-                  </Box>{' '}
-                  scheduled for today
-                </Typography>
-              </motion.div>
-            </Box>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.05, duration: 0.2 }}
+          <Box>
+            <Typography variant="h4" fontWeight={700} sx={{ letterSpacing: '-0.02em' }}>
+              {greeting()}, {doctorName}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {format(new Date(), 'EEEE d MMMM yyyy')}
+            </Typography>
+          </Box>
+          <Stack direction="row" spacing={1.5}>
+            <Button
+              variant="outlined"
+              startIcon={<PersonAddIcon />}
+              onClick={() => navigate('/patients')}
             >
-              <Stack direction="row" spacing={1.5}>
-                <Button
-                  component={motion.button}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  variant="contained"
-                  startIcon={<PersonAddIcon />}
-                  onClick={() => navigate('/patients')}
-                  sx={{
-                    background: 'rgba(255,255,255,0.2) !important',
-                    backdropFilter: 'blur(10px)',
-                    color: '#ffffff !important',
-                    fontWeight: 700,
-                    px: 3,
-                    py: 1.25,
-                    borderRadius: 2.5,
-                    textTransform: 'none',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.15)',
-                    border: '2px solid rgba(255,255,255,0.4)',
-                    '& .MuiSvgIcon-root': {
-                      color: '#ffffff !important',
-                    },
-                    '&:hover': {
-                      background: 'rgba(255,255,255,0.3) !important',
-                      boxShadow: '0 8px 25px rgba(0,0,0,0.2)',
-                      borderColor: 'rgba(255,255,255,0.6)',
-                    },
-                  }}
-                >
-                  Add Patient
-                </Button>
-                <Button
-                  component={motion.button}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  variant="outlined"
-                  startIcon={<CalendarMonthIcon />}
-                  onClick={() => navigate('/appointments')}
-                  sx={{
-                    backgroundColor: 'rgba(255,255,255,0.1) !important',
-                    backdropFilter: 'blur(10px)',
-                    color: '#ffffff !important',
-                    fontWeight: 600,
-                    px: 3,
-                    py: 1.25,
-                    borderRadius: 2.5,
-                    textTransform: 'none',
-                    border: '2px solid rgba(255,255,255,0.5) !important',
-                    '&:hover': {
-                      backgroundColor: 'rgba(255,255,255,0.2) !important',
-                      border: '2px solid rgba(255,255,255,0.8) !important',
-                    },
-                  }}
-                >
-                  New Appointment
-                </Button>
-              </Stack>
-            </motion.div>
+              Add Patient
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<CalendarMonthIcon />}
+              onClick={() => navigate('/appointments')}
+            >
+              New Appointment
+            </Button>
           </Stack>
-        </Paper>
+        </Stack>
       </motion.div>
 
       {/* Main Stats Cards */}
-      <Grid container spacing={2} sx={{ mb: 2 }}>
+      <Grid container spacing={2.5} sx={{ mb: 4 }}>
         <Grid size={{ xs: 6, md: 3 }}>
           <motion.div variants={itemVariants}>
             <StatCard
               title="Today's Appointments"
               value={stats.todayAppointments}
               icon={<EventIcon />}
-              color="primary"
               onClick={() => navigate('/appointments')}
             />
           </motion.div>
@@ -487,7 +378,6 @@ function Dashboard() {
               title="Completed Today"
               value={stats.completedToday}
               icon={<CheckCircleIcon />}
-              color="success"
               onClick={() => navigate('/appointments')}
             />
           </motion.div>
@@ -509,7 +399,7 @@ function Dashboard() {
               title="Weekly Revenue"
               value={`${currencySymbol()}${stats.weeklyRevenue.toLocaleString()}`}
               icon={<TrendingUpIcon />}
-              color="accent"
+              color="success"
               onClick={() => navigate('/reports')}
             />
           </motion.div>
@@ -614,14 +504,11 @@ function Dashboard() {
           const totalCount = pendingReminders.length;
           return (
             <motion.div {...itemOnMount}>
-              <Card
-                sx={{
-                  borderRadius: 3,
-                  border: '1px solid #fde68a',
-                  bgcolor: 'warning.soft',
-                  mb: 2,
-                }}
-              >
+              {/* White, like every other card. It used to be a full amber
+                  wash sitting directly beneath the amber alerts, so the top of
+                  the dashboard was two stacked blocks of the same colour. The
+                  heading carries the urgency instead. */}
+              <Card sx={{ mb: 4 }}>
                 <CardContent sx={{ p: 0 }}>
                   <Stack
                     direction="row"
@@ -680,7 +567,7 @@ function Dashboard() {
                           sx={{
                             px: 2.5,
                             py: 1.25,
-                            borderBottom: i < displayList.length - 1 ? '1px solid #fef3c7' : 'none',
+                            borderBottom: i < displayList.length - 1 ? '1px solid #FFFBEB' : 'none',
                           }}
                         >
                           <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -703,9 +590,9 @@ function Dashboard() {
                                     sx={{
                                       fontWeight: 600,
                                       color: isOverdue
-                                        ? '#ef4444'
+                                        ? '#DC2626'
                                         : isToday2
-                                          ? '#f59e0b'
+                                          ? '#B45309'
                                           : 'text.secondary',
                                     }}
                                   >
@@ -791,7 +678,7 @@ function Dashboard() {
         })()}
 
       {/* Today's Schedule + Activity Feed */}
-      <Grid container spacing={3} sx={{ mt: 0 }}>
+      <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 7 }}>
           <motion.div
             variants={itemVariants}
@@ -819,13 +706,13 @@ function Dashboard() {
                         width: 36,
                         height: 36,
                         borderRadius: 2,
-                        background: gradients.primary,
+                        background: 'transparent',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
-                      <CalendarTodayIcon sx={{ color: 'white', fontSize: 18 }} />
+                      <CalendarTodayIcon sx={{ color: '#64748B', fontSize: 18 }} />
                     </Box>
                     <Box>
                       <Typography variant="subtitle1" fontWeight={600}>
@@ -1010,18 +897,18 @@ function Dashboard() {
                                 ml: 6.5,
                                 p: 0.75,
                                 borderRadius: 1.5,
-                                bgcolor: procedureColor ? `${procedureColor}10` : '#faf5ff',
+                                bgcolor: procedureColor ? `${procedureColor}10` : '#EEF2FF',
                                 border: `1px solid ${procedureColor ? `${procedureColor}25` : '#f3e8ff'}`,
                               }}
                             >
                               <Stack direction="row" spacing={0.75} alignItems="center">
                                 <MedicalServicesIcon
-                                  sx={{ fontSize: 13, color: procedureColor || '#8b5cf6' }}
+                                  sx={{ fontSize: 13, color: procedureColor || '#4F46E5' }}
                                 />
                                 <Typography
                                   variant="caption"
                                   fontWeight={600}
-                                  sx={{ fontSize: 11, color: procedureColor || '#6d28d9', flex: 1 }}
+                                  sx={{ fontSize: 11, color: procedureColor || '#4338CA', flex: 1 }}
                                   noWrap
                                 >
                                   {apt.procedure_code && (

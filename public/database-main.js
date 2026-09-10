@@ -10,11 +10,13 @@ const {
   outstanding: outstandingFor,
   outstanding,
   insurerOutstanding,
+  patientShare,
+  netAmount,
   statusFor,
   round2,
   SQL_OUTSTANDING,
   SQL_COLLECTED,
-  SQL_CHARGE_DATE
+  SQL_CHARGE_DATE,
 } = require('./billing-math.js');
 
 const BCRYPT_ROUNDS = 10;
@@ -22,7 +24,6 @@ const BCRYPT_ROUNDS = 10;
 let Database = null;
 let db = null;
 let dataPath = null;
-
 
 /**
  * Initialize the database
@@ -474,12 +475,15 @@ function initDatabase(userDataPath) {
         const backupPath = path.join(dataPath, `database.backup.${Date.now()}.db`);
         fs.copyFileSync(dbPath, backupPath);
         // Keep only the 3 most recent backups to avoid disk bloat
-        const backups = fs.readdirSync(dataPath)
+        const backups = fs
+          .readdirSync(dataPath)
           .filter((f) => f.startsWith('database.backup.') && f.endsWith('.db'))
           .sort()
           .reverse();
         backups.slice(3).forEach((f) => {
-          try { fs.unlinkSync(path.join(dataPath, f)); } catch {}
+          try {
+            fs.unlinkSync(path.join(dataPath, f));
+          } catch {}
         });
       } catch (e) {
         console.warn('[Database] Could not create pre-migration backup:', e.message);
@@ -579,7 +583,9 @@ function reportForeignKeyViolations() {
       });
       console.warn(
         '[Database] Pre-existing orphan rows (foreign keys were previously unenforced):',
-        Object.entries(bySource).map(([t, n]) => `${t}=${n}`).join(', ')
+        Object.entries(bySource)
+          .map(([t, n]) => `${t}=${n}`)
+          .join(', ')
       );
     }
     return violations.length;
@@ -607,14 +613,35 @@ function getSchemaVersion() {
 
 function migrateSchema() {
   // Whitelist of valid table names to prevent SQL injection
-  const VALID_TABLES = ['patients', 'dental_charts', 'treatment_plans', 'prescriptions',
-                        'patient_notes', 'billing', 'payments', 'patient_images',
-                        'appointments', 'procedure_templates', 'inventory',
-                        'expense_categories', 'expenses', 'labs', 'lab_requests',
-                        'users', 'providers', 'payment_plans', 'payment_installments',
-                        'consent_forms', 'waitlist', 'patient_reminders', 'contact_log',
-                        'patient_instructions', 'remembered_devices', 'activity_log',
-                        'settings'];
+  const VALID_TABLES = [
+    'patients',
+    'dental_charts',
+    'treatment_plans',
+    'prescriptions',
+    'patient_notes',
+    'billing',
+    'payments',
+    'patient_images',
+    'appointments',
+    'procedure_templates',
+    'inventory',
+    'expense_categories',
+    'expenses',
+    'labs',
+    'lab_requests',
+    'users',
+    'providers',
+    'payment_plans',
+    'payment_installments',
+    'consent_forms',
+    'waitlist',
+    'patient_reminders',
+    'contact_log',
+    'patient_instructions',
+    'remembered_devices',
+    'activity_log',
+    'settings',
+  ];
 
   const columnExists = (tableName, columnName) => {
     // Validate tableName against whitelist to prevent SQL injection
@@ -637,9 +664,9 @@ function migrateSchema() {
     { name: 'phase_name', type: 'TEXT' },
     { name: 'teeth', type: 'TEXT' },
     { name: 'date_performed', type: 'TEXT' },
-    { name: 'created_at', type: 'TEXT' }
+    { name: 'created_at', type: 'TEXT' },
   ];
-  
+
   treatmentPlanColumns.forEach(({ name, type }) => {
     if (!columnExists('treatment_plans', name)) {
       db.prepare(`ALTER TABLE treatment_plans ADD COLUMN ${name} ${type}`).run();
@@ -656,7 +683,9 @@ function migrateSchema() {
 
   if (!columnExists('patients', 'patient_code')) {
     db.prepare('ALTER TABLE patients ADD COLUMN patient_code TEXT UNIQUE').run();
-    const patientsWithoutCode = db.prepare('SELECT id FROM patients WHERE patient_code IS NULL ORDER BY id').all();
+    const patientsWithoutCode = db
+      .prepare('SELECT id FROM patients WHERE patient_code IS NULL ORDER BY id')
+      .all();
     patientsWithoutCode.forEach((patient, index) => {
       const code = `PT-${String(index + 1).padStart(4, '0')}`;
       db.prepare('UPDATE patients SET patient_code = ? WHERE id = ?').run(code, patient.id);
@@ -779,7 +808,9 @@ function migrateSchema() {
   if (!columnExists('billing', 'service_date')) {
     db.prepare('ALTER TABLE billing ADD COLUMN service_date TEXT').run();
     // Back-fill from created_at date for existing rows
-    db.prepare("UPDATE billing SET service_date = substr(created_at, 1, 10) WHERE service_date IS NULL").run();
+    db.prepare(
+      'UPDATE billing SET service_date = substr(created_at, 1, 10) WHERE service_date IS NULL'
+    ).run();
   }
   if (!columnExists('billing', 'due_date')) {
     db.prepare('ALTER TABLE billing ADD COLUMN due_date TEXT').run();
@@ -790,9 +821,11 @@ function migrateSchema() {
   db.prepare("UPDATE users SET role = 'receptionist' WHERE role = 'staff'").run();
 
   // Migrate: hash any plain-text passwords (bcrypt hashes start with $2b$)
-  const usersWithPlainText = db.prepare(
-    "SELECT id, password FROM users WHERE password NOT LIKE '$2b$%' AND password NOT LIKE '$2a$%'"
-  ).all();
+  const usersWithPlainText = db
+    .prepare(
+      "SELECT id, password FROM users WHERE password NOT LIKE '$2b$%' AND password NOT LIKE '$2a$%'"
+    )
+    .all();
   const hashStmt = db.prepare('UPDATE users SET password = ? WHERE id = ?');
   usersWithPlainText.forEach((u) => {
     const hash = bcrypt.hashSync(u.password, BCRYPT_ROUNDS);
@@ -830,6 +863,25 @@ function migrateSchema() {
   // claim is owed by whoever was covering them when the work was done.
   if (!columnExists('billing', 'insurer_id')) {
     db.prepare('ALTER TABLE billing ADD COLUMN insurer_id INTEGER').run();
+  }
+
+  // A prescription is one piece of paper that may list several medications.
+  // Each medication was stored as its own unrelated row, so the four things
+  // written in one sitting came back as four prescriptions, and printing them
+  // as one sheet meant hand-picking them from the list every time. This ties a
+  // sitting together.
+  //
+  // Rows written before this get a group of their own, so an old prescription
+  // stays exactly one prescription rather than merging with its neighbours.
+  if (!columnExists('lab_requests', 'shade_map')) {
+    db.prepare('ALTER TABLE lab_requests ADD COLUMN shade_map TEXT').run();
+  }
+
+  if (!columnExists('prescriptions', 'prescription_group')) {
+    db.prepare('ALTER TABLE prescriptions ADD COLUMN prescription_group TEXT').run();
+    db.prepare(
+      "UPDATE prescriptions SET prescription_group = 'legacy-' || id WHERE prescription_group IS NULL"
+    ).run();
   }
 
   // Turn the names already typed into companies, once. Trimmed and matched
@@ -994,12 +1046,10 @@ function seedExpenseCategories() {
     { name: 'Salaries', color: '#10b981', icon: 'People' },
     { name: 'Lab Fees', color: '#06b6d4', icon: 'Science' },
     { name: 'Marketing', color: '#ec4899', icon: 'Campaign' },
-    { name: 'Other', color: '#64748b', icon: 'MoreHoriz' }
+    { name: 'Other', color: '#64748b', icon: 'MoreHoriz' },
   ];
 
-  const insert = db.prepare(
-    'INSERT INTO expense_categories (name, color, icon) VALUES (?, ?, ?)'
-  );
+  const insert = db.prepare('INSERT INTO expense_categories (name, color, icon) VALUES (?, ?, ?)');
 
   defaultCategories.forEach((cat) => {
     insert.run(cat.name, cat.color, cat.icon);
@@ -1048,10 +1098,12 @@ function getDatabasePath() {
 }
 
 function generatePatientCode() {
-  const result = db.prepare(
-    "SELECT patient_code FROM patients WHERE patient_code LIKE 'PT-%' ORDER BY CAST(SUBSTR(patient_code, 4) AS INTEGER) DESC LIMIT 1"
-  ).get();
-  
+  const result = db
+    .prepare(
+      "SELECT patient_code FROM patients WHERE patient_code LIKE 'PT-%' ORDER BY CAST(SUBSTR(patient_code, 4) AS INTEGER) DESC LIMIT 1"
+    )
+    .get();
+
   if (result && result.patient_code) {
     const match = result.patient_code.match(/PT-(\d+)/);
     if (match) {
@@ -1100,25 +1152,34 @@ function getPatients() {
 }
 
 function getPatientById(id) {
-  return db
-    .prepare(
-      `SELECT patients.*,
+  return (
+    db
+      .prepare(
+        `SELECT patients.*,
               (SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0)
                FROM billing WHERE billing.patient_id = patients.id
                  AND billing.voided_at IS NULL) AS outstanding_balance
        FROM patients WHERE patients.id = ?`
-    )
-    // null rather than undefined for a missing row, matching getUserById and
-    // the rest of the single-row readers.
-    .get(toNumber(id)) || null;
+      )
+      // null rather than undefined for a missing row, matching getUserById and
+      // the rest of the single-row readers.
+      .get(toNumber(id)) || null
+  );
 }
 
 // Column lists are read from the live schema rather than hardcoded. The
 // previous fixed lists were never updated when migrations added columns, so
 // those values were silently dropped on every write. Deriving them means that
 // cannot happen again — for any of these tables.
-const WRITABLE_TABLES = ['patients', 'appointments', 'billing', 'waitlist', 'consent_forms',
-                         'providers', 'insurers'];
+const WRITABLE_TABLES = [
+  'patients',
+  'appointments',
+  'billing',
+  'waitlist',
+  'consent_forms',
+  'providers',
+  'insurers',
+];
 const tableColumnsCache = new Map();
 
 function getTableColumns(table) {
@@ -1134,7 +1195,7 @@ function getTableColumns(table) {
         .filter((col) => col.name !== 'id')
         .map((col) => ({
           name: col.name,
-          numeric: /INT|REAL|NUMERIC|DECIMAL|DOUB|FLOA/i.test(col.type || '')
+          numeric: /INT|REAL|NUMERIC|DECIMAL|DOUB|FLOA/i.test(col.type || ''),
         }))
     );
   }
@@ -1185,7 +1246,7 @@ function addPatient(patient) {
   }
   const { columns, values } = collectPatientFields({
     ...patient,
-    patient_code: patient.patient_code || generatePatientCode()
+    patient_code: patient.patient_code || generatePatientCode(),
   });
   // Stamped here rather than left to the caller, so every route that creates a
   // patient — the form, the CSV import, the appointment editor — records the
@@ -1268,9 +1329,7 @@ function updatePatient(id, updates) {
   const { columns, values } = collectPatientFields(updates);
   if (columns.length === 0) return 0;
   const result = db
-    .prepare(
-      `UPDATE patients SET ${columns.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`
-    )
+    .prepare(`UPDATE patients SET ${columns.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`)
     .run(...values, toNumber(id));
   return result.changes;
 }
@@ -1291,16 +1350,16 @@ function archivePatient(id) {
   const patientId = toNumber(id);
   const exists = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
   if (!exists) return { archived: false, notFound: true };
-  db.prepare('UPDATE patients SET archived_at = ? WHERE id = ?')
-    .run(new Date().toISOString(), patientId);
+  db.prepare('UPDATE patients SET archived_at = ? WHERE id = ?').run(
+    new Date().toISOString(),
+    patientId
+  );
   return { archived: true };
 }
 
 function restorePatient(id) {
   const patientId = toNumber(id);
-  const result = db
-    .prepare('UPDATE patients SET archived_at = NULL WHERE id = ?')
-    .run(patientId);
+  const result = db.prepare('UPDATE patients SET archived_at = NULL WHERE id = ?').run(patientId);
   return { restored: result.changes > 0 };
 }
 
@@ -1344,7 +1403,7 @@ function tablesReferencing(target) {
         .prepare(`PRAGMA foreign_key_list("${name}")`)
         .all()
         .filter((fk) => fk.table === target)
-        .map((fk) => fk.from)
+        .map((fk) => fk.from),
     }))
     .filter((t) => t.columns.length > 0);
 }
@@ -1385,16 +1444,20 @@ function deletePatient(id) {
 }
 
 function getDentalChart(patientId) {
-  const row = db.prepare('SELECT chart_data FROM dental_charts WHERE patient_id = ?').get(toNumber(patientId));
+  const row = db
+    .prepare('SELECT chart_data FROM dental_charts WHERE patient_id = ?')
+    .get(toNumber(patientId));
   return row ? JSON.parse(row.chart_data) : null;
 }
 
 // Batch query - get all dental charts for backup
 function getAllDentalCharts() {
-  const rows = db.prepare('SELECT patient_id, chart_data FROM dental_charts ORDER BY patient_id').all();
-  return rows.map(row => ({
+  const rows = db
+    .prepare('SELECT patient_id, chart_data FROM dental_charts ORDER BY patient_id')
+    .all();
+  return rows.map((row) => ({
     patient_id: row.patient_id,
-    chart_data: JSON.parse(row.chart_data)
+    chart_data: JSON.parse(row.chart_data),
   }));
 }
 
@@ -1404,7 +1467,7 @@ function upsertDentalChart(patientId, chartData) {
   const payload = {
     patient_id: id,
     chart_data: JSON.stringify(chartData),
-    updated_at: new Date().toISOString()
+    updated_at: new Date().toISOString(),
   };
   if (exists) {
     db.prepare(
@@ -1418,7 +1481,9 @@ function upsertDentalChart(patientId, chartData) {
 }
 
 function getTreatmentPlans(patientId) {
-  return db.prepare('SELECT * FROM treatment_plans WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+  return db
+    .prepare('SELECT * FROM treatment_plans WHERE patient_id = ? ORDER BY id DESC')
+    .all(toNumber(patientId));
 }
 
 // Batch query - get all treatment plans for backup
@@ -1475,7 +1540,9 @@ function deleteTreatmentPlan(id) {
 }
 
 function getPrescriptions(patientId) {
-  return db.prepare('SELECT * FROM prescriptions WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+  return db
+    .prepare('SELECT * FROM prescriptions WHERE patient_id = ? ORDER BY id DESC')
+    .all(toNumber(patientId));
 }
 
 // Batch query - get all prescriptions for backup
@@ -1486,8 +1553,8 @@ function getAllPrescriptions() {
 function addPrescription(patientId, prescription) {
   const createdAt = new Date().toISOString();
   db.prepare(
-    `INSERT INTO prescriptions (patient_id, medication, dosage, frequency, start_date, end_date, instructions, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO prescriptions (patient_id, medication, dosage, frequency, start_date, end_date, instructions, prescription_group, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     toNumber(patientId),
     prescription.medication,
@@ -1496,6 +1563,9 @@ function addPrescription(patientId, prescription) {
     prescription.start_date,
     prescription.end_date,
     prescription.instructions,
+    // Medications sent together share a group. One on its own still gets one,
+    // so every row belongs to exactly one prescription.
+    prescription.prescription_group || `rx-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     createdAt
   );
 }
@@ -1520,9 +1590,7 @@ function deletePrescription(id) {
 
 function getBillingItems(patientId) {
   return db
-    .prepare(
-      'SELECT * FROM billing WHERE patient_id = ? AND voided_at IS NULL ORDER BY id DESC'
-    )
+    .prepare('SELECT * FROM billing WHERE patient_id = ? AND voided_at IS NULL ORDER BY id DESC')
     .all(toNumber(patientId));
 }
 
@@ -1542,8 +1610,14 @@ function addBillingItem(patientId, item) {
     patient_id: toNumber(patientId),
     paid_amount: 0,
     status: statusFor({ ...item, paid_amount: 0 }),
+    // Derived on the way in too, so the two sides sum to the charge from the
+    // very first save rather than only after the first edit.
+    patient_portion:
+      Number(item.insurance_portion) > 0
+        ? patientShare({ ...item, paid_amount: 0 })
+        : round2(netAmount({ ...item })),
     service_date: item.service_date || localDateStr(),
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   });
   const result = db
     .prepare(
@@ -1557,12 +1631,25 @@ function addBillingItem(patientId, item) {
 // The column list used to be written out by hand here, which is how the
 // insurance and discount fields were silently dropped when they were added.
 // Read from the live schema instead, like patients and appointments.
+// Columns that change what is owed, and so what the bill's status should be.
+const BILLING_MONEY_COLUMNS = ['amount', 'discount', 'insurance_portion', 'patient_portion'];
+
 function updateBillingItem(id, updates) {
   const { columns, values } = collectFields('billing', updates, ['id', 'patient_id', 'created_at']);
   if (columns.length === 0) return;
-  db.prepare(
-    `UPDATE billing SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`
-  ).run(...values, toNumber(id));
+  const billingId = toNumber(id);
+  return db.transaction(() => {
+    db.prepare(`UPDATE billing SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(
+      ...values,
+      billingId
+    );
+    // Status is derived from the payment rows, so editing an amount has to
+    // re-derive it. It did not, which is how correcting a charge downwards to
+    // what had already been paid left the bill still reading "unpaid".
+    if (columns.some((c) => BILLING_MONEY_COLUMNS.includes(c))) {
+      syncBillingFromPayments(billingId);
+    }
+  })();
 }
 
 /**
@@ -1654,9 +1741,20 @@ function syncBillingFromPayments(billingId) {
   const paid_amount = round2(totals.patient);
   const claim_paid_amount = round2(totals.insurer);
   const status = statusFor({ ...item, paid_amount });
-  db.prepare('UPDATE billing SET paid_amount = ?, claim_paid_amount = ?, status = ? WHERE id = ?')
-    .run(paid_amount, claim_paid_amount, status, id);
-  return { paid_amount, claim_paid_amount, status };
+
+  // Keep the stored split honest as well as the derived one. patientShare()
+  // now works out the patient's side from the line value less the insurer's,
+  // so the sums are right regardless - but the column is what the screens
+  // print as "Billed - Pat:", and leaving it stale would show 300 beside a
+  // patient who owes 700.
+  const patient_portion =
+    Number(item.insurance_portion) > 0 ? patientShare(item) : round2(netAmount(item));
+
+  db.prepare(
+    `UPDATE billing SET paid_amount = ?, claim_paid_amount = ?, status = ?, patient_portion = ?
+     WHERE id = ?`
+  ).run(paid_amount, claim_paid_amount, status, patient_portion, id);
+  return { paid_amount, claim_paid_amount, status, patient_portion };
 }
 
 function getPayments(billingId) {
@@ -1751,31 +1849,101 @@ function getWeeklyRevenue(range = {}) {
     params.push(end);
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  return db
-    // Money in, less money given back — a refund is not income.
-    .prepare(
-      `SELECT COALESCE(SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END), 0) AS total
+  return (
+    db
+      // Money in, less money given back — a refund is not income.
+      .prepare(
+        `SELECT COALESCE(SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END), 0) AS total
        FROM payments ${clause}`
-    )
-    .get(...params).total;
+      )
+      .get(...params).total
+  );
 }
 
 function getRevenueByDate(range = {}) {
   const { start, end } = range;
   const where = [];
   const params = [];
-  if (start) { where.push('paid_at >= ?'); params.push(start); }
-  if (end) { where.push('paid_at <= ?'); params.push(end); }
+  if (start) {
+    where.push('paid_at >= ?');
+    params.push(start);
+  }
+  if (end) {
+    where.push('paid_at <= ?');
+    params.push(end);
+  }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  // Split by payer as well as totalled. A single "collected" figure per day
+  // cannot answer "how much of Tuesday was the patients and how much was the
+  // insurers", which is the question anyone reconciling a day's takings asks.
+  const signed = "CASE WHEN kind = 'refund' THEN -amount ELSE amount END";
   return db
     .prepare(
       `SELECT paid_at AS date,
-              COALESCE(SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END), 0) AS total,
+              COALESCE(SUM(${signed}), 0) AS total,
+              COALESCE(SUM(CASE WHEN payer = 'insurer' THEN 0 ELSE ${signed} END), 0) AS patient,
+              COALESCE(SUM(CASE WHEN payer = 'insurer' THEN ${signed} ELSE 0 END), 0) AS insurer,
               COUNT(*) AS count
        FROM payments ${clause}
        GROUP BY paid_at ORDER BY paid_at DESC`
     )
     .all(...params);
+}
+
+/**
+ * How the money actually came in over a period: split by who paid it, and by
+ * the method it was taken in.
+ *
+ * Every payment already recorded its method and its payer, and nothing ever
+ * added them up - so "how much cash did we take this month" and "how much of
+ * this came from insurers rather than patients" were questions the app held
+ * the data for and could not answer. Refunds count against their own bucket,
+ * so a refunded card payment does not leave phantom takings behind.
+ */
+function getPaymentBreakdown(range = {}) {
+  const { start, end } = range;
+  const where = [];
+  const params = [];
+  if (start) {
+    where.push('paid_at >= ?');
+    params.push(start);
+  }
+  if (end) {
+    where.push('paid_at <= ?');
+    params.push(end);
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const signed = "SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END)";
+
+  const byMethod = db
+    .prepare(
+      `SELECT COALESCE(NULLIF(TRIM(method), ''), 'unrecorded') AS method,
+              COUNT(*) AS count,
+              COALESCE(${signed}, 0) AS total
+       FROM payments ${clause}
+       GROUP BY COALESCE(NULLIF(TRIM(method), ''), 'unrecorded')
+       ORDER BY total DESC`
+    )
+    .all(...params);
+
+  const byPayer = db
+    .prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN payer = 'insurer'
+                           THEN CASE WHEN kind = 'refund' THEN -amount ELSE amount END
+                           ELSE 0 END), 0) AS insurer,
+         COALESCE(SUM(CASE WHEN payer = 'insurer' THEN 0
+                           ELSE CASE WHEN kind = 'refund' THEN -amount ELSE amount END
+                      END), 0) AS patient
+       FROM payments ${clause}`
+    )
+    .get(...params);
+
+  return {
+    byMethod: byMethod.map((r) => ({ ...r, total: round2(r.total) })),
+    byPayer: { patient: round2(byPayer.patient), insurer: round2(byPayer.insurer) },
+    total: round2(byPayer.patient + byPayer.insurer),
+  };
 }
 
 function getRevenueTotal(range = {}) {
@@ -1798,17 +1966,137 @@ function updateBillingStatus(id, status, paidAmount, payment = {}) {
 
 function deleteBillingItem(id) {
   const billingId = toNumber(id);
-  db.transaction(() => {
+  return db.transaction(() => {
+    const existing = db.prepare('SELECT id FROM billing WHERE id = ?').get(billingId);
+    if (!existing) return { deleted: false, notFound: true };
+
     // Detach any payment plan built on this charge rather than deleting the
     // plan: losing a payment schedule because one line was removed would be
     // worse than leaving it unlinked.
     db.prepare('UPDATE payment_plans SET billing_id = NULL WHERE billing_id = ?').run(billingId);
+
+    // The payments recorded against this charge go with it. They carry a
+    // NOT NULL foreign key to billing, so leaving them behind is not an
+    // option the schema allows - and with foreign keys enforced, not clearing
+    // them is why deleting any charge that had ever been paid failed with
+    // "FOREIGN KEY constraint failed" and no way past it.
+    //
+    // Refunds point at the payment they reverse, so they are removed first.
+    const { count } = db
+      .prepare('SELECT COUNT(*) AS count FROM payments WHERE billing_id = ?')
+      .get(billingId);
+    db.prepare("DELETE FROM payments WHERE billing_id = ? AND kind = 'refund'").run(billingId);
+    db.prepare('DELETE FROM payments WHERE billing_id = ?').run(billingId);
+
     db.prepare('DELETE FROM billing WHERE id = ?').run(billingId);
+    return { deleted: true, paymentsRemoved: count };
   })();
 }
 
+/**
+ * Patient images, stored and read through the database layer.
+ *
+ * Uploading used to happen in the renderer: it reached for window.electronAPI.fs
+ * and wrote the file itself. That only exists in the desktop app, so on a
+ * network device the save silently returned null and the next line - which
+ * expects a stored file - threw. Displaying was no better: images were shown
+ * from a `file:///C:/...` URL, which is a path on the front desk's own disk and
+ * means nothing to a browser on another machine.
+ *
+ * Going through here instead means one implementation for both: the desktop
+ * calls it over IPC, a network device over /api/db, and neither one needs the
+ * filesystem in the renderer.
+ */
+
+const IMAGE_MIME = {
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+};
+
+// Anything that could climb out of the images directory is stripped, not
+// escaped: these names come from whoever is holding the tablet.
+function safeSegment(value, fallback) {
+  const cleaned = String(value == null ? '' : value)
+    .replace(/[^A-Za-z0-9._-]+/g, '_')
+    .replace(/^[._]+/, '')
+    .trim();
+  return cleaned || fallback;
+}
+
+/** Where this patient's images of a given category live. */
+function patientImageDir(patientId, category) {
+  return path.join(
+    dataPath,
+    'patients',
+    String(toNumber(patientId)),
+    'images',
+    safeSegment(category, 'general')
+  );
+}
+
+/**
+ * Write an uploaded image to disk and return the row to record for it.
+ *
+ * `dataUrl` is what a browser's FileReader produces, which is also what the
+ * desktop sends, so one path serves both.
+ */
+function savePatientImageFile(patientId, image = {}) {
+  const { name, category, dataUrl } = image;
+  if (typeof dataUrl !== 'string') throw new Error('No image data supplied');
+
+  const match = /^data:([^;,]+)?(?:;base64)?,(.*)$/s.exec(dataUrl);
+  if (!match) throw new Error('Image data is not readable');
+  const declaredMime = (match[1] || 'image/jpeg').toLowerCase();
+  if (!declaredMime.startsWith('image/')) throw new Error('That file is not an image');
+
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0) throw new Error('That image is empty');
+
+  const dir = patientImageDir(patientId, category);
+  fs.mkdirSync(dir, { recursive: true });
+
+  const originalName = safeSegment(name, 'image');
+  const fileName = `${Date.now()}_${originalName}`;
+  const filePath = path.join(dir, fileName);
+  fs.writeFileSync(filePath, buffer);
+
+  return { file_name: name || fileName, file_path: filePath, category: category || 'general' };
+}
+
+/**
+ * One image, as a data URL the renderer can put straight in an <img>.
+ *
+ * Only files inside the data directory are served, so a stored path that has
+ * been tampered with cannot be used to read the rest of the disk.
+ */
+function getPatientImageData(imageId) {
+  const row = db
+    .prepare('SELECT file_path FROM patient_images WHERE id = ?')
+    .get(toNumber(imageId));
+  if (!row || !row.file_path) return null;
+
+  const resolved = path.resolve(row.file_path);
+  const root = path.resolve(dataPath);
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) return null;
+  if (!fs.existsSync(resolved)) return null;
+
+  try {
+    const buf = fs.readFileSync(resolved);
+    const mime = IMAGE_MIME[path.extname(resolved).toLowerCase()] || 'image/jpeg';
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+
 function getPatientImages(patientId) {
-  return db.prepare('SELECT * FROM patient_images WHERE patient_id = ? ORDER BY id DESC').all(toNumber(patientId));
+  return db
+    .prepare('SELECT * FROM patient_images WHERE patient_id = ? ORDER BY id DESC')
+    .all(toNumber(patientId));
 }
 
 // Batch query - get all patient images for backup
@@ -1820,7 +2108,13 @@ function addPatientImage(patientId, image) {
   db.prepare(
     `INSERT INTO patient_images (patient_id, file_name, file_path, category, created_at)
      VALUES (?, ?, ?, ?, ?)`
-  ).run(toNumber(patientId), image.file_name, image.file_path, image.category, new Date().toISOString());
+  ).run(
+    toNumber(patientId),
+    image.file_name,
+    image.file_path,
+    image.category,
+    new Date().toISOString()
+  );
 }
 
 function deletePatientImage(id) {
@@ -1898,13 +2192,18 @@ function addAppointmentSeries(appointments) {
     // picture instead of discovering them one booking at a time.
     const conflicts = [];
     appointments.forEach((apt) => {
-      const conflict = checkAppointmentConflict(
-        apt.appointment_date,
-        apt.appointment_time,
-        apt.duration,
-        null,
-        apt.provider_id
-      );
+      // Same reasoning as insertAppointmentChecked: an accepted clash is the
+      // front desk's call, so a series the user has already agreed to overlap
+      // must not be refused a second time here.
+      const conflict = apt.allow_overlap
+        ? null
+        : checkAppointmentConflict(
+            apt.appointment_date,
+            apt.appointment_time,
+            apt.duration,
+            null,
+            apt.provider_id
+          );
       if (conflict) {
         conflicts.push({ date: apt.appointment_date, time: apt.appointment_time, conflict });
       }
@@ -1927,9 +2226,7 @@ function addAppointmentSeries(appointments) {
 function updateAppointment(id, updates) {
   const appointmentId = toNumber(id);
   return db.transaction(() => {
-    const existing = db
-      .prepare('SELECT * FROM appointments WHERE id = ?')
-      .get(appointmentId);
+    const existing = db.prepare('SELECT * FROM appointments WHERE id = ?').get(appointmentId);
     if (!existing) return { updated: false, notFound: true };
 
     const merged = { ...existing, ...updates };
@@ -1940,7 +2237,11 @@ function updateAppointment(id, updates) {
     const movesSlot = ['appointment_date', 'appointment_time', 'duration', 'provider_id'].some(
       (key) => Object.prototype.hasOwnProperty.call(updates, key)
     );
-    if (movesSlot && !updates.allow_overlap && BLOCKING_STATUSES.includes(merged.status || 'scheduled')) {
+    if (
+      movesSlot &&
+      !updates.allow_overlap &&
+      BLOCKING_STATUSES.includes(merged.status || 'scheduled')
+    ) {
       const conflict = checkAppointmentConflict(
         merged.appointment_date,
         merged.appointment_time,
@@ -1963,7 +2264,10 @@ function updateAppointment(id, updates) {
 }
 
 function toggleAppointmentConfirmed(id, confirmed) {
-  db.prepare('UPDATE appointments SET confirmed = ? WHERE id = ?').run(confirmed ? 1 : 0, toNumber(id));
+  db.prepare('UPDATE appointments SET confirmed = ? WHERE id = ?').run(
+    confirmed ? 1 : 0,
+    toNumber(id)
+  );
 }
 
 /**
@@ -1980,9 +2284,10 @@ function setAppointmentArrival(id, stage) {
   const now = new Date().toISOString();
 
   if (stage === 'waiting') {
-    db.prepare(
-      'UPDATE appointments SET checked_in_at = ?, seated_at = NULL WHERE id = ?'
-    ).run(now, appointmentId);
+    db.prepare('UPDATE appointments SET checked_in_at = ?, seated_at = NULL WHERE id = ?').run(
+      now,
+      appointmentId
+    );
   } else if (stage === 'seated') {
     db.prepare(
       `UPDATE appointments
@@ -1990,9 +2295,9 @@ function setAppointmentArrival(id, stage) {
        WHERE id = ?`
     ).run(now, now, appointmentId);
   } else {
-    db.prepare(
-      'UPDATE appointments SET checked_in_at = NULL, seated_at = NULL WHERE id = ?'
-    ).run(appointmentId);
+    db.prepare('UPDATE appointments SET checked_in_at = NULL, seated_at = NULL WHERE id = ?').run(
+      appointmentId
+    );
   }
   return db.prepare('SELECT * FROM appointments WHERE id = ?').get(appointmentId);
 }
@@ -2036,9 +2341,11 @@ function deleteAppointment(id) {
 }
 
 function getAppointmentsBySeries(seriesId) {
-  return db.prepare(
-    'SELECT * FROM appointments WHERE series_id = ? ORDER BY appointment_date, appointment_time'
-  ).all(seriesId);
+  return db
+    .prepare(
+      'SELECT * FROM appointments WHERE series_id = ? ORDER BY appointment_date, appointment_time'
+    )
+    .all(seriesId);
 }
 
 function updateAppointmentSeries(seriesId, updates, fromDate) {
@@ -2052,7 +2359,7 @@ function updateAppointmentSeries(seriesId, updates, fromDate) {
     'created_at',
     'patient_id',
     'status',
-    'confirmed'
+    'confirmed',
   ]);
   if (columns.length === 0) return { updated: 0 };
 
@@ -2072,9 +2379,10 @@ function updateAppointmentSeries(seriesId, updates, fromDate) {
 
 function deleteAppointmentSeries(seriesId, fromDate) {
   if (fromDate) {
-    db.prepare(
-      'DELETE FROM appointments WHERE series_id = ? AND appointment_date >= ?'
-    ).run(seriesId, fromDate);
+    db.prepare('DELETE FROM appointments WHERE series_id = ? AND appointment_date >= ?').run(
+      seriesId,
+      fromDate
+    );
   } else {
     db.prepare('DELETE FROM appointments WHERE series_id = ?').run(seriesId);
   }
@@ -2085,7 +2393,9 @@ function deleteAppointmentSeries(seriesId, fromDate) {
 const BLOCKING_STATUSES = ['scheduled', 'completed'];
 
 const timeToMinutes = (timeStr) => {
-  const [hours, minutes] = String(timeStr || '0:0').split(':').map(Number);
+  const [hours, minutes] = String(timeStr || '0:0')
+    .split(':')
+    .map(Number);
   return (hours || 0) * 60 + (minutes || 0);
 };
 
@@ -2133,7 +2443,7 @@ function checkAppointmentConflict(date, time, duration, excludeId, providerId) {
     if (newStart < aptEnd && newEnd > aptStart) {
       return {
         ...apt,
-        patient_name: apt.patient_name || `Patient #${apt.patient_id}`
+        patient_name: apt.patient_name || `Patient #${apt.patient_id}`,
       };
     }
   }
@@ -2170,7 +2480,7 @@ function insertAppointmentChecked(appointment) {
     ...appointment,
     status: appointment.status || 'scheduled',
     duration: appointment.duration || 30,
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   };
   const { columns, values } = collectFields('appointments', payload);
   const result = db
@@ -2183,27 +2493,53 @@ function insertAppointmentChecked(appointment) {
 }
 
 function getPatientNotes(patientId) {
-  return db.prepare('SELECT * FROM patient_notes WHERE patient_id = ? ORDER BY created_at DESC').all(toNumber(patientId));
+  return db
+    .prepare('SELECT * FROM patient_notes WHERE patient_id = ? ORDER BY created_at DESC')
+    .all(toNumber(patientId));
 }
 
 function addPatientNote(patientId, note) {
   const createdAt = new Date().toISOString();
   const structuredData = note.structured_data
-    ? (typeof note.structured_data === 'string' ? note.structured_data : JSON.stringify(note.structured_data))
+    ? typeof note.structured_data === 'string'
+      ? note.structured_data
+      : JSON.stringify(note.structured_data)
     : null;
-  const result = db.prepare(
-    `INSERT INTO patient_notes (patient_id, note, note_type, procedure_code, structured_data, created_at) VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(toNumber(patientId), note.note, note.note_type || 'general', note.procedure_code || null, structuredData, createdAt);
-  return { id: result.lastInsertRowid, ...note, patient_id: toNumber(patientId), created_at: createdAt };
+  const result = db
+    .prepare(
+      `INSERT INTO patient_notes (patient_id, note, note_type, procedure_code, structured_data, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      toNumber(patientId),
+      note.note,
+      note.note_type || 'general',
+      note.procedure_code || null,
+      structuredData,
+      createdAt
+    );
+  return {
+    id: result.lastInsertRowid,
+    ...note,
+    patient_id: toNumber(patientId),
+    created_at: createdAt,
+  };
 }
 
 function updatePatientNote(noteId, updates) {
   const structuredData = updates.structured_data
-    ? (typeof updates.structured_data === 'string' ? updates.structured_data : JSON.stringify(updates.structured_data))
+    ? typeof updates.structured_data === 'string'
+      ? updates.structured_data
+      : JSON.stringify(updates.structured_data)
     : null;
   db.prepare(
     `UPDATE patient_notes SET note = ?, note_type = ?, procedure_code = ?, structured_data = ? WHERE id = ?`
-  ).run(updates.note, updates.note_type, updates.procedure_code || null, structuredData, toNumber(noteId));
+  ).run(
+    updates.note,
+    updates.note_type,
+    updates.procedure_code || null,
+    structuredData,
+    toNumber(noteId)
+  );
 }
 
 function deletePatientNote(noteId) {
@@ -2215,32 +2551,41 @@ function deletePatientNote(noteId) {
 // ============================================
 
 function getPatientInstructions(patientId) {
-  return db.prepare(
-    `SELECT pi.*, u.name as issued_by_name
+  return db
+    .prepare(
+      `SELECT pi.*, u.name as issued_by_name
      FROM patient_instructions pi
      LEFT JOIN users u ON pi.issued_by = u.id
      WHERE pi.patient_id = ?
      ORDER BY pi.issued_at DESC`
-  ).all(toNumber(patientId));
+    )
+    .all(toNumber(patientId));
 }
 
 function addPatientInstruction(patientId, record) {
   const issuedAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO patient_instructions
+  const result = db
+    .prepare(
+      `INSERT INTO patient_instructions
        (patient_id, template_id, template_name, template_name_ar, language, custom_note, issued_by, issued_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    toNumber(patientId),
-    record.template_id,
-    record.template_name || null,
-    record.template_name_ar || null,
-    record.language || 'both',
-    record.custom_note || null,
-    record.issued_by ? toNumber(record.issued_by) : null,
-    issuedAt
-  );
-  return { id: result.lastInsertRowid, patient_id: toNumber(patientId), ...record, issued_at: issuedAt };
+    )
+    .run(
+      toNumber(patientId),
+      record.template_id,
+      record.template_name || null,
+      record.template_name_ar || null,
+      record.language || 'both',
+      record.custom_note || null,
+      record.issued_by ? toNumber(record.issued_by) : null,
+      issuedAt
+    );
+  return {
+    id: result.lastInsertRowid,
+    patient_id: toNumber(patientId),
+    ...record,
+    issued_at: issuedAt,
+  };
 }
 
 function deletePatientInstruction(id) {
@@ -2328,7 +2673,7 @@ function createRecallReminders(asOf, createdBy) {
         due_date: patient.recall_due_date > today ? patient.recall_due_date : today,
         priority: 'normal',
         notes: `Last visit ${patient.last_visit}.`,
-        created_by: createdBy || null
+        created_by: createdBy || null,
       });
       created += 1;
     }
@@ -2456,7 +2801,7 @@ function updateClaimStatus(billingId, status, extra = {}) {
             method: 'insurance',
             paid_at: (extra.claim_settled_at || now).slice(0, 10),
             notes: 'Insurance claim payment',
-            created_by: extra.created_by || null
+            created_by: extra.created_by || null,
           });
         } else if (topUp < 0) {
           // Corrected downwards: drop the insurer rows and re-add the new total,
@@ -2470,7 +2815,7 @@ function updateClaimStatus(billingId, status, extra = {}) {
               method: 'insurance',
               paid_at: (extra.claim_settled_at || now).slice(0, 10),
               notes: 'Insurance claim payment (corrected)',
-              created_by: extra.created_by || null
+              created_by: extra.created_by || null,
             });
           }
         }
@@ -2506,7 +2851,7 @@ function addConsentForm(form) {
   if (!form.title || !form.body) throw new Error('A consent form needs a title and body');
   const { columns, values } = collectFields('consent_forms', {
     ...form,
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   });
   const result = db
     .prepare(
@@ -2529,7 +2874,7 @@ function updateConsentForm(id, updates) {
   const { columns, values } = collectFields('consent_forms', updates, [
     'id',
     'patient_id',
-    'created_at'
+    'created_at',
   ]);
   if (columns.length === 0) return { updated: false };
   db.prepare(
@@ -2576,7 +2921,7 @@ function addToWaitlist(entry) {
   const { columns, values } = collectFields('waitlist', {
     ...entry,
     status: 'waiting',
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   });
   const result = db
     .prepare(
@@ -2590,9 +2935,10 @@ function addToWaitlist(entry) {
 function updateWaitlistEntry(id, updates) {
   const { columns, values } = collectFields('waitlist', updates, ['id', 'created_at']);
   if (columns.length === 0) return { updated: false };
-  db.prepare(
-    `UPDATE waitlist SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`
-  ).run(...values, toNumber(id));
+  db.prepare(`UPDATE waitlist SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(
+    ...values,
+    toNumber(id)
+  );
   return { updated: true };
 }
 
@@ -2619,8 +2965,9 @@ function deleteWaitlistEntry(id) {
 }
 
 function getPatientReminders(patientId) {
-  return db.prepare(
-    `SELECT pr.*, p.first_name, p.last_name, p.patient_code
+  return db
+    .prepare(
+      `SELECT pr.*, p.first_name, p.last_name, p.patient_code
      FROM patient_reminders pr
      JOIN patients p ON pr.patient_id = p.id
      WHERE pr.patient_id = ?
@@ -2628,13 +2975,15 @@ function getPatientReminders(patientId) {
        CASE pr.status WHEN 'pending' THEN 0 ELSE 1 END,
        pr.due_date ASC,
        CASE pr.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END`
-  ).all(toNumber(patientId));
+    )
+    .all(toNumber(patientId));
 }
 
 function getAllPendingReminders() {
   const today = localDateStr();
-  return db.prepare(
-    `SELECT pr.*, p.first_name, p.last_name, p.patient_code
+  return db
+    .prepare(
+      `SELECT pr.*, p.first_name, p.last_name, p.patient_code
      FROM patient_reminders pr
      JOIN patients p ON pr.patient_id = p.id
      WHERE pr.status = 'pending'
@@ -2642,40 +2991,51 @@ function getAllPendingReminders() {
        CASE WHEN pr.due_date < ? THEN 0 ELSE 1 END,
        pr.due_date ASC,
        CASE pr.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END`
-  ).all(today);
+    )
+    .all(today);
 }
 
 function getPendingReminderCount() {
-  return db.prepare(
-    'SELECT COUNT(*) as count FROM patient_reminders WHERE status = \'pending\''
-  ).get().count;
+  return db
+    .prepare("SELECT COUNT(*) as count FROM patient_reminders WHERE status = 'pending'")
+    .get().count;
 }
 
 function addPatientReminder(patientId, reminder) {
   const createdAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO patient_reminders
+  const result = db
+    .prepare(
+      `INSERT INTO patient_reminders
        (patient_id, type, title, due_date, due_time, priority, status, notes, created_by, created_at)
      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
-  ).run(
-    toNumber(patientId),
-    reminder.type || 'other',
-    reminder.title,
-    reminder.due_date,
-    reminder.due_time || null,
-    reminder.priority || 'normal',
-    reminder.notes || null,
-    reminder.created_by ? toNumber(reminder.created_by) : null,
-    createdAt
-  );
-  return { id: result.lastInsertRowid, patient_id: toNumber(patientId), ...reminder, status: 'pending', created_at: createdAt };
+    )
+    .run(
+      toNumber(patientId),
+      reminder.type || 'other',
+      reminder.title,
+      reminder.due_date,
+      reminder.due_time || null,
+      reminder.priority || 'normal',
+      reminder.notes || null,
+      reminder.created_by ? toNumber(reminder.created_by) : null,
+      createdAt
+    );
+  return {
+    id: result.lastInsertRowid,
+    patient_id: toNumber(patientId),
+    ...reminder,
+    status: 'pending',
+    created_at: createdAt,
+  };
 }
 
 function updateReminderStatus(id, status) {
   const completedAt = status === 'completed' ? new Date().toISOString() : null;
-  db.prepare(
-    'UPDATE patient_reminders SET status = ?, completed_at = ? WHERE id = ?'
-  ).run(status, completedAt, toNumber(id));
+  db.prepare('UPDATE patient_reminders SET status = ?, completed_at = ? WHERE id = ?').run(
+    status,
+    completedAt,
+    toNumber(id)
+  );
 }
 
 function updateReminder(id, updates) {
@@ -2700,14 +3060,14 @@ function deleteReminder(id) {
 
 // Analytics
 function getPatientCount() {
-  return db
-    .prepare('SELECT COUNT(*) as count FROM patients WHERE archived_at IS NULL')
-    .get().count;
+  return db.prepare('SELECT COUNT(*) as count FROM patients WHERE archived_at IS NULL').get().count;
 }
 
 function getTodayAppointmentCount() {
   const today = localDateStr();
-  return db.prepare('SELECT COUNT(*) as count FROM appointments WHERE appointment_date = ?').get(today).count;
+  return db
+    .prepare('SELECT COUNT(*) as count FROM appointments WHERE appointment_date = ?')
+    .get(today).count;
 }
 
 function getPendingBillingTotal() {
@@ -2723,9 +3083,11 @@ function getPendingBillingTotal() {
 
 function getUpcomingAppointments(limit) {
   const today = localDateStr();
-  return db.prepare(
-    `SELECT * FROM appointments WHERE appointment_date >= ? AND status = 'scheduled' ORDER BY appointment_date, appointment_time LIMIT ?`
-  ).all(today, limit || 5);
+  return db
+    .prepare(
+      `SELECT * FROM appointments WHERE appointment_date >= ? AND status = 'scheduled' ORDER BY appointment_date, appointment_time LIMIT ?`
+    )
+    .all(today, limit || 5);
 }
 
 function getRecentPatients(limit) {
@@ -2738,21 +3100,23 @@ function getRecentPatients(limit) {
 }
 
 function getAllBillingItems() {
-  return db.prepare(
-    `SELECT billing.*, patients.first_name, patients.last_name, patients.phone,
+  return db
+    .prepare(
+      `SELECT billing.*, patients.first_name, patients.last_name, patients.phone,
      (patients.first_name || ' ' || patients.last_name) as patient_name,
      patients.patient_code
      FROM billing
      LEFT JOIN patients ON billing.patient_id = patients.id
      WHERE billing.voided_at IS NULL
      ORDER BY COALESCE(billing.service_date, billing.created_at) DESC`
-  ).all();
+    )
+    .all();
 }
 
 function getBillingStats() {
   const now = new Date();
   const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-  
+
   const outstanding = db
     .prepare(
       `SELECT COALESCE(SUM(${SQL_OUTSTANDING}), 0) AS total FROM billing WHERE voided_at IS NULL`
@@ -2767,25 +3131,31 @@ function getBillingStats() {
 
   return {
     totalOutstanding: outstanding.total || 0,
-    paidThisMonth: paid.total || 0
+    paidThisMonth: paid.total || 0,
   };
 }
 
 function getAppointmentStats() {
   const total = db.prepare('SELECT COUNT(*) as count FROM appointments').get().count;
-  const completed = db.prepare("SELECT COUNT(*) as count FROM appointments WHERE status = 'completed'").get().count;
-  const cancelled = db.prepare("SELECT COUNT(*) as count FROM appointments WHERE status = 'cancelled'").get().count;
+  const completed = db
+    .prepare("SELECT COUNT(*) as count FROM appointments WHERE status = 'completed'")
+    .get().count;
+  const cancelled = db
+    .prepare("SELECT COUNT(*) as count FROM appointments WHERE status = 'cancelled'")
+    .get().count;
   return { total, completed, cancelled };
 }
 
 function getTreatmentStats() {
-  return db.prepare(
-    `SELECT procedure_name as name, COUNT(*) as count 
+  return db
+    .prepare(
+      `SELECT procedure_name as name, COUNT(*) as count 
      FROM treatment_plans 
      GROUP BY procedure_name 
      ORDER BY count DESC 
      LIMIT 5`
-  ).all();
+    )
+    .all();
 }
 
 // Procedure Templates
@@ -2800,24 +3170,33 @@ function getProcedureTemplateByCode(code) {
 function addProcedureTemplate(template) {
   const createdAt = new Date().toISOString();
   // Use INSERT OR IGNORE to avoid duplicate key errors
-  const result = db.prepare(
-    `INSERT OR IGNORE INTO procedure_templates (code, name, category, cost, is_custom, created_at, chart_condition) VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    template.code,
-    template.name,
-    template.category || null,
-    template.cost || 0,
-    template.is_custom !== undefined ? template.is_custom : 1,
-    createdAt,
-    template.chart_condition || null
-  );
+  const result = db
+    .prepare(
+      `INSERT OR IGNORE INTO procedure_templates (code, name, category, cost, is_custom, created_at, chart_condition) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      template.code,
+      template.name,
+      template.category || null,
+      template.cost || 0,
+      template.is_custom !== undefined ? template.is_custom : 1,
+      createdAt,
+      template.chart_condition || null
+    );
   return result.lastInsertRowid;
 }
 
 function updateProcedureTemplate(id, template) {
   db.prepare(
     `UPDATE procedure_templates SET code = ?, name = ?, category = ?, cost = ?, chart_condition = ? WHERE id = ?`
-  ).run(template.code, template.name, template.category || null, template.cost || 0, template.chart_condition || null, toNumber(id));
+  ).run(
+    template.code,
+    template.name,
+    template.category || null,
+    template.cost || 0,
+    template.chart_condition || null,
+    toNumber(id)
+  );
 }
 
 function deleteProcedureTemplate(id) {
@@ -2849,21 +3228,23 @@ function getInventoryItemById(id) {
 
 function addInventoryItem(item) {
   const createdAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO inventory (name, category, quantity, unit, min_stock_level, unit_cost, supplier, notes, created_at, updated_at)
+  const result = db
+    .prepare(
+      `INSERT INTO inventory (name, category, quantity, unit, min_stock_level, unit_cost, supplier, notes, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    item.name,
-    item.category || null,
-    item.quantity || 0,
-    item.unit || null,
-    item.min_stock_level || 0,
-    item.unit_cost || 0,
-    item.supplier || null,
-    item.notes || null,
-    createdAt,
-    createdAt
-  );
+    )
+    .run(
+      item.name,
+      item.category || null,
+      item.quantity || 0,
+      item.unit || null,
+      item.min_stock_level || 0,
+      item.unit_cost || 0,
+      item.supplier || null,
+      item.notes || null,
+      createdAt,
+      createdAt
+    );
   return result.lastInsertRowid;
 }
 
@@ -2898,15 +3279,19 @@ function deleteInventoryItem(id) {
 
 function adjustInventoryStock(id, adjustment) {
   const updatedAt = new Date().toISOString();
-  db.prepare(
-    'UPDATE inventory SET quantity = quantity + ?, updated_at = ? WHERE id = ?'
-  ).run(adjustment, updatedAt, toNumber(id));
+  db.prepare('UPDATE inventory SET quantity = quantity + ?, updated_at = ? WHERE id = ?').run(
+    adjustment,
+    updatedAt,
+    toNumber(id)
+  );
 }
 
 function getLowStockItems() {
-  return db.prepare(
-    'SELECT * FROM inventory WHERE quantity <= min_stock_level AND min_stock_level > 0 ORDER BY quantity ASC'
-  ).all();
+  return db
+    .prepare(
+      'SELECT * FROM inventory WHERE quantity <= min_stock_level AND min_stock_level > 0 ORDER BY quantity ASC'
+    )
+    .all();
 }
 
 // ============================================
@@ -2918,16 +3303,19 @@ function getExpenseCategories() {
 }
 
 function addExpenseCategory(category) {
-  const result = db.prepare(
-    'INSERT OR IGNORE INTO expense_categories (name, color, icon) VALUES (?, ?, ?)'
-  ).run(category.name, category.color || '#64748b', category.icon || null);
+  const result = db
+    .prepare('INSERT OR IGNORE INTO expense_categories (name, color, icon) VALUES (?, ?, ?)')
+    .run(category.name, category.color || '#64748b', category.icon || null);
   return result.lastInsertRowid;
 }
 
 function updateExpenseCategory(id, category) {
-  db.prepare(
-    'UPDATE expense_categories SET name = ?, color = ?, icon = ? WHERE id = ?'
-  ).run(category.name, category.color || '#64748b', category.icon || null, toNumber(id));
+  db.prepare('UPDATE expense_categories SET name = ?, color = ?, icon = ? WHERE id = ?').run(
+    category.name,
+    category.color || '#64748b',
+    category.icon || null,
+    toNumber(id)
+  );
 }
 
 function deleteExpenseCategory(id) {
@@ -2940,46 +3328,56 @@ function deleteExpenseCategory(id) {
 
 function getExpenses(dateRange = null) {
   if (dateRange && dateRange.start && dateRange.end) {
-    return db.prepare(
-      `SELECT expenses.*, inventory.name as inventory_name
+    return db
+      .prepare(
+        `SELECT expenses.*, inventory.name as inventory_name
        FROM expenses
        LEFT JOIN inventory ON expenses.inventory_id = inventory.id
        WHERE expense_date BETWEEN ? AND ?
        ORDER BY expense_date DESC, created_at DESC`
-    ).all(dateRange.start, dateRange.end);
+      )
+      .all(dateRange.start, dateRange.end);
   }
-  return db.prepare(
-    `SELECT expenses.*, inventory.name as inventory_name
+  return db
+    .prepare(
+      `SELECT expenses.*, inventory.name as inventory_name
      FROM expenses
      LEFT JOIN inventory ON expenses.inventory_id = inventory.id
      ORDER BY expense_date DESC, created_at DESC`
-  ).all();
+    )
+    .all();
 }
 
 function getExpenseById(id) {
-  return db.prepare(
-    `SELECT expenses.*, inventory.name as inventory_name
+  return (
+    db
+      .prepare(
+        `SELECT expenses.*, inventory.name as inventory_name
      FROM expenses
      LEFT JOIN inventory ON expenses.inventory_id = inventory.id
      WHERE expenses.id = ?`
-  ).get(toNumber(id)) || null;
+      )
+      .get(toNumber(id)) || null
+  );
 }
 
 function addExpense(expense) {
   const createdAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO expenses (category, description, amount, expense_date, inventory_id, receipt_ref, notes, created_at)
+  const result = db
+    .prepare(
+      `INSERT INTO expenses (category, description, amount, expense_date, inventory_id, receipt_ref, notes, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    expense.category,
-    expense.description || null,
-    expense.amount,
-    expense.expense_date || createdAt.split('T')[0],
-    expense.inventory_id || null,
-    expense.receipt_ref || null,
-    expense.notes || null,
-    createdAt
-  );
+    )
+    .run(
+      expense.category,
+      expense.description || null,
+      expense.amount,
+      expense.expense_date || createdAt.split('T')[0],
+      expense.inventory_id || null,
+      expense.receipt_ref || null,
+      expense.notes || null,
+      createdAt
+    );
   return result.lastInsertRowid;
 }
 
@@ -3005,11 +3403,15 @@ function deleteExpense(id) {
 
 function getExpensesByCategory(category, dateRange = null) {
   if (dateRange && dateRange.start && dateRange.end) {
-    return db.prepare(
-      'SELECT * FROM expenses WHERE category = ? AND expense_date BETWEEN ? AND ? ORDER BY expense_date DESC'
-    ).all(category, dateRange.start, dateRange.end);
+    return db
+      .prepare(
+        'SELECT * FROM expenses WHERE category = ? AND expense_date BETWEEN ? AND ? ORDER BY expense_date DESC'
+      )
+      .all(category, dateRange.start, dateRange.end);
   }
-  return db.prepare('SELECT * FROM expenses WHERE category = ? ORDER BY expense_date DESC').all(category);
+  return db
+    .prepare('SELECT * FROM expenses WHERE category = ? ORDER BY expense_date DESC')
+    .all(category);
 }
 
 function getExpenseSummary(dateRange = null) {
@@ -3017,22 +3419,22 @@ function getExpenseSummary(dateRange = null) {
     SELECT category, SUM(amount) as total, COUNT(*) as count
     FROM expenses
   `;
-  
+
   if (dateRange && dateRange.start && dateRange.end) {
     query += ` WHERE expense_date BETWEEN ? AND ?`;
     query += ` GROUP BY category ORDER BY total DESC`;
     return db.prepare(query).all(dateRange.start, dateRange.end);
   }
-  
+
   query += ` GROUP BY category ORDER BY total DESC`;
   return db.prepare(query).all();
 }
 
 function getTotalExpenses(dateRange = null) {
   if (dateRange && dateRange.start && dateRange.end) {
-    const result = db.prepare(
-      'SELECT SUM(amount) as total FROM expenses WHERE expense_date BETWEEN ? AND ?'
-    ).get(dateRange.start, dateRange.end);
+    const result = db
+      .prepare('SELECT SUM(amount) as total FROM expenses WHERE expense_date BETWEEN ? AND ?')
+      .get(dateRange.start, dateRange.end);
     return result.total || 0;
   }
   const result = db.prepare('SELECT SUM(amount) as total FROM expenses').get();
@@ -3053,18 +3455,20 @@ function getLabById(id) {
 
 function addLab(lab) {
   const createdAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO labs (name, contact_person, phone, email, address, notes, created_at)
+  const result = db
+    .prepare(
+      `INSERT INTO labs (name, contact_person, phone, email, address, notes, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    lab.name,
-    lab.contact_person || null,
-    lab.phone || null,
-    lab.email || null,
-    lab.address || null,
-    lab.notes || null,
-    createdAt
-  );
+    )
+    .run(
+      lab.name,
+      lab.contact_person || null,
+      lab.phone || null,
+      lab.email || null,
+      lab.address || null,
+      lab.notes || null,
+      createdAt
+    );
   return result.lastInsertRowid;
 }
 
@@ -3098,8 +3502,9 @@ function deleteLab(id) {
 
 function getLabRequests(patientId = null) {
   if (patientId) {
-    return db.prepare(
-      `SELECT lab_requests.*, 
+    return db
+      .prepare(
+        `SELECT lab_requests.*, 
               patients.first_name, patients.last_name,
               (patients.first_name || ' ' || patients.last_name) as patient_name,
               labs.name as lab_name, labs.phone as lab_phone
@@ -3108,10 +3513,12 @@ function getLabRequests(patientId = null) {
        LEFT JOIN labs ON lab_requests.lab_id = labs.id
        WHERE lab_requests.patient_id = ?
        ORDER BY lab_requests.created_at DESC`
-    ).all(toNumber(patientId));
+      )
+      .all(toNumber(patientId));
   }
-  return db.prepare(
-    `SELECT lab_requests.*, 
+  return db
+    .prepare(
+      `SELECT lab_requests.*, 
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name,
             labs.name as lab_name, labs.phone as lab_phone
@@ -3119,12 +3526,15 @@ function getLabRequests(patientId = null) {
      LEFT JOIN patients ON lab_requests.patient_id = patients.id
      LEFT JOIN labs ON lab_requests.lab_id = labs.id
      ORDER BY lab_requests.created_at DESC`
-  ).all();
+    )
+    .all();
 }
 
 function getLabRequestById(id) {
-  return db.prepare(
-    `SELECT lab_requests.*, 
+  return (
+    db
+      .prepare(
+        `SELECT lab_requests.*, 
             patients.first_name, patients.last_name, patients.dob,
             (patients.first_name || ' ' || patients.last_name) as patient_name,
             labs.name as lab_name, labs.phone as lab_phone, labs.email as lab_email, labs.address as lab_address
@@ -3132,41 +3542,48 @@ function getLabRequestById(id) {
      LEFT JOIN patients ON lab_requests.patient_id = patients.id
      LEFT JOIN labs ON lab_requests.lab_id = labs.id
      WHERE lab_requests.id = ?`
-  ).get(toNumber(id)) || null;
+      )
+      .get(toNumber(id)) || null
+  );
 }
 
 function addLabRequest(request) {
   const createdAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO lab_requests (patient_id, lab_id, request_type, teeth, shade, material, due_date, status, special_instructions, cost, sent_date, received_date, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    toNumber(request.patient_id),
-    request.lab_id ? toNumber(request.lab_id) : null,
-    request.request_type,
-    request.teeth || null,
-    request.shade || null,
-    request.material || null,
-    request.due_date || null,
-    request.status || 'pending',
-    request.special_instructions || null,
-    request.cost || null,
-    request.sent_date || null,
-    request.received_date || null,
-    createdAt
-  );
+  const result = db
+    .prepare(
+      `INSERT INTO lab_requests (patient_id, lab_id, request_type, teeth, shade, shade_map, material, due_date, status, special_instructions, cost, sent_date, received_date, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      toNumber(request.patient_id),
+      request.lab_id ? toNumber(request.lab_id) : null,
+      request.request_type,
+      request.teeth || null,
+      request.shade || null,
+      // Stored as JSON: { "11": { cervical, middle, incisal }, ... }
+      request.shade_map ? JSON.stringify(request.shade_map) : null,
+      request.material || null,
+      request.due_date || null,
+      request.status || 'pending',
+      request.special_instructions || null,
+      request.cost || null,
+      request.sent_date || null,
+      request.received_date || null,
+      createdAt
+    );
   return result.lastInsertRowid;
 }
 
 function updateLabRequest(id, request) {
   db.prepare(
-    `UPDATE lab_requests SET lab_id = ?, request_type = ?, teeth = ?, shade = ?, material = ?, due_date = ?, status = ?, special_instructions = ?, cost = ?, sent_date = ?, received_date = ?
+    `UPDATE lab_requests SET lab_id = ?, request_type = ?, teeth = ?, shade = ?, shade_map = ?, material = ?, due_date = ?, status = ?, special_instructions = ?, cost = ?, sent_date = ?, received_date = ?
      WHERE id = ?`
   ).run(
     request.lab_id ? toNumber(request.lab_id) : null,
     request.request_type,
     request.teeth || null,
     request.shade || null,
+    request.shade_map ? JSON.stringify(request.shade_map) : null,
     request.material || null,
     request.due_date || null,
     request.status || 'pending',
@@ -3183,8 +3600,9 @@ function deleteLabRequest(id) {
 }
 
 function getLabRequestsByStatus(status) {
-  return db.prepare(
-    `SELECT lab_requests.*, 
+  return db
+    .prepare(
+      `SELECT lab_requests.*, 
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name,
             labs.name as lab_name, labs.phone as lab_phone
@@ -3193,12 +3611,14 @@ function getLabRequestsByStatus(status) {
      LEFT JOIN labs ON lab_requests.lab_id = labs.id
      WHERE lab_requests.status = ?
      ORDER BY lab_requests.due_date ASC`
-  ).all(status);
+    )
+    .all(status);
 }
 
 function getPendingLabRequests() {
-  return db.prepare(
-    `SELECT lab_requests.*, 
+  return db
+    .prepare(
+      `SELECT lab_requests.*, 
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name,
             labs.name as lab_name, labs.phone as lab_phone
@@ -3207,7 +3627,8 @@ function getPendingLabRequests() {
      LEFT JOIN labs ON lab_requests.lab_id = labs.id
      WHERE lab_requests.status NOT IN ('received', 'delivered')
      ORDER BY lab_requests.due_date ASC`
-  ).all();
+    )
+    .all();
 }
 
 function getLabRequestCount() {
@@ -3215,9 +3636,11 @@ function getLabRequestCount() {
 }
 
 function getPendingLabRequestCount() {
-  return db.prepare(
-    "SELECT COUNT(*) as count FROM lab_requests WHERE status NOT IN ('received', 'delivered')"
-  ).get().count;
+  return db
+    .prepare(
+      "SELECT COUNT(*) as count FROM lab_requests WHERE status NOT IN ('received', 'delivered')"
+    )
+    .get().count;
 }
 
 /**
@@ -3282,8 +3705,7 @@ function setClinicInfo(info) {
 // the renderer and, in browser mode, from the network, so the bcrypt hash must
 // never be in their result. authenticateUser and changePassword read the hash
 // with their own queries and strip it before returning.
-const USER_SAFE_COLUMNS =
-  'id, username, name, email, role, created_at, must_change_password';
+const USER_SAFE_COLUMNS = 'id, username, name, email, role, created_at, must_change_password';
 
 function getUsers() {
   return db.prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users ORDER BY name`).all();
@@ -3291,34 +3713,32 @@ function getUsers() {
 
 function getUserById(id) {
   return (
-    db
-      .prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users WHERE id = ?`)
-      .get(toNumber(id)) || null
+    db.prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users WHERE id = ?`).get(toNumber(id)) || null
   );
 }
 
 function getUserByUsername(username) {
   return (
-    db
-      .prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users WHERE username = ?`)
-      .get(username) || null
+    db.prepare(`SELECT ${USER_SAFE_COLUMNS} FROM users WHERE username = ?`).get(username) || null
   );
 }
 
 async function addUser(user) {
   const createdAt = new Date().toISOString();
   const passwordHash = await bcrypt.hash(user.password, BCRYPT_ROUNDS);
-  const result = db.prepare(
-    `INSERT INTO users (username, password, name, email, role, created_at)
+  const result = db
+    .prepare(
+      `INSERT INTO users (username, password, name, email, role, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(
-    user.username,
-    passwordHash,
-    user.name || null,
-    user.email || null,
-    user.role || 'receptionist',
-    createdAt
-  );
+    )
+    .run(
+      user.username,
+      passwordHash,
+      user.name || null,
+      user.email || null,
+      user.role || 'receptionist',
+      createdAt
+    );
   return result.lastInsertRowid;
 }
 
@@ -3377,8 +3797,10 @@ async function changePassword(userId, currentPassword, newPassword) {
   const isValid = await bcrypt.compare(currentPassword, user.password);
   if (!isValid) return { success: false, error: 'Current password is incorrect' };
   const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
-  db.prepare('UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?')
-    .run(newHash, toNumber(userId));
+  db.prepare('UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?').run(
+    newHash,
+    toNumber(userId)
+  );
   return { success: true };
 }
 
@@ -3412,8 +3834,10 @@ function findRememberedDevice(token) {
     )
     .get(hashToken(token));
   if (!row) return null;
-  db.prepare('UPDATE remembered_devices SET last_used_at = ? WHERE token_hash = ?')
-    .run(new Date().toISOString(), row.token_hash);
+  db.prepare('UPDATE remembered_devices SET last_used_at = ? WHERE token_hash = ?').run(
+    new Date().toISOString(),
+    row.token_hash
+  );
   return { userId: row.user_id, username: row.username, role: row.role, label: row.label };
 }
 
@@ -3477,8 +3901,14 @@ function logActivity(activity) {
 function getActivityLog(limit = 100, userId = null, action = null, offset = 0) {
   let query = 'SELECT * FROM activity_log WHERE 1=1';
   const params = [];
-  if (userId) { query += ' AND user_id = ?'; params.push(toNumber(userId)); }
-  if (action) { query += ' AND action LIKE ?'; params.push(`%${action}%`); }
+  if (userId) {
+    query += ' AND user_id = ?';
+    params.push(toNumber(userId));
+  }
+  if (action) {
+    query += ' AND action LIKE ?';
+    params.push(`%${action}%`);
+  }
   query += ' ORDER BY timestamp DESC LIMIT ? OFFSET ?';
   params.push(limit, offset);
   return db.prepare(query).all(...params);
@@ -3487,13 +3917,21 @@ function getActivityLog(limit = 100, userId = null, action = null, offset = 0) {
 function countActivityLog(userId = null, action = null) {
   let query = 'SELECT COUNT(*) as count FROM activity_log WHERE 1=1';
   const params = [];
-  if (userId) { query += ' AND user_id = ?'; params.push(toNumber(userId)); }
-  if (action) { query += ' AND action LIKE ?'; params.push(`%${action}%`); }
+  if (userId) {
+    query += ' AND user_id = ?';
+    params.push(toNumber(userId));
+  }
+  if (action) {
+    query += ' AND action LIKE ?';
+    params.push(`%${action}%`);
+  }
   return db.prepare(query).get(...params).count;
 }
 
 function getOverdueBillingPatients(daysPastDue = 30) {
-  const row = db.prepare(`
+  const row = db
+    .prepare(
+      `
     SELECT
       COUNT(DISTINCT patient_id) AS patient_count,
       COALESCE(SUM(amount - COALESCE(paid_amount, 0)), 0) AS total_amount
@@ -3507,7 +3945,9 @@ function getOverdueBillingPatients(daysPastDue = 30) {
           AND service_date < date('now', '-' || ? || ' days')
         )
       )
-  `).get(daysPastDue);
+  `
+    )
+    .get(daysPastDue);
   return { patientCount: row?.patient_count || 0, totalAmount: row?.total_amount || 0 };
 }
 
@@ -3538,7 +3978,7 @@ function addProvider(provider) {
     is_active: 1,
     color: '#0ea5e9',
     ...provider,
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   });
   const result = db
     .prepare(
@@ -3554,9 +3994,7 @@ function updateProvider(id, provider) {
   const { columns, values } = collectFields('providers', provider, ['created_at']);
   if (columns.length === 0) return 0;
   const result = db
-    .prepare(
-      `UPDATE providers SET ${columns.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`
-    )
+    .prepare(`UPDATE providers SET ${columns.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`)
     .run(...values, toNumber(id));
   return result.changes;
 }
@@ -3571,51 +4009,61 @@ function deleteProvider(id) {
 
 function getPaymentPlans(patientId = null) {
   if (patientId) {
-    return db.prepare(
-      `SELECT payment_plans.*, billing.description as billing_description
+    return db
+      .prepare(
+        `SELECT payment_plans.*, billing.description as billing_description
        FROM payment_plans
        LEFT JOIN billing ON payment_plans.billing_id = billing.id
        WHERE payment_plans.patient_id = ?
        ORDER BY payment_plans.created_at DESC`
-    ).all(toNumber(patientId));
+      )
+      .all(toNumber(patientId));
   }
-  return db.prepare(
-    `SELECT payment_plans.*, billing.description as billing_description,
+  return db
+    .prepare(
+      `SELECT payment_plans.*, billing.description as billing_description,
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name
      FROM payment_plans
      LEFT JOIN billing ON payment_plans.billing_id = billing.id
      LEFT JOIN patients ON payment_plans.patient_id = patients.id
      ORDER BY payment_plans.created_at DESC`
-  ).all();
+    )
+    .all();
 }
 
 function getPaymentPlanById(id) {
-  return db.prepare(
-    `SELECT payment_plans.*, billing.description as billing_description
+  return (
+    db
+      .prepare(
+        `SELECT payment_plans.*, billing.description as billing_description
      FROM payment_plans
      LEFT JOIN billing ON payment_plans.billing_id = billing.id
      WHERE payment_plans.id = ?`
-  ).get(toNumber(id)) || null;
+      )
+      .get(toNumber(id)) || null
+  );
 }
 
 function addPaymentPlan(plan) {
   const createdAt = new Date().toISOString();
-  const result = db.prepare(
-    `INSERT INTO payment_plans (patient_id, billing_id, total_amount, installments, installment_amount, frequency, start_date, status, notes, created_at)
+  const result = db
+    .prepare(
+      `INSERT INTO payment_plans (patient_id, billing_id, total_amount, installments, installment_amount, frequency, start_date, status, notes, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    toNumber(plan.patient_id),
-    plan.billing_id ? toNumber(plan.billing_id) : null,
-    plan.total_amount,
-    plan.installments,
-    plan.installment_amount,
-    plan.frequency || 'monthly',
-    plan.start_date,
-    plan.status || 'active',
-    plan.notes || null,
-    createdAt
-  );
+    )
+    .run(
+      toNumber(plan.patient_id),
+      plan.billing_id ? toNumber(plan.billing_id) : null,
+      plan.total_amount,
+      plan.installments,
+      plan.installment_amount,
+      plan.frequency || 'monthly',
+      plan.start_date,
+      plan.status || 'active',
+      plan.notes || null,
+      createdAt
+    );
   return result.lastInsertRowid;
 }
 
@@ -3623,12 +4071,7 @@ function updatePaymentPlan(id, plan) {
   db.prepare(
     `UPDATE payment_plans SET status = ?, notes = ?, paid_installments = ?
      WHERE id = ?`
-  ).run(
-    plan.status || 'active',
-    plan.notes || null,
-    plan.paid_installments || 0,
-    toNumber(id)
-  );
+  ).run(plan.status || 'active', plan.notes || null, plan.paid_installments || 0, toNumber(id));
 }
 
 function deletePaymentPlan(id) {
@@ -3638,23 +4081,25 @@ function deletePaymentPlan(id) {
 }
 
 function getPaymentInstallments(planId) {
-  return db.prepare(
-    'SELECT * FROM payment_installments WHERE plan_id = ? ORDER BY due_date'
-  ).all(toNumber(planId));
+  return db
+    .prepare('SELECT * FROM payment_installments WHERE plan_id = ? ORDER BY due_date')
+    .all(toNumber(planId));
 }
 
 function addPaymentInstallment(installment) {
-  const result = db.prepare(
-    `INSERT INTO payment_installments (plan_id, amount, due_date, status, paid_date, notes)
+  const result = db
+    .prepare(
+      `INSERT INTO payment_installments (plan_id, amount, due_date, status, paid_date, notes)
      VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(
-    toNumber(installment.plan_id),
-    installment.amount,
-    installment.due_date,
-    installment.status || 'pending',
-    installment.paid_date || null,
-    installment.notes || null
-  );
+    )
+    .run(
+      toNumber(installment.plan_id),
+      installment.amount,
+      installment.due_date,
+      installment.status || 'pending',
+      installment.paid_date || null,
+      installment.notes || null
+    );
   return result.lastInsertRowid;
 }
 
@@ -3707,7 +4152,7 @@ function payInstallment(installmentId, payment = {}) {
         method: payment.method || null,
         reference: payment.reference || null,
         notes: `Instalment on plan #${plan.id}`,
-        created_by: payment.created_by || null
+        created_by: payment.created_by || null,
       });
       accepted = result.accepted || 0;
 
@@ -3729,7 +4174,7 @@ function payInstallment(installmentId, payment = {}) {
       paid: true,
       accepted,
       linkedToBill: Boolean(plan.billing_id),
-      ...summary
+      ...summary,
     };
   })();
 }
@@ -3764,8 +4209,11 @@ function syncPlanProgress(planId) {
     )
     .get(id);
   const status = paid >= plan.installments ? 'completed' : 'active';
-  db.prepare('UPDATE payment_plans SET paid_installments = ?, status = ? WHERE id = ?')
-    .run(paid, status, id);
+  db.prepare('UPDATE payment_plans SET paid_installments = ?, status = ? WHERE id = ?').run(
+    paid,
+    status,
+    id
+  );
   return { paid_installments: paid, status };
 }
 
@@ -3920,14 +4368,12 @@ function voidBillingItem(id, options = {}) {
         refundPayment(payment.id, {
           reason: options.reason ? `Bill cancelled: ${options.reason}` : 'Bill cancelled',
           created_by: options.created_by,
-          paid_at: options.voided_at || localDateStr()
+          paid_at: options.voided_at || localDateStr(),
         });
       }
     }
 
-    db.prepare(
-      'UPDATE billing SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?'
-    ).run(
+    db.prepare('UPDATE billing SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?').run(
       options.voided_at || new Date().toISOString(),
       options.created_by ? toNumber(options.created_by) : null,
       options.reason || null,
@@ -4095,9 +4541,7 @@ function setLabRequestStatus(id, status, when) {
 
 function getInsurers(includeInactive = false) {
   return db
-    .prepare(
-      `SELECT * FROM insurers ${includeInactive ? '' : 'WHERE is_active = 1'} ORDER BY name`
-    )
+    .prepare(`SELECT * FROM insurers ${includeInactive ? '' : 'WHERE is_active = 1'} ORDER BY name`)
     .all();
 }
 
@@ -4112,7 +4556,7 @@ function addInsurer(insurer) {
     default_coverage_percent: 0,
     ...insurer,
     name: String(insurer.name).trim(),
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   });
   const result = db
     .prepare(
@@ -4241,20 +4685,23 @@ function globalSearch(query, limit = 20) {
   const results = {
     patients: [],
     appointments: [],
-    billing: []
+    billing: [],
   };
 
   // Search patients
-  results.patients = db.prepare(
-    `SELECT id, patient_code, first_name, last_name, phone, email
+  results.patients = db
+    .prepare(
+      `SELECT id, patient_code, first_name, last_name, phone, email
      FROM patients
      WHERE first_name LIKE ? OR last_name LIKE ? OR patient_code LIKE ? OR phone LIKE ? OR email LIKE ?
      LIMIT ?`
-  ).all(searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, limit);
+    )
+    .all(searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, limit);
 
   // Search appointments (with patient info)
-  results.appointments = db.prepare(
-    `SELECT appointments.*,
+  results.appointments = db
+    .prepare(
+      `SELECT appointments.*,
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name
      FROM appointments
@@ -4262,11 +4709,13 @@ function globalSearch(query, limit = 20) {
      WHERE appointments.type LIKE ? OR appointments.notes LIKE ? OR patients.first_name LIKE ? OR patients.last_name LIKE ?
      ORDER BY appointments.appointment_date DESC
      LIMIT ?`
-  ).all(searchTerm, searchTerm, searchTerm, searchTerm, limit);
+    )
+    .all(searchTerm, searchTerm, searchTerm, searchTerm, limit);
 
   // Search billing
-  results.billing = db.prepare(
-    `SELECT billing.*,
+  results.billing = db
+    .prepare(
+      `SELECT billing.*,
             patients.first_name, patients.last_name,
             (patients.first_name || ' ' || patients.last_name) as patient_name
      FROM billing
@@ -4274,7 +4723,8 @@ function globalSearch(query, limit = 20) {
      WHERE billing.description LIKE ? OR patients.first_name LIKE ? OR patients.last_name LIKE ?
      ORDER BY billing.created_at DESC
      LIMIT ?`
-  ).all(searchTerm, searchTerm, searchTerm, limit);
+    )
+    .all(searchTerm, searchTerm, searchTerm, limit);
 
   return results;
 }
@@ -4324,6 +4774,7 @@ module.exports = {
   updateBillingStatus,
   getRevenueTotal,
   getRevenueByDate,
+  getPaymentBreakdown,
   deletePayment,
   getPaymentsByPatient,
   getPayments,
@@ -4331,6 +4782,8 @@ module.exports = {
   deleteBillingItem,
   getBillingBalance,
   getPatientImages,
+  savePatientImageFile,
+  getPatientImageData,
   getAllPatientImages,
   addPatientImage,
   deletePatientImage,
@@ -4491,5 +4944,5 @@ module.exports = {
   payInstallment,
   unpayInstallment,
   // Search
-  globalSearch
+  globalSearch,
 };

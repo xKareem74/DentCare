@@ -44,7 +44,7 @@ const commonMedications = [
     frequencies: ['3 times daily', 'Every 8 hours'],
     defaultDuration: 7,
     instructions: 'Take with or without food. Complete the full course.',
-    color: '#ef4444',
+    color: '#DC2626',
   },
   {
     name: 'Augmentin (Amoxicillin/Clavulanate)',
@@ -53,7 +53,7 @@ const commonMedications = [
     frequencies: ['Twice daily', '3 times daily'],
     defaultDuration: 7,
     instructions: 'Take with food to reduce stomach upset. Complete the full course.',
-    color: '#ef4444',
+    color: '#DC2626',
   },
   {
     name: 'Metronidazole (Flagyl)',
@@ -62,7 +62,7 @@ const commonMedications = [
     frequencies: ['3 times daily', 'Every 8 hours'],
     defaultDuration: 7,
     instructions: 'Take with food. Avoid alcohol during treatment and for 48 hours after.',
-    color: '#ef4444',
+    color: '#DC2626',
   },
   {
     name: 'Clindamycin',
@@ -71,7 +71,7 @@ const commonMedications = [
     frequencies: ['3 times daily', '4 times daily', 'Every 6 hours'],
     defaultDuration: 7,
     instructions: 'Take with a full glass of water. May be taken with or without food.',
-    color: '#ef4444',
+    color: '#DC2626',
   },
   {
     name: 'Azithromycin (Zithromax)',
@@ -80,7 +80,7 @@ const commonMedications = [
     frequencies: ['Once daily', 'As directed'],
     defaultDuration: 5,
     instructions: 'Take at the same time each day. May be taken with or without food.',
-    color: '#ef4444',
+    color: '#DC2626',
   },
   // Pain Relief
   {
@@ -90,7 +90,7 @@ const commonMedications = [
     frequencies: ['Every 6 hours as needed', 'Every 4-6 hours', '3 times daily'],
     defaultDuration: 5,
     instructions: 'Take with food. Do not exceed 2400mg per day.',
-    color: '#3b82f6',
+    color: '#4F46E5',
   },
   {
     name: 'Acetaminophen (Paracetamol)',
@@ -99,7 +99,7 @@ const commonMedications = [
     frequencies: ['Every 4-6 hours as needed', 'Every 6 hours', '4 times daily'],
     defaultDuration: 5,
     instructions: 'Do not exceed 3000mg per day. Avoid alcohol.',
-    color: '#3b82f6',
+    color: '#4F46E5',
   },
   {
     name: 'Diclofenac',
@@ -108,7 +108,7 @@ const commonMedications = [
     frequencies: ['Twice daily', '3 times daily'],
     defaultDuration: 5,
     instructions: 'Take with food. Avoid if you have stomach ulcers.',
-    color: '#3b82f6',
+    color: '#4F46E5',
   },
   {
     name: 'Naproxen',
@@ -117,7 +117,7 @@ const commonMedications = [
     frequencies: ['Twice daily', 'Every 12 hours'],
     defaultDuration: 5,
     instructions: 'Take with food or milk. Do not exceed 1250mg per day.',
-    color: '#3b82f6',
+    color: '#4F46E5',
   },
   {
     name: 'Tramadol',
@@ -126,7 +126,7 @@ const commonMedications = [
     frequencies: ['Every 4-6 hours as needed', '3 times daily'],
     defaultDuration: 5,
     instructions: 'May cause drowsiness. Do not drive or operate machinery.',
-    color: '#3b82f6',
+    color: '#4F46E5',
   },
   // Mouth Rinses
   {
@@ -137,7 +137,7 @@ const commonMedications = [
     defaultDuration: 14,
     instructions:
       'Rinse for 30 seconds then spit. Do not swallow. Do not eat or drink for 30 minutes after.',
-    color: '#10b981',
+    color: '#059669',
   },
   {
     name: 'Orovex H (Chlorhexidine + Hydrogen Peroxide)',
@@ -146,7 +146,7 @@ const commonMedications = [
     frequencies: ['Twice daily', '3 times daily', 'After meals'],
     defaultDuration: 14,
     instructions: 'Rinse for 30-60 seconds then spit. Do not swallow.',
-    color: '#10b981',
+    color: '#059669',
   },
   {
     name: 'Orovex (Chlorhexidine 0.2%)',
@@ -155,7 +155,7 @@ const commonMedications = [
     frequencies: ['Twice daily', 'Morning and night'],
     defaultDuration: 14,
     instructions: 'Rinse for 1 minute then spit. Do not swallow. Use undiluted.',
-    color: '#10b981',
+    color: '#059669',
   },
   {
     name: 'Tantum Verde (Benzydamine)',
@@ -164,7 +164,7 @@ const commonMedications = [
     frequencies: ['Every 1.5-3 hours', '3-4 times daily'],
     defaultDuration: 7,
     instructions: 'Gargle and rinse for 30 seconds. Can be diluted with water if stinging occurs.',
-    color: '#10b981',
+    color: '#059669',
   },
   // Steroids
   {
@@ -174,7 +174,7 @@ const commonMedications = [
     frequencies: ['Once daily', 'As directed'],
     defaultDuration: 5,
     instructions: 'Take with food. Follow dosing schedule exactly. Do not stop abruptly.',
-    color: '#f59e0b',
+    color: '#B45309',
   },
   {
     name: 'Dexamethasone',
@@ -183,7 +183,7 @@ const commonMedications = [
     frequencies: ['Once daily', 'Twice daily', 'As directed'],
     defaultDuration: 5,
     instructions: 'Take with food. Follow dosing schedule exactly.',
-    color: '#f59e0b',
+    color: '#B45309',
   },
   // Topical
   {
@@ -193,7 +193,7 @@ const commonMedications = [
     frequencies: ['Apply as needed', 'Up to 4 times daily'],
     defaultDuration: 7,
     instructions: 'Apply small amount to affected area. Do not swallow.',
-    color: '#8b5cf6',
+    color: '#4F46E5',
   },
   {
     name: 'Kenacomb (Triamcinolone + Neomycin)',
@@ -202,7 +202,7 @@ const commonMedications = [
     frequencies: ['2-3 times daily', 'After meals and at bedtime'],
     defaultDuration: 7,
     instructions: 'Apply thin layer to affected area.',
-    color: '#8b5cf6',
+    color: '#4F46E5',
   },
   // Antifungal
   {
@@ -231,7 +231,7 @@ const commonMedications = [
     frequencies: ['Once daily', 'Twice daily'],
     defaultDuration: 30,
     instructions: 'Take with food. Helps with healing.',
-    color: '#f97316',
+    color: '#B45309',
   },
   {
     name: 'Calcium + Vitamin D',
@@ -240,18 +240,18 @@ const commonMedications = [
     frequencies: ['Once daily', 'Twice daily'],
     defaultDuration: 30,
     instructions: 'Take with food for better absorption.',
-    color: '#f97316',
+    color: '#B45309',
   },
 ];
 
 const categoryColors = {
-  Antibiotic: '#ef4444',
-  'Pain Relief': '#3b82f6',
-  'Mouth Rinse': '#10b981',
-  Steroid: '#f59e0b',
-  Topical: '#8b5cf6',
+  Antibiotic: '#DC2626',
+  'Pain Relief': '#4F46E5',
+  'Mouth Rinse': '#059669',
+  Steroid: '#B45309',
+  Topical: '#4F46E5',
   Antifungal: '#ec4899',
-  Supplement: '#f97316',
+  Supplement: '#B45309',
 };
 
 const emptyMedication = {
@@ -414,6 +414,13 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
 
     if (finalMedications.length === 0) return;
 
+    // Everything written in this sitting is one prescription. Without a shared
+    // group each medication came back as a separate prescription, and printing
+    // the sheet you had just written meant picking them out of the list again.
+    const group =
+      (isEditMode && editPrescription?.prescription_group) ||
+      `rx-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
     // Save all medications
     finalMedications.forEach((med, index) => {
       const startDate = prescriptionDate;
@@ -426,6 +433,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
         start_date: startDate,
         end_date: endDate,
         instructions: med.instructions,
+        prescription_group: group,
       };
 
       if (isEditMode && index === 0) {

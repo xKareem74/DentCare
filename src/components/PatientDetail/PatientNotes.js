@@ -50,10 +50,10 @@ import { getTemplateForCategory } from '../../utils/procedureNoteTemplates';
 
 const noteTypes = [
   { value: 'general', label: 'General', icon: NoteAltIcon, color: 'text.secondary' },
-  { value: 'clinical', label: 'Clinical', icon: MedicalInformationIcon, color: '#10b981' },
-  { value: 'billing', label: 'Billing', icon: PaymentIcon, color: '#f59e0b' },
-  { value: 'appointment', label: 'Appointment', icon: EventIcon, color: '#8b5cf6' },
-  { value: 'personal', label: 'Personal', icon: PersonIcon, color: '#06b6d4' },
+  { value: 'clinical', label: 'Clinical', icon: MedicalInformationIcon, color: '#059669' },
+  { value: 'billing', label: 'Billing', icon: PaymentIcon, color: '#B45309' },
+  { value: 'appointment', label: 'Appointment', icon: EventIcon, color: '#4F46E5' },
+  { value: 'personal', label: 'Personal', icon: PersonIcon, color: '#4F46E5' },
 ];
 
 const getNoteTypeInfo = (type) => noteTypes.find((t) => t.value === type) || noteTypes[0];
@@ -393,7 +393,7 @@ function PatientNotes({ patientId, noteTrigger }) {
               onClick={() => setFilter('all')}
               sx={{
                 fontWeight: 500,
-                bgcolor: filter === 'all' ? '#667eea' : 'action.hover',
+                bgcolor: filter === 'all' ? '#4F46E5' : 'action.hover',
                 color: filter === 'all' ? 'white' : 'text.primary',
                 '&:hover': { bgcolor: filter === 'all' ? '#5a67d8' : 'divider' },
               }}

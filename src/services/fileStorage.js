@@ -1,102 +1,71 @@
 /**
- * File storage service for patient images
- * Uses electronAPI exposed by preload script for secure file operations
+ * Patient image storage.
+ *
+ * This used to do the work itself, in the renderer, through the Node
+ * filesystem the preload exposes. That exists only in the desktop app, so on a
+ * network device `savePatientImage` quietly returned null and the caller -
+ * which expects a stored file back - fell over with an error. Viewing was
+ * broken the same way: images were addressed as `file:///C:/...`, a path on the
+ * front desk's own disk, which means nothing to a browser on another machine.
+ *
+ * Both jobs belong to the database layer, which the desktop reaches over IPC
+ * and a network device over /api/db. One implementation, one set of
+ * permissions, and no filesystem in the renderer at all.
  */
 
-// Check if file system operations are available via electronAPI
-const isFileSystemAvailable = () => {
-  return typeof window !== 'undefined' && window.electronAPI?.fs && window.electronAPI?.path;
-};
+const databaseApi = () => (typeof window !== 'undefined' ? window.electronAPI?.database : null);
 
-// Get the proper data directory (userData for packaged app)
-const getDataDirectory = () => {
-  if (typeof window !== 'undefined' && window.electronAPI?.getDataPath) {
-    return window.electronAPI.getDataPath();
-  }
-  return 'data';
-};
+/** Read a picked file as the data URL the database layer expects. */
+const readAsDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read that file'));
+    reader.readAsDataURL(file);
+  });
 
-const ensureDir = (dirPath) => {
-  if (!isFileSystemAvailable()) return;
+// Roughly what fits through the JSON body the network transport uses, with
+// room for base64's overhead. Refused here with a sentence someone can act on,
+// rather than at the far end with a 413.
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 
-  const { fs } = window.electronAPI;
-  if (!fs.existsSync(dirPath)) {
-    fs.mkdirSync(dirPath, { recursive: true });
-  }
-};
-
+/**
+ * Store a picked image against a patient, returning the row to record for it.
+ *
+ * Throws rather than returning null: a failed upload used to look like a
+ * successful one right up until the next line crashed.
+ */
 export const savePatientImage = async (patientId, file, category) => {
-  if (!isFileSystemAvailable()) {
-    return null;
+  if (!file) throw new Error('No file chosen');
+  if (!/^image\//.test(file.type || '')) {
+    throw new Error('That file is not an image');
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error('That image is too large. Please use one under 12MB.');
   }
 
-  const { fs, path, sanitizeFilename } = window.electronAPI;
-  const dataDir = getDataDirectory();
+  const api = databaseApi();
+  if (!api?.savePatientImageFile) {
+    throw new Error('Image storage is unavailable. Please try again.');
+  }
 
-  // Sanitize category to prevent directory traversal
-  const safeCategory = sanitizeFilename
-    ? sanitizeFilename(category)
-    : category.replace(/[/\\:\0.]/g, '_');
+  const dataUrl = await readAsDataUrl(file);
+  const stored = await api.savePatientImageFile(patientId, {
+    name: file.name,
+    category,
+    dataUrl,
+  });
+  if (!stored) throw new Error('The image could not be saved');
+  return stored;
+};
 
-  // Build the directory path safely
-  const baseDir = path.join(dataDir, 'patients', String(patientId), 'images', safeCategory);
-  ensureDir(baseDir);
-
-  // Sanitize the filename to prevent path traversal attacks
-  const originalName = file.name || 'image';
-  const safeName = sanitizeFilename
-    ? `${Date.now()}_${sanitizeFilename(originalName)}`
-    : `${Date.now()}_${originalName.replace(/[/\\:\0]/g, '_').replace(/\.\./g, '_')}`;
-
-  const targetPath = path.join(baseDir, safeName);
-
+/** The image itself, as a data URL that works on any device. */
+export const loadPatientImageData = async (imageId) => {
+  const api = databaseApi();
+  if (!api?.getPatientImageData || !imageId) return null;
   try {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(targetPath, buffer);
-
-    return {
-      file_name: file.name,
-      file_path: targetPath,
-      category,
-    };
+    return await api.getPatientImageData(imageId);
   } catch {
     return null;
-  }
-};
-
-export const deletePatientImage = (filePath) => {
-  if (!isFileSystemAvailable()) {
-    return false;
-  }
-
-  const { fs } = window.electronAPI;
-
-  try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-};
-
-export const getImageFileUrl = (filePath) => {
-  if (!filePath) return '';
-  // Convert to file:// URL format, handling Windows paths
-  return `file:///${filePath.replace(/\\/g, '/')}`;
-};
-
-export const imageExists = (filePath) => {
-  if (!isFileSystemAvailable() || !filePath) {
-    return false;
-  }
-
-  const { fs } = window.electronAPI;
-  try {
-    return fs.existsSync(filePath);
-  } catch {
-    return false;
   }
 };

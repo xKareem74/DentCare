@@ -1,5 +1,15 @@
-import React from 'react';
-import { Button, Stack } from '@mui/material';
+import React, { useState } from 'react';
+import {
+  Button,
+  Divider,
+  IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Stack,
+  Tooltip,
+} from '@mui/material';
 import { format } from 'date-fns';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -9,21 +19,26 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import EditIcon from '@mui/icons-material/Edit';
 import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
+import PersonIcon from '@mui/icons-material/Person';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
 
 /**
  * The one definition of what you can do to an appointment.
  *
  * These buttons used to be written out separately on the agenda list, the
  * calendar day list and the dashboard, and they drifted: No-Show, Remind and
- * Book Follow-Up only ever existed on the agenda, which is not the view the
- * app opens on, so in practice they could not be reached. Confirmation was the
- * same — a checkbox in the editor with nothing on the card to show or change
- * it.
+ * Book Follow-Up only ever existed on the agenda. Gathering them here means
+ * adding an action makes it appear on every screen at once.
  *
  * A screen opts into an action by passing its handler. Passing nothing hides
- * the button, so a screen with no appointment editor simply leaves out
- * `onEdit` rather than rendering a button that cannot work. Adding an action
- * here makes it appear on every screen at once, which is the point.
+ * it, so a screen with no appointment editor simply leaves out `onEdit`.
+ *
+ * They were also all shown at once: a scheduled booking for today put seven
+ * pill buttons on the card - Remind, Check In, Complete, No-Show, Cancel,
+ * Edit, Patient - each in a different pastel. Down a full agenda that is fifty
+ * coloured pills, and the one you want is no easier to find for it. So there
+ * is one button now, the obvious next thing for a booking in that state, and
+ * everything else waits behind a quiet menu. Nothing was removed.
  */
 function AppointmentActions({
   appointment: apt,
@@ -36,178 +51,172 @@ function AppointmentActions({
   onOpenPatient,
   dense = false,
 }) {
+  const [anchor, setAnchor] = useState(null);
+
   if (!apt) return null;
 
-  const live = apt.status === 'scheduled' || apt.status === 'in-progress';
   const isToday = apt.appointment_date === format(new Date(), 'yyyy-MM-dd');
+  const scheduled = apt.status === 'scheduled';
+  const dropped = apt.status === 'cancelled' || apt.status === 'no-show';
+  const live = scheduled || apt.status === 'in-progress';
 
-  // The day list and the dashboard put these under a narrow card, so they run
-  // at a smaller size than the full-width agenda rows.
-  const icon = dense ? 14 : 16;
-  const base = {
-    borderRadius: 5,
-    px: dense ? 1 : 1.5,
-    py: dense ? 0.25 : 0.5,
-    fontSize: dense ? 10 : 12,
-    fontWeight: 600,
-    textTransform: 'none',
-    minWidth: 0,
-  };
-
+  // Card rows are clickable, so every action has to stop the click reaching
+  // the card underneath it.
   const stop = (handler) => (e) => {
     e.stopPropagation();
     handler(e);
   };
 
+  const closeMenu = (e) => {
+    if (e) e.stopPropagation();
+    setAnchor(null);
+  };
+
+  const fromMenu = (handler) => (e) => {
+    e.stopPropagation();
+    setAnchor(null);
+    handler(e);
+  };
+
+  // The obvious next thing for a booking in this state, and only one.
+  let primary = null;
+  if (scheduled && isToday && !apt.checked_in_at && onCheckIn) {
+    primary = {
+      label: 'Check in',
+      icon: <MeetingRoomIcon sx={{ fontSize: dense ? 14 : 16 }} />,
+      onClick: stop((e) => onCheckIn(apt, 'waiting', e)),
+    };
+  } else if (scheduled && onStatusChange) {
+    primary = {
+      label: 'Complete',
+      icon: <CheckCircleIcon sx={{ fontSize: dense ? 14 : 16 }} />,
+      onClick: stop((e) => onStatusChange(apt, 'completed', e)),
+    };
+  } else if (dropped && onStatusChange) {
+    primary = {
+      label: 'Reschedule',
+      icon: <PlayArrowIcon sx={{ fontSize: dense ? 14 : 16 }} />,
+      onClick: stop((e) => onStatusChange(apt, 'scheduled', e)),
+    };
+  } else if (apt.status === 'completed' && onBookFollowUp) {
+    primary = {
+      label: 'Book follow-up',
+      icon: <EventRepeatIcon sx={{ fontSize: dense ? 14 : 16 }} />,
+      onClick: stop((e) => onBookFollowUp(apt, e)),
+    };
+  }
+
+  // Whatever the primary did not take, in the order you would reach for it.
+  const items = [];
+  if (live && patient?.phone && onRemind) {
+    items.push({
+      key: 'remind',
+      label: 'Send reminder',
+      icon: <WhatsAppIcon fontSize="small" />,
+      onClick: fromMenu((e) => onRemind(apt, patient, e)),
+    });
+  }
+  if (scheduled && onStatusChange && primary?.label !== 'Complete') {
+    items.push({
+      key: 'complete',
+      label: 'Mark completed',
+      icon: <CheckCircleIcon fontSize="small" />,
+      onClick: fromMenu((e) => onStatusChange(apt, 'completed', e)),
+    });
+  }
+  if (scheduled && onStatusChange) {
+    items.push({
+      key: 'noshow',
+      label: 'Mark no-show',
+      icon: <PersonOffIcon fontSize="small" />,
+      onClick: fromMenu((e) => onStatusChange(apt, 'no-show', e)),
+    });
+  }
+  if (apt.status === 'completed' && onBookFollowUp && primary?.label !== 'Book follow-up') {
+    items.push({
+      key: 'followup',
+      label: 'Book follow-up',
+      icon: <EventRepeatIcon fontSize="small" />,
+      onClick: fromMenu((e) => onBookFollowUp(apt, e)),
+    });
+  }
+  if (patient && onOpenPatient) {
+    items.push({
+      key: 'patient',
+      label: 'Open patient',
+      icon: <PersonIcon fontSize="small" />,
+      onClick: fromMenu((e) => onOpenPatient(apt, e)),
+    });
+  }
+  if (onEdit) {
+    items.push({
+      key: 'edit',
+      label: 'Edit appointment',
+      icon: <EditIcon fontSize="small" />,
+      onClick: fromMenu((e) => onEdit(apt, e)),
+    });
+  }
+  // Cancelling is the one destructive thing here, so it sits last, after a
+  // rule, and is the only coloured item in the menu.
+  if (scheduled && onStatusChange) {
+    items.push({
+      key: 'cancel',
+      label: 'Cancel appointment',
+      icon: <CancelIcon fontSize="small" sx={{ color: 'error.main' }} />,
+      onClick: fromMenu((e) => onStatusChange(apt, 'cancelled', e)),
+      danger: true,
+    });
+  }
+
+  if (!primary && items.length === 0) return null;
+
   return (
-    <Stack
-      direction="row"
-      spacing={dense ? 0.5 : 0.75}
-      alignItems="center"
-      flexWrap="wrap"
-      useFlexGap
-    >
-      {/* Reminder — only while the booking is still going ahead, and only if
-          there is a number to send it to. */}
-      {live && patient?.phone && onRemind && (
+    <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="nowrap">
+      {primary && (
         <Button
           size="small"
-          startIcon={<WhatsAppIcon sx={{ fontSize: icon }} />}
-          onClick={stop((e) => onRemind(apt, patient, e))}
+          variant="outlined"
+          startIcon={primary.icon}
+          onClick={primary.onClick}
           sx={{
-            ...base,
-            bgcolor: 'success.soft',
-            color: 'success.dark',
-            '&:hover': { bgcolor: 'success.softBorder' },
+            px: dense ? 1 : 1.5,
+            py: dense ? 0.25 : 0.5,
+            fontSize: dense ? 11 : 12,
+            fontWeight: 600,
+            textTransform: 'none',
+            whiteSpace: 'nowrap',
+            minWidth: 0,
           }}
         >
-          Remind
+          {primary.label}
         </Button>
       )}
 
-      {/* Arrival, so the front desk does not have to leave the day's schedule
-          to say someone has walked in. Only today, and only once. */}
-      {apt.status === 'scheduled' && isToday && !apt.checked_in_at && onCheckIn && (
-        <Button
-          size="small"
-          startIcon={<MeetingRoomIcon sx={{ fontSize: icon }} />}
-          onClick={stop((e) => onCheckIn(apt, 'waiting', e))}
-          sx={{
-            ...base,
-            bgcolor: 'primary.soft',
-            color: 'primary.dark',
-            '&:hover': { bgcolor: 'primary.soft' },
-          }}
-        >
-          Check In
-        </Button>
-      )}
-
-      {apt.status === 'scheduled' && onStatusChange && (
+      {items.length > 0 && (
         <>
-          <Button
-            size="small"
-            startIcon={<CheckCircleIcon sx={{ fontSize: icon }} />}
-            onClick={stop((e) => onStatusChange(apt, 'completed', e))}
-            sx={{
-              ...base,
-              bgcolor: 'success.soft',
-              color: 'success.dark',
-              '&:hover': { bgcolor: 'success.softBorder' },
-            }}
-          >
-            Complete
-          </Button>
-          <Button
-            size="small"
-            startIcon={<PersonOffIcon sx={{ fontSize: icon }} />}
-            onClick={stop((e) => onStatusChange(apt, 'no-show', e))}
-            sx={{
-              ...base,
-              bgcolor: 'warning.soft',
-              color: 'warning.dark',
-              '&:hover': { bgcolor: 'warning.softBorder' },
-            }}
-          >
-            No-Show
-          </Button>
-          <Button
-            size="small"
-            startIcon={<CancelIcon sx={{ fontSize: icon }} />}
-            onClick={stop((e) => onStatusChange(apt, 'cancelled', e))}
-            sx={{
-              ...base,
-              bgcolor: 'error.soft',
-              color: 'error.main',
-              '&:hover': { bgcolor: 'error.softBorder' },
-            }}
-          >
-            Cancel
-          </Button>
+          <Tooltip title="More">
+            <IconButton
+              size="small"
+              onClick={stop((e) => setAnchor(e.currentTarget))}
+              aria-label="More actions"
+            >
+              <MoreVertIcon sx={{ fontSize: dense ? 16 : 18 }} />
+            </IconButton>
+          </Tooltip>
+          <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={closeMenu}>
+            {items.map((item, index) => [
+              item.danger && index > 0 ? <Divider key={`${item.key}-rule`} /> : null,
+              <MenuItem
+                key={item.key}
+                onClick={item.onClick}
+                sx={item.danger ? { color: 'error.main' } : undefined}
+              >
+                <ListItemIcon>{item.icon}</ListItemIcon>
+                <ListItemText>{item.label}</ListItemText>
+              </MenuItem>,
+            ])}
+          </Menu>
         </>
-      )}
-
-      {(apt.status === 'cancelled' || apt.status === 'no-show') && onStatusChange && (
-        <Button
-          size="small"
-          startIcon={<PlayArrowIcon sx={{ fontSize: icon }} />}
-          onClick={stop((e) => onStatusChange(apt, 'scheduled', e))}
-          sx={{
-            ...base,
-            bgcolor: 'info.soft',
-            color: 'info.main',
-            '&:hover': { bgcolor: 'info.softBorder' },
-          }}
-        >
-          Reschedule
-        </Button>
-      )}
-
-      {apt.status === 'completed' && onBookFollowUp && (
-        <Button
-          size="small"
-          startIcon={<EventRepeatIcon sx={{ fontSize: icon }} />}
-          onClick={stop((e) => onBookFollowUp(apt, e))}
-          sx={{
-            ...base,
-            bgcolor: 'success.soft',
-            color: 'success.dark',
-            '&:hover': { bgcolor: 'success.softBorder' },
-          }}
-        >
-          Book Follow-Up
-        </Button>
-      )}
-
-      {onEdit && (
-        <Button
-          size="small"
-          startIcon={<EditIcon sx={{ fontSize: icon }} />}
-          onClick={stop((e) => onEdit(apt, e))}
-          sx={{
-            ...base,
-            bgcolor: 'action.hover',
-            color: 'text.secondary',
-            '&:hover': { bgcolor: 'divider' },
-          }}
-        >
-          Edit
-        </Button>
-      )}
-
-      {patient && onOpenPatient && (
-        <Button
-          size="small"
-          onClick={stop((e) => onOpenPatient(apt, e))}
-          sx={{
-            ...base,
-            bgcolor: 'primary.soft',
-            color: 'primary.dark',
-            '&:hover': { bgcolor: 'primary.soft' },
-          }}
-        >
-          Patient
-        </Button>
       )}
     </Stack>
   );

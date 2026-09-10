@@ -6,8 +6,11 @@ import {
   totalCollected as sumCollected,
   totalOutstanding as sumOutstanding,
   totalInsurerOutstanding as sumInsurerOutstanding,
+  totalInsurerCollected as sumInsurerCollected,
   insurerOutstanding as insurerOutstandingFor,
   outstanding as outstandingFor,
+  collected as collectedFor,
+  insurerCollected as insurerCollectedFor,
 } from '../../../public/billing-math';
 import {
   Alert,
@@ -22,6 +25,10 @@ import {
   DialogTitle,
   Divider,
   IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
   Stack,
   TextField,
   Tooltip,
@@ -37,7 +44,7 @@ import PaymentIcon from '@mui/icons-material/Payment';
 import DownloadIcon from '@mui/icons-material/Download';
 import PrintIcon from '@mui/icons-material/Print';
 import ReceiptIcon from '@mui/icons-material/Receipt';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { format, parseISO, isValid } from 'date-fns';
 import { motion } from 'framer-motion';
@@ -80,14 +87,34 @@ function formatDate(dateStr) {
 const _td = new Date();
 const today = `${_td.getFullYear()}-${String(_td.getMonth() + 1).padStart(2, '0')}-${String(_td.getDate()).padStart(2, '0')}`;
 
+// Overdue without a due date: unpaid, and the work was done more than a month
+// ago. Charges used to carry a separate due date purely to answer this, which
+// was a second date to type on every charge and usually left blank - so most
+// bills could never be overdue at all. This is the same rule the dashboard's
+// overdue-balance alert already fell back on.
+const OVERDUE_AFTER_DAYS = 30;
+
+function overdueCutoff() {
+  const d = new Date();
+  d.setDate(d.getDate() - OVERDUE_AFTER_DAYS);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
 function isOverdue(item) {
-  return item.due_date && item.due_date < today && item.status !== 'paid';
+  if (item.status === 'paid') return false;
+  const charged = item.service_date || (item.created_at || '').split('T')[0];
+  return Boolean(charged) && charged < overdueCutoff();
 }
 
 function SummaryBar({ items }) {
   // One shared definition — see public/billing-math.js.
   const totalBilled = sumBilled(items);
-  const totalCollected = sumCollected(items);
+  // Everything actually received, patient money and insurer money together.
+  // sumCollected alone counts only the patient's side, so on an insured charge
+  // this card reported less than the clinic had really taken.
+  const totalCollected = sumCollected(items) + sumInsurerCollected(items);
   const outstanding = sumOutstanding(items);
   const overdueCount = items.filter(isOverdue).length;
 
@@ -110,18 +137,18 @@ function SummaryBar({ items }) {
     {
       label: 'Patient Owes',
       value: `${currencySymbol()}${outstanding.toFixed(2)}`,
-      color: '#d97706',
+      color: '#B45309',
     },
     insurerOwes > 0
       ? {
           label: 'Insurer Owes',
           value: `${currencySymbol()}${insurerOwes.toFixed(2)}`,
-          color: '#6366f1',
+          color: '#4F46E5',
         }
       : {
           label: 'Overdue Items',
           value: overdueCount,
-          color: overdueCount > 0 ? '#be123c' : 'text.disabled',
+          color: overdueCount > 0 ? '#DC2626' : 'text.disabled',
         },
   ];
 
@@ -166,6 +193,14 @@ function Billing({ patientId }) {
   const [paymentDate, setPaymentDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [paymentReference, setPaymentReference] = useState('');
+  // Who is handing over the money. Every payment taken here was filed as the
+  // patient's, so an insurer settling a claim had to be recorded on a separate
+  // screen that asks for no date and no method.
+  const [paymentPayer, setPaymentPayer] = useState('patient');
+  // What insurance covers on this charge. It was only editable from Edit
+  // Charge, so recording a payment on a charge whose split had not been set
+  // meant paying first and correcting the split afterwards.
+  const [paymentCoverage, setPaymentCoverage] = useState('');
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
   // What has actually been paid against each charge. Every payment was already
   // stored with its date, method and who took it; nothing ever showed them, so
@@ -180,6 +215,12 @@ function Billing({ patientId }) {
   const [voidTarget, setVoidTarget] = useState(null);
   const [voidReason, setVoidReason] = useState('');
   const [patientInsurance, setPatientInsurance] = useState(null);
+  // Every charge carried six coloured icon buttons - green, indigo, grey,
+  // grey, amber, red - repeated down the page, which is most of what made the
+  // billing tab read as noise. Recording a payment is the thing anyone
+  // actually came to do; the rest live behind one quiet menu.
+  const [rowMenu, setRowMenu] = useState({ anchor: null, item: null });
+  const closeRowMenu = () => setRowMenu({ anchor: null, item: null });
 
   const loadItems = React.useCallback(async () => {
     const data = await getBillingItemsAsync(patientId);
@@ -292,14 +333,77 @@ function Billing({ patientId }) {
     setPaymentDate(today);
     setPaymentMethod('cash');
     setPaymentReference('');
-    setPaymentAmount(outstandingFor(item).toFixed(2));
+    // Open on whoever still owes something. If the patient's share is settled
+    // and only the claim is outstanding, this is an insurer payment.
+    const insurerOwes = insurerOutstandingFor(item);
+    const payer = outstandingFor(item) <= 0 && insurerOwes > 0 ? 'insurer' : 'patient';
+    setPaymentPayer(payer);
+    setPaymentAmount((payer === 'insurer' ? insurerOwes : outstandingFor(item)).toFixed(2));
+    // Prefill from the charge, or from the patient's policy when the charge
+    // has no split yet, so the usual case is one keystroke away.
+    const existing = parseFloat(item.insurance_portion || 0);
+    const suggested =
+      existing > 0
+        ? existing
+        : patientInsurance?.coverage_percent > 0
+          ? Math.round(
+              (parseFloat(item.amount || 0) - parseFloat(item.discount || 0)) *
+                (patientInsurance.coverage_percent / 100) *
+                100
+            ) / 100
+          : 0;
+    setPaymentCoverage(suggested > 0 ? suggested.toFixed(2) : '');
     setPaymentOpen(true);
+  };
+
+  // Switching payer re-aims the amount at what that payer still owes, using the
+  // coverage currently showing rather than what is stored - the two move
+  // together while the dialog is open.
+  const previewSplit = (item, coverageText) => {
+    if (!item) return { patientOwes: 0, insurerOwes: 0 };
+    const net = Math.max(0, parseFloat(item.amount || 0) - parseFloat(item.discount || 0));
+    // Never below what the insurer has already paid: dropping the split under
+    // money already received would strand that payment outside every total.
+    const alreadyClaimed = parseFloat(item.claim_paid_amount || 0) || 0;
+    const coverage = Math.min(Math.max(alreadyClaimed, parseFloat(coverageText || 0) || 0), net);
+    const patientOwes = Math.max(0, net - coverage - (parseFloat(item.paid_amount || 0) || 0));
+    const insurerOwes = Math.max(0, coverage - (parseFloat(item.claim_paid_amount || 0) || 0));
+    return { patientOwes, insurerOwes, coverage, net };
+  };
+
+  const handlePayerChange = (payer) => {
+    setPaymentPayer(payer);
+    const { patientOwes, insurerOwes } = previewSplit(selectedItem, paymentCoverage);
+    setPaymentAmount((payer === 'insurer' ? insurerOwes : patientOwes).toFixed(2));
+  };
+
+  const handleCoverageChange = (value) => {
+    setPaymentCoverage(value);
+    const { patientOwes, insurerOwes } = previewSplit(selectedItem, value);
+    setPaymentAmount((paymentPayer === 'insurer' ? insurerOwes : patientOwes).toFixed(2));
   };
 
   const handlePaymentSubmit = async () => {
     if (!selectedItem || !paymentAmount) return;
     const billingId = selectedItem.id;
     setPaymentOpen(false);
+
+    // Save a changed split before the payment, so the charge already knows what
+    // the insurer owes when the amount is clamped against it.
+    const { coverage, net } = previewSplit(selectedItem, paymentCoverage);
+    const storedCoverage = parseFloat(selectedItem.insurance_portion || 0) || 0;
+    if (Math.abs(coverage - storedCoverage) > 0.004) {
+      await updateBillingItemAsync(billingId, {
+        insurance_portion: coverage,
+        patient_portion: Math.max(0, net - coverage),
+        // Whoever was already covering this charge keeps it: a patient can
+        // change insurer, and the claim stays owed by the company that was
+        // covering them when the work was done.
+        insurer_id:
+          coverage > 0 ? selectedItem.insurer_id || patientInsurance?.insurer_id || null : null,
+      });
+    }
+
     // The database clamps the amount and derives the status; passing one
     // here would only be a guess it overrides.
     // Awaited: reloading before the write landed showed the old balance, which
@@ -309,12 +413,15 @@ function Billing({ patientId }) {
       paid_at: paymentDate,
       method: paymentMethod,
       reference: paymentReference.trim() || null,
+      payer: paymentPayer,
     });
     await Promise.all([loadItems(), loadPlans()]);
     if (openHistory === billingId) loadPayments(billingId);
     setSelectedItem(null);
     setPaymentAmount('');
     setPaymentReference('');
+    setPaymentCoverage('');
+    setPaymentPayer('patient');
   };
 
   const handlePrint = async (item) => {
@@ -346,13 +453,13 @@ function Billing({ patientId }) {
                   width: 40,
                   height: 40,
                   borderRadius: 2,
-                  background: gradients.secondary,
+                  background: 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <PaymentIcon sx={{ color: 'white', fontSize: 20 }} />
+                <PaymentIcon sx={{ color: '#64748B', fontSize: 20 }} />
               </Box>
               <Typography variant="subtitle1" fontWeight={700}>
                 Billing — {items.length} item{items.length !== 1 ? 's' : ''}
@@ -430,6 +537,12 @@ function Billing({ patientId }) {
           const statusStyles = getStatusStyles(item.status, overdue);
           const statusLabel = overdue ? 'overdue' : item.status;
           const remaining = outstandingFor(item);
+          // Two payers, two figures. The card showed only paid_amount, which is
+          // the patient's money alone, so an insurer's payment left no trace on
+          // the charge it settled.
+          const paidByPatient = collectedFor(item);
+          const paidByInsurance = insurerCollectedFor(item);
+          const insurerRemaining = insurerOutstandingFor(item);
 
           return (
             <motion.div
@@ -443,7 +556,7 @@ function Billing({ patientId }) {
                   borderRadius: 3,
                   transition: 'all 0.2s',
                   '&:hover': { boxShadow: 3 },
-                  borderLeft: overdue ? '4px solid #be123c' : undefined,
+                  borderLeft: overdue ? '4px solid #DC2626' : undefined,
                 }}
               >
                 <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
@@ -477,26 +590,26 @@ function Billing({ patientId }) {
                         <Typography variant="caption" color="text.secondary">
                           {formatDate(item.service_date || item.created_at)}
                         </Typography>
-                        {item.due_date && (
+                        {overdue && (
                           <>
                             <Divider orientation="vertical" flexItem />
                             <Typography
                               variant="caption"
-                              sx={{ color: overdue ? '#be123c' : 'text.secondary' }}
+                              sx={{ color: '#DC2626', fontWeight: 600 }}
                             >
-                              Due {formatDate(item.due_date)}
+                              Overdue
                             </Typography>
                           </>
                         )}
                         {(item.insurance_portion > 0 || item.patient_portion > 0) && (
                           <>
                             <Divider orientation="vertical" flexItem />
-                            <Tooltip title="Insurance / Patient split">
+                            <Tooltip title="What each side is billed for">
                               <Typography
                                 variant="caption"
                                 sx={{ color: 'primary.main', fontWeight: 600 }}
                               >
-                                Ins: {currencySymbol()}
+                                Billed &mdash; Ins: {currencySymbol()}
                                 {parseFloat(item.insurance_portion || 0).toFixed(2)} | Pat:{' '}
                                 {currencySymbol()}
                                 {parseFloat(item.patient_portion || 0).toFixed(2)}
@@ -526,15 +639,49 @@ function Billing({ patientId }) {
                         </Typography>
                       )}
 
-                      {item.status === 'partial' && (
-                        <Typography
-                          variant="caption"
-                          sx={{ color: 'warning.dark', fontWeight: 600, mt: 0.5, display: 'block' }}
+                      {(paidByPatient > 0 || paidByInsurance > 0) && (
+                        <Stack
+                          direction="row"
+                          spacing={1.5}
+                          flexWrap="wrap"
+                          sx={{ mt: 0.5 }}
+                          divider={<Divider orientation="vertical" flexItem />}
                         >
-                          {currencySymbol()}
-                          {parseFloat(item.paid_amount || 0).toFixed(2)} paid · {currencySymbol()}
-                          {Math.max(0, remaining).toFixed(2)} remaining
-                        </Typography>
+                          <Typography
+                            variant="caption"
+                            sx={{ color: 'success.dark', fontWeight: 600 }}
+                          >
+                            Patient paid {currencySymbol()}
+                            {paidByPatient.toFixed(2)}
+                          </Typography>
+                          {item.insurance_portion > 0 && (
+                            <Typography
+                              variant="caption"
+                              sx={{ color: 'primary.main', fontWeight: 600 }}
+                            >
+                              Insurance paid {currencySymbol()}
+                              {paidByInsurance.toFixed(2)}
+                            </Typography>
+                          )}
+                          {remaining > 0 && (
+                            <Typography
+                              variant="caption"
+                              sx={{ color: 'warning.dark', fontWeight: 600 }}
+                            >
+                              {currencySymbol()}
+                              {remaining.toFixed(2)} still from patient
+                            </Typography>
+                          )}
+                          {insurerRemaining > 0 && (
+                            <Typography
+                              variant="caption"
+                              sx={{ color: 'warning.dark', fontWeight: 600 }}
+                            >
+                              {currencySymbol()}
+                              {insurerRemaining.toFixed(2)} still from insurance
+                            </Typography>
+                          )}
+                        </Stack>
                       )}
                     </Box>
 
@@ -565,82 +712,23 @@ function Billing({ patientId }) {
                         }}
                       />
 
-                      <Stack direction="row" spacing={0.5}>
+                      <Stack direction="row" spacing={0.5} alignItems="center">
                         {item.status !== 'paid' && (
-                          <Tooltip title="Record payment">
-                            <IconButton
-                              size="small"
-                              onClick={() => handlePayment(item)}
-                              sx={{
-                                bgcolor: 'success.soft',
-                                color: 'success.dark',
-                                '&:hover': { bgcolor: 'success.softBorder' },
-                              }}
-                            >
-                              <CheckCircleIcon sx={{ fontSize: 18 }} />
-                            </IconButton>
-                          </Tooltip>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => handlePayment(item)}
+                            sx={{ whiteSpace: 'nowrap' }}
+                          >
+                            Record payment
+                          </Button>
                         )}
-                        {parseFloat(item.paid_amount || 0) > 0 && (
-                          <Tooltip title="Payments taken">
-                            <IconButton
-                              size="small"
-                              onClick={() => toggleHistory(item)}
-                              sx={{
-                                bgcolor: openHistory === item.id ? 'primary.soft' : 'action.hover',
-                                color: openHistory === item.id ? 'primary.dark' : undefined,
-                                '&:hover': { bgcolor: 'primary.soft' },
-                              }}
-                            >
-                              <ReceiptIcon sx={{ fontSize: 18 }} />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                        <Tooltip title="Edit charge">
+                        <Tooltip title="More">
                           <IconButton
                             size="small"
-                            onClick={() => setEditItem(item)}
-                            sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'divider' } }}
+                            onClick={(e) => setRowMenu({ anchor: e.currentTarget, item })}
                           >
-                            <EditIcon sx={{ fontSize: 18 }} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Print item invoice">
-                          <IconButton
-                            size="small"
-                            onClick={() => handlePrint(item)}
-                            sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'divider' } }}
-                          >
-                            <PrintIcon sx={{ fontSize: 18 }} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Cancel this charge">
-                          <IconButton
-                            size="small"
-                            onClick={() => {
-                              setVoidTarget(item);
-                              setVoidReason('');
-                            }}
-                            sx={{
-                              bgcolor: 'warning.soft',
-                              color: 'warning.dark',
-                              '&:hover': { bgcolor: 'warning.softBorder' },
-                            }}
-                          >
-                            <BlockIcon sx={{ fontSize: 18 }} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Delete">
-                          <IconButton
-                            size="small"
-                            onClick={() => setDeleteDialog({ open: true, id: item.id })}
-                            sx={{
-                              bgcolor: 'error.soft',
-                              color: 'error.dark',
-                              '&:hover': { bgcolor: 'error.softBorder' },
-                            }}
-                          >
-                            <DeleteIcon sx={{ fontSize: 18 }} />
+                            <MoreVertIcon sx={{ fontSize: 18 }} />
                           </IconButton>
                         </Tooltip>
                       </Stack>
@@ -803,6 +891,70 @@ function Billing({ patientId }) {
         patientInsurance={patientInsurance}
       />
 
+      {/* The actions that were six buttons on every row. */}
+      <Menu anchorEl={rowMenu.anchor} open={Boolean(rowMenu.anchor)} onClose={closeRowMenu}>
+        {rowMenu.item && parseFloat(rowMenu.item.paid_amount || 0) > 0 && (
+          <MenuItem
+            onClick={() => {
+              toggleHistory(rowMenu.item);
+              closeRowMenu();
+            }}
+          >
+            <ListItemIcon>
+              <ReceiptIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Payments taken</ListItemText>
+          </MenuItem>
+        )}
+        <MenuItem
+          onClick={() => {
+            setEditItem(rowMenu.item);
+            closeRowMenu();
+          }}
+        >
+          <ListItemIcon>
+            <EditIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Edit charge</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            handlePrint(rowMenu.item);
+            closeRowMenu();
+          }}
+        >
+          <ListItemIcon>
+            <PrintIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Print invoice</ListItemText>
+        </MenuItem>
+        <Divider />
+        <MenuItem
+          onClick={() => {
+            setVoidTarget(rowMenu.item);
+            setVoidReason('');
+            closeRowMenu();
+          }}
+        >
+          <ListItemIcon>
+            <BlockIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Cancel this charge</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setDeleteDialog({ open: true, id: rowMenu.item.id });
+            closeRowMenu();
+          }}
+          sx={{ color: 'error.main' }}
+        >
+          <ListItemIcon>
+            <DeleteIcon fontSize="small" sx={{ color: 'error.main' }} />
+          </ListItemIcon>
+          <ListItemText>Delete</ListItemText>
+        </MenuItem>
+      </Menu>
+
       {/* Payment dialog */}
       <Dialog
         open={paymentOpen}
@@ -840,7 +992,7 @@ function Billing({ patientId }) {
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                     Insurance
                   </Typography>
-                  <Typography variant="h6" fontWeight={600} color="#6366f1">
+                  <Typography variant="h6" fontWeight={600} color="#4F46E5">
                     {currencySymbol()}
                     {parseFloat(selectedItem.insurance_portion).toFixed(2)}
                   </Typography>
@@ -849,29 +1001,76 @@ function Billing({ patientId }) {
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                     Patient
                   </Typography>
-                  <Typography variant="h6" fontWeight={600} color="#16a34a">
+                  <Typography variant="h6" fontWeight={600} color="#059669">
                     {currencySymbol()}
                     {parseFloat(selectedItem.patient_portion || 0).toFixed(2)}
                   </Typography>
                 </Box>
               </Stack>
             )}
-            <Box sx={{ p: 2, bgcolor: 'warning.softBorder', borderRadius: 2 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                Patient still owes
-              </Typography>
-              <Typography variant="h5" fontWeight={700} color="#b45309">
-                {currencySymbol()}
-                {outstandingFor(selectedItem || {}).toFixed(2)}
-              </Typography>
-              {insurerOutstandingFor(selectedItem || {}) > 0 && (
-                <Typography variant="caption" color="text.secondary">
-                  The insurer still owes {currencySymbol()}
-                  {insurerOutstandingFor(selectedItem || {}).toFixed(2)} on this charge — record
-                  that against the claim, not here.
+            {/* Both debts, live against whatever coverage is showing, so the
+                split can be corrected here instead of in a second visit to
+                Edit Charge. */}
+            <Stack direction="row" spacing={2}>
+              <Box sx={{ p: 2, bgcolor: 'warning.softBorder', borderRadius: 2, flex: 1 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                  Patient still owes
                 </Typography>
+                <Typography variant="h5" fontWeight={700} color="#b45309">
+                  {currencySymbol()}
+                  {previewSplit(selectedItem, paymentCoverage).patientOwes.toFixed(2)}
+                </Typography>
+              </Box>
+              {previewSplit(selectedItem, paymentCoverage).insurerOwes > 0 && (
+                <Box sx={{ p: 2, bgcolor: 'primary.soft', borderRadius: 2, flex: 1 }}>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                    Insurer still owes
+                  </Typography>
+                  <Typography variant="h5" fontWeight={700} color="#4F46E5">
+                    {currencySymbol()}
+                    {previewSplit(selectedItem, paymentCoverage).insurerOwes.toFixed(2)}
+                  </Typography>
+                </Box>
               )}
-            </Box>
+            </Stack>
+
+            <TextField
+              label="Insurance covers"
+              type="number"
+              value={paymentCoverage}
+              onChange={(e) => handleCoverageChange(e.target.value)}
+              fullWidth
+              InputProps={{
+                startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
+              }}
+              helperText={
+                patientInsurance?.coverage_percent > 0
+                  ? `${patientInsurance.insurer_name || 'Insurer'} covers ${
+                      patientInsurance.coverage_percent
+                    }% — change it here if this charge is different`
+                  : 'Leave empty if the patient is paying the whole charge'
+              }
+            />
+
+            <TextField
+              label="Paid by"
+              value={paymentPayer}
+              onChange={(e) => handlePayerChange(e.target.value)}
+              select
+              SelectProps={{ native: true }}
+              fullWidth
+              helperText={
+                paymentPayer === 'insurer'
+                  ? 'Settles the claim, not the patient’s share'
+                  : 'Money taken from the patient'
+              }
+            >
+              <option value="patient">The patient</option>
+              <option value="insurer">
+                {patientInsurance?.insurer_name || 'The insurance company'}
+              </option>
+            </TextField>
+
             <TextField
               label="Payment Amount"
               type="number"

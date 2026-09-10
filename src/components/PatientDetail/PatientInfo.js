@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { usePatientTags } from '../../hooks/usePatientTags';
 import {
   Autocomplete,
   Box,
@@ -34,7 +35,6 @@ import MenuItem from '@mui/material/MenuItem';
 import { parseISO, isValid, differenceInYears, addMonths, format } from 'date-fns';
 import { motion } from 'framer-motion';
 import { updatePatient, getInsurersAsync } from '../../services/database';
-import { gradients } from '../../theme';
 import MedicalAlertBanner, {
   COMMON_ALLERGIES,
   COMMON_MEDICAL_ALERTS,
@@ -49,11 +49,7 @@ import DateField from '../Common/DateField';
 const RECALL_OPTIONS = [3, 4, 6, 9, 12, 18, 24];
 
 // Patient tags - managed in Settings
-const getPatientTags = () => {
-  return JSON.parse(localStorage.getItem('customPatientTags') || '[]');
-};
-
-const InfoItem = ({ icon: Icon, label, value, color = '#0ea5e9' }) => (
+const InfoItem = ({ icon: Icon, label, value, color = '#4F46E5' }) => (
   <Box>
     <Stack direction="row" spacing={1.5} alignItems="flex-start">
       <Box
@@ -91,6 +87,9 @@ const InfoItem = ({ icon: Icon, label, value, color = '#0ea5e9' }) => (
 );
 
 function PatientInfo({ patient, onUpdated }) {
+  // The clinic's tag list, read from the database so it is the same list on
+  // every device rather than whatever this machine happens to have stored.
+  const { tags: patientTags } = usePatientTags();
   const [open, setOpen] = useState(false);
 
   // Parse tags from patient and ensure it's an array
@@ -206,13 +205,13 @@ function PatientInfo({ patient, onUpdated }) {
                     width: 36,
                     height: 36,
                     borderRadius: 2,
-                    background: gradients.primary,
+                    background: 'transparent',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <PersonIcon sx={{ color: 'white', fontSize: 18 }} />
+                  <PersonIcon sx={{ color: '#64748B', fontSize: 18 }} />
                 </Box>
                 <Typography variant="subtitle1" fontWeight={700}>
                   Patient Details
@@ -237,27 +236,27 @@ function PatientInfo({ patient, onUpdated }) {
                   icon={BadgeIcon}
                   label="Patient Code"
                   value={patient.patient_code}
-                  color="#667eea"
+                  color="#4F46E5"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={PhoneIcon} label="Phone" value={patient.phone} color="#0ea5e9" />
+                <InfoItem icon={PhoneIcon} label="Phone" value={patient.phone} color="#4F46E5" />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={EmailIcon} label="Email" value={patient.email} color="#8b5cf6" />
+                <InfoItem icon={EmailIcon} label="Email" value={patient.email} color="#4F46E5" />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={CakeIcon} label="Age" value={getAge(patient.dob)} color="#f59e0b" />
+                <InfoItem icon={CakeIcon} label="Age" value={getAge(patient.dob)} color="#B45309" />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={HomeIcon} label="Address" value={patient.address} color="#10b981" />
+                <InfoItem icon={HomeIcon} label="Address" value={patient.address} color="#059669" />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <InfoItem
                   icon={EventRepeatIcon}
                   label="Check-up every"
                   value={recallSummary}
-                  color="#0ea5e9"
+                  color="#4F46E5"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
@@ -341,7 +340,7 @@ function PatientInfo({ patient, onUpdated }) {
                   icon={LocalHospitalIcon}
                   label="Medical History"
                   value={patient.medical_history}
-                  color="#f43f5e"
+                  color="#DC2626"
                 />
               </Grid>
               {(patient.insurer_name || patient.policy_number) && (
@@ -367,7 +366,7 @@ function PatientInfo({ patient, onUpdated }) {
                           icon={HealthAndSafetyIcon}
                           label="Insurer"
                           value={patient.insurer_name}
-                          color="#0ea5e9"
+                          color="#4F46E5"
                         />
                       </Grid>
                     )}
@@ -377,7 +376,7 @@ function PatientInfo({ patient, onUpdated }) {
                           icon={BadgeIcon}
                           label="Policy Number"
                           value={patient.policy_number}
-                          color="#8b5cf6"
+                          color="#4F46E5"
                         />
                       </Grid>
                     )}
@@ -387,7 +386,7 @@ function PatientInfo({ patient, onUpdated }) {
                           icon={PercentIcon}
                           label="Coverage"
                           value={`${patient.coverage_percent}%`}
-                          color="#10b981"
+                          color="#059669"
                         />
                       </Grid>
                     )}
@@ -460,7 +459,7 @@ function PatientInfo({ patient, onUpdated }) {
             <Autocomplete
               multiple
               freeSolo
-              options={getPatientTags()}
+              options={patientTags}
               value={form.tags || []}
               onChange={(event, newValue) => setForm({ ...form, tags: newValue })}
               renderTags={(value, getTagProps) =>

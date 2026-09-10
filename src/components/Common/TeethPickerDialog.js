@@ -16,11 +16,13 @@ import { TOOTH_PATHS, TOOTH_LABEL_POSITIONS } from '../PatientDetail/toothPathDa
 import { ALL_TOOTH_DEFS, STATUS_COLORS } from '../../data/toothPatterns';
 import Tooth, { toothState, toothOpacity, highlightPath } from './Tooth';
 
-// FDI tooth numbers
-const ALL_TEETH = [
-  18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38,
-  41, 42, 43, 44, 45, 46, 47, 48,
-];
+import {
+  PERMANENT_TEETH,
+  PRIMARY_TEETH,
+  isPrimaryTooth,
+  successorOf,
+  toothLabel,
+} from '../../data/teeth';
 
 // One line for each arch, so the numbers read as a row rather than tracking
 // the curve of the teeth.
@@ -38,6 +40,9 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
   };
   const [selected, setSelected] = useState(new Set());
   const [hoveredTooth, setHoveredTooth] = useState(null);
+  // Adult or child teeth. Only the permanent set existed before, so a child's
+  // treatment had to be recorded against teeth they did not have yet.
+  const [showPrimary, setShowPrimary] = useState(false);
 
   useEffect(() => {
     if (selectedTeeth) {
@@ -46,6 +51,9 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
         .map((t) => t.trim())
         .filter((t) => t);
       setSelected(new Set(teeth));
+      // Open on the arch the existing selection is actually drawn on, so
+      // reopening a child's treatment does not show an empty adult chart.
+      if (teeth.length > 0) setShowPrimary(teeth.every((t) => isPrimaryTooth(t)));
     } else {
       setSelected(new Set());
     }
@@ -78,20 +86,15 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
 
   const handleSelectQuadrant = (quadrant) => {
     const newSelected = new Set(selected);
-    const teeth =
-      quadrant === 1
-        ? ALL_TEETH.filter((t) => t >= 11 && t <= 18)
-        : quadrant === 2
-          ? ALL_TEETH.filter((t) => t >= 21 && t <= 28)
-          : quadrant === 3
-            ? ALL_TEETH.filter((t) => t >= 31 && t <= 38)
-            : ALL_TEETH.filter((t) => t >= 41 && t <= 48);
+    const base = showPrimary ? PRIMARY_TEETH : PERMANENT_TEETH;
+    const lo = showPrimary ? [51, 61, 71, 81][quadrant - 1] : [11, 21, 31, 41][quadrant - 1];
+    const teeth = base.filter((t) => t >= lo && t < lo + 10);
     teeth.forEach((t) => newSelected.add(t.toString()));
     setSelected(newSelected);
   };
 
   const renderTooth = (fdi) => {
-    const paths = TOOTH_PATHS[fdi];
+    const paths = TOOTH_PATHS[fdi] || TOOTH_PATHS[successorOf(fdi)];
     if (!paths) return null;
     const isSelected = selected.has(fdi.toString());
     const isHovered = hoveredTooth === fdi;
@@ -161,6 +164,9 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
               {selected.size > 0
                 ? Array.from(selected)
                     .sort((a, b) => parseInt(a) - parseInt(b))
+                    // A primary tooth is as often called by its Universal
+                    // letter as by its number, so both are shown.
+                    .map((t) => toothLabel(t))
                     .join(', ')
                 : 'None'}
             </Typography>
@@ -174,6 +180,23 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
       </DialogTitle>
       <DialogContent>
         <Box sx={{ textAlign: 'center', py: 1 }}>
+          <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center', mb: 1.5 }}>
+            {[
+              [false, 'Adult teeth'],
+              [true, 'Child teeth'],
+            ].map(([primary, label]) => (
+              <Chip
+                key={label}
+                label={label}
+                size="small"
+                onClick={() => setShowPrimary(primary)}
+                color={showPrimary === primary ? 'primary' : 'default'}
+                variant={showPrimary === primary ? 'filled' : 'outlined'}
+                sx={{ fontWeight: 600, cursor: 'pointer' }}
+              />
+            ))}
+          </Box>
+
           {/* SVG Dental Chart */}
           <Box
             sx={{
@@ -218,7 +241,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 fontSize="4.5"
                 fontWeight="700"
                 fontFamily="system-ui, sans-serif"
-                fill="#94a3b8"
+                fill="#64748B"
                 letterSpacing="1"
                 transform="rotate(-90, 14, 124)"
               >
@@ -231,7 +254,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 fontSize="4.5"
                 fontWeight="700"
                 fontFamily="system-ui, sans-serif"
-                fill="#94a3b8"
+                fill="#64748B"
                 letterSpacing="1"
                 transform="rotate(90, 566, 124)"
               >
@@ -247,7 +270,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                   fontSize="4"
                   fontWeight="700"
                   fontFamily="system-ui, sans-serif"
-                  fill="#94a3b8"
+                  fill="#64748B"
                   letterSpacing="2"
                   style={{ textTransform: 'uppercase' }}
                 >
@@ -256,12 +279,18 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
 
                 {/* Upper teeth */}
                 <g transform="translate(0, 35)">
-                  {ALL_TEETH.filter((fdi) => fdi >= 11 && fdi <= 28).map(renderTooth)}
+                  {(showPrimary
+                    ? PRIMARY_TEETH.filter((f) => f <= 65)
+                    : PERMANENT_TEETH.filter((f) => f >= 11 && f <= 28)
+                  ).map(renderTooth)}
                 </g>
 
                 {/* Tooth number labels - Upper */}
-                {ALL_TEETH.filter((fdi) => fdi >= 11 && fdi <= 28).map((fdi) => {
-                  const pos = TOOTH_LABEL_POSITIONS[fdi];
+                {(showPrimary
+                  ? PRIMARY_TEETH.filter((f) => f <= 65)
+                  : PERMANENT_TEETH.filter((f) => f >= 11 && f <= 28)
+                ).map((fdi) => {
+                  const pos = TOOTH_LABEL_POSITIONS[fdi] || TOOTH_LABEL_POSITIONS[successorOf(fdi)];
                   if (!pos) return null;
                   const isSelected = selected.has(fdi.toString());
                   return (
@@ -293,7 +322,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                   fontSize="4"
                   fontWeight="700"
                   fontFamily="system-ui, sans-serif"
-                  fill="#94a3b8"
+                  fill="#64748B"
                   letterSpacing="2"
                   style={{ textTransform: 'uppercase' }}
                 >
@@ -301,11 +330,19 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 </text>
 
                 {/* Lower teeth */}
-                <g>{ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map(renderTooth)}</g>
+                <g>
+                  {(showPrimary
+                    ? PRIMARY_TEETH.filter((f) => f >= 71)
+                    : PERMANENT_TEETH.filter((f) => f >= 31 && f <= 48)
+                  ).map(renderTooth)}
+                </g>
 
                 {/* Tooth number labels - Lower */}
-                {ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map((fdi) => {
-                  const pos = TOOTH_LABEL_POSITIONS[fdi];
+                {(showPrimary
+                  ? PRIMARY_TEETH.filter((f) => f >= 71)
+                  : PERMANENT_TEETH.filter((f) => f >= 31 && f <= 48)
+                ).map((fdi) => {
+                  const pos = TOOTH_LABEL_POSITIONS[fdi] || TOOTH_LABEL_POSITIONS[successorOf(fdi)];
                   if (!pos) return null;
                   const isSelected = selected.has(fdi.toString());
                   return (

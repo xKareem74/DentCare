@@ -2,11 +2,11 @@ import { createTheme, alpha } from '@mui/material/styles';
 
 // Modern Indigo/Purple color palette - Fresh & Professional
 const colors = {
-  // Primary - Indigo (Modern, professional)
+  // The one accent. Buttons, selection and links - nothing else.
   primary: {
-    main: '#6366F1',
-    light: '#818CF8',
-    dark: '#4F46E5',
+    main: '#4F46E5',
+    light: '#6366F1',
+    dark: '#4338CA',
     50: '#EEF2FF',
     100: '#E0E7FF',
     200: '#C7D2FE',
@@ -18,63 +18,68 @@ const colors = {
     800: '#3730A3',
     900: '#312E81',
   },
-  // Secondary - Cyan (Fresh, clean - dental themed)
+  // Secondary and accent were a cyan and a purple competing with the indigo
+  // for attention. They keep their names so nothing has to be rewritten, and
+  // resolve to the one accent - a component that asks for "secondary" now
+  // gets the same quiet indigo instead of introducing a third hue.
   secondary: {
-    main: '#06B6D4',
-    light: '#22D3EE',
-    dark: '#0891B2',
-    50: '#ECFEFF',
-    100: '#CFFAFE',
-    200: '#A5F3FC',
-    300: '#67E8F9',
-    400: '#22D3EE',
-    500: '#06B6D4',
-    600: '#0891B2',
-    700: '#0E7490',
-    800: '#155E75',
-    900: '#164E63',
+    main: '#4F46E5',
+    light: '#6366F1',
+    dark: '#4338CA',
+    50: '#EEF2FF',
+    100: '#E0E7FF',
+    200: '#C7D2FE',
+    300: '#A5B4FC',
+    400: '#818CF8',
+    500: '#6366F1',
+    600: '#4F46E5',
+    700: '#4338CA',
+    800: '#3730A3',
+    900: '#312E81',
   },
-  // Accent - Purple
   accent: {
-    main: '#A855F7',
-    light: '#C084FC',
-    dark: '#9333EA',
-    50: '#FAF5FF',
-    100: '#F3E8FF',
-    200: '#E9D5FF',
-    pink: '#EC4899',
-    orange: '#F97316',
-    lime: '#84CC16',
+    main: '#4F46E5',
+    light: '#6366F1',
+    dark: '#4338CA',
+    50: '#EEF2FF',
+    100: '#E0E7FF',
+    200: '#C7D2FE',
+    // Chart series keep distinct hues on purpose: categorical data is the one
+    // place several colours carry meaning rather than decoration.
+    pink: '#DB2777',
+    orange: '#EA580C',
+    lime: '#65A30D',
   },
-  // Success - Emerald
+  // Status colours, and only status. Deeper than before so they read as a
+  // signal on a white ground and stay legible at caption size.
   success: {
-    main: '#10B981',
-    light: '#34D399',
-    dark: '#059669',
+    main: '#059669',
+    light: '#10B981',
+    dark: '#047857',
     50: '#ECFDF5',
     100: '#D1FAE5',
   },
   // Warning - Amber
   warning: {
-    main: '#F59E0B',
-    light: '#FBBF24',
-    dark: '#D97706',
+    main: '#B45309',
+    light: '#D97706',
+    dark: '#92400E',
     50: '#FFFBEB',
     100: '#FEF3C7',
   },
   // Error - Red
   error: {
-    main: '#EF4444',
-    light: '#F87171',
-    dark: '#DC2626',
+    main: '#DC2626',
+    light: '#EF4444',
+    dark: '#B91C1C',
     50: '#FEF2F2',
     100: '#FEE2E2',
   },
   // Info - Blue
   info: {
-    main: '#3B82F6',
-    light: '#60A5FA',
-    dark: '#2563EB',
+    main: '#4F46E5',
+    light: '#6366F1',
+    dark: '#4338CA',
     50: '#EFF6FF',
     100: '#DBEAFE',
   },
@@ -94,65 +99,64 @@ const colors = {
 };
 
 // Modern gradients
+// Flat colours behind gradient names.
+//
+// Eleven gradients were spread over headers, stat cards, buttons and the
+// sidebar. Keeping the keys and returning solid colours retires all of them
+// at once, without touching the components that ask for them.
 const gradients = {
-  // Primary gradients
-  primary: 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)',
-  primaryHover: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
-  primarySoft: 'linear-gradient(135deg, #818CF8 0%, #A78BFA 100%)',
+  primary: '#4F46E5',
+  primaryHover: '#4338CA',
+  primarySoft: '#EEF2FF',
 
-  // Secondary gradients
-  secondary: 'linear-gradient(135deg, #06B6D4 0%, #14B8A6 100%)',
-  secondaryHover: 'linear-gradient(135deg, #0891B2 0%, #0D9488 100%)',
+  secondary: '#4F46E5',
+  secondaryHover: '#4338CA',
 
-  // Accent gradients
-  accent: 'linear-gradient(135deg, #A855F7 0%, #EC4899 100%)',
-  accentWarm: 'linear-gradient(135deg, #F97316 0%, #F59E0B 100%)',
+  accent: '#4F46E5',
+  accentWarm: '#B45309',
 
-  // Status gradients
-  success: 'linear-gradient(135deg, #10B981 0%, #34D399 100%)',
-  warning: 'linear-gradient(135deg, #F59E0B 0%, #FBBF24 100%)',
-  error: 'linear-gradient(135deg, #EF4444 0%, #F87171 100%)',
-  info: 'linear-gradient(135deg, #3B82F6 0%, #60A5FA 100%)',
+  success: '#059669',
+  warning: '#B45309',
+  error: '#DC2626',
+  info: '#4F46E5',
 
-  // UI gradients
-  dark: 'linear-gradient(135deg, #1E293B 0%, #334155 100%)',
-  sidebar: 'linear-gradient(180deg, #0F172A 0%, #1E293B 100%)',
-  sidebarActive:
-    'linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, rgba(99, 102, 241, 0.05) 100%)',
+  dark: '#1E293B',
+  sidebar: '#111827',
+  sidebarActive: 'rgba(255, 255, 255, 0.08)',
 
-  // Card gradients (for stat cards)
-  cardPrimary: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
-  cardSecondary: 'linear-gradient(135deg, #06B6D4 0%, #0891B2 100%)',
-  cardAccent: 'linear-gradient(135deg, #A855F7 0%, #9333EA 100%)',
-  cardSuccess: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
-  cardWarning: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
-  cardError: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
-  cardInfo: 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)',
+  cardPrimary: '#4F46E5',
+  cardSecondary: '#4F46E5',
+  cardAccent: '#4F46E5',
+  cardSuccess: '#059669',
+  cardWarning: '#B45309',
+  cardError: '#DC2626',
+  cardInfo: '#4F46E5',
 
-  // Subtle backgrounds
-  subtle: 'linear-gradient(135deg, #F8FAFC 0%, #F1F5F9 100%)',
-  subtlePrimary: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)',
-  subtleSecondary: 'linear-gradient(135deg, #ECFEFF 0%, #CFFAFE 100%)',
+  subtle: '#F8FAFC',
+  subtlePrimary: '#EEF2FF',
+  subtleSecondary: '#F8FAFC',
 
-  // Glass effect backgrounds
-  glass: 'linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.7) 100%)',
-  glassDark: 'linear-gradient(135deg, rgba(30, 41, 59, 0.95) 0%, rgba(30, 41, 59, 0.85) 100%)',
+  glass: '#FFFFFF',
+  glassDark: '#1E293B',
 };
 
 // Shadows for different elevation levels
+// A hairline separates a card from the page more quietly than a drop shadow,
+// and does not stack into visual noise when cards sit next to each other.
+// The keys stay so existing references keep working.
 const shadows = {
-  sm: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
-  DEFAULT: '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)',
-  md: '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
-  lg: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
-  xl: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
-  '2xl': '0 25px 50px -12px rgb(0 0 0 / 0.25)',
-  primary: '0 4px 15px rgba(99, 102, 241, 0.4)',
-  primaryHover: '0 6px 20px rgba(99, 102, 241, 0.5)',
-  secondary: '0 4px 15px rgba(6, 182, 212, 0.4)',
-  card: '0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.06)',
-  cardHover: '0 10px 20px rgba(0, 0, 0, 0.1), 0 3px 6px rgba(0, 0, 0, 0.06)',
-  elevated: '0 4px 6px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.05)',
+  sm: 'none',
+  DEFAULT: 'none',
+  md: '0 1px 2px 0 rgb(15 23 42 / 0.04)',
+  lg: '0 2px 8px -2px rgb(15 23 42 / 0.08)',
+  xl: '0 8px 24px -8px rgb(15 23 42 / 0.12)',
+  '2xl': '0 16px 40px -12px rgb(15 23 42 / 0.16)',
+  primary: 'none',
+  primaryHover: 'none',
+  secondary: 'none',
+  card: 'none',
+  cardHover: 'none',
+  elevated: '0 1px 2px 0 rgb(15 23 42 / 0.04)',
 };
 
 const theme = createTheme({
@@ -217,8 +221,10 @@ const theme = createTheme({
     },
   },
   spacing: 8,
+  // One radius for the whole app. Eight different values were in use, which
+  // is why nothing looked like it belonged to the same family.
   shape: {
-    borderRadius: 12,
+    borderRadius: 8,
   },
   shadows: [
     'none',
@@ -291,14 +297,26 @@ const theme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          borderRadius: 16,
-          boxShadow: shadows.card,
-          border: `1px solid ${colors.neutral[100]}`,
-          transition: 'all 0.15s ease',
+          borderRadius: 8,
+          boxShadow: 'none',
+          border: `1px solid ${colors.neutral[200]}`,
+          // The lift-on-hover fired on every card on the page as the pointer
+          // crossed it. On a dashboard of a dozen cards that reads as the
+          // screen twitching, so cards now sit still.
+          transition: 'border-color 0.15s ease',
           '&:hover': {
-            transform: 'translateY(-2px)',
-            boxShadow: shadows.cardHover,
+            borderColor: colors.neutral[300],
           },
+        },
+      },
+    },
+    // Room, added where it is felt: inside cards rather than by widening every
+    // gap in the app, which would push fixed-width layouts around.
+    MuiCardContent: {
+      styleOverrides: {
+        root: {
+          padding: 24,
+          '&:last-child': { paddingBottom: 24 },
         },
       },
     },
@@ -492,7 +510,14 @@ const theme = createTheme({
           fontSize: '0.8125rem',
           height: 32,
           fontWeight: 500,
-          borderRadius: 8,
+          borderRadius: 6,
+          // Status chips carry their colour in the text now rather than in a
+          // filled block, so they need an outline to still read as a chip.
+          // A chip that sets its own background keeps it and gains the
+          // hairline, which is what the rest of the app already looks like.
+          border: '1px solid',
+          borderColor: 'currentColor',
+          opacity: 1,
         },
         sizeSmall: {
           fontSize: '0.75rem',

@@ -17,7 +17,7 @@ import UndoIcon from '@mui/icons-material/Undo';
  * PNG this produces gets printed onto paper and stored as a record.
  */
 
-const INK = '#0f172a';
+const INK = '#1E293B';
 const PAPER = '#ffffff';
 
 const SignaturePad = React.forwardRef(function SignaturePad(

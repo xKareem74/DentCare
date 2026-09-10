@@ -55,8 +55,7 @@ function exportMonthCSV(monthLabel, rows) {
     'Patient',
     'Description',
     'Category',
-    'Service Date',
-    'Due Date',
+    'Date',
     'Amount',
     'Paid',
     'Remaining',
@@ -67,7 +66,6 @@ function exportMonthCSV(monthLabel, rows) {
     r.description || '',
     r.category || '',
     r.service_date || '',
-    r.due_date || '',
     parseFloat(r.amount || 0).toFixed(2),
     parseFloat(r.paid_amount || 0).toFixed(2),
     outstandingFor(r).toFixed(2),
@@ -141,7 +139,7 @@ function MonthlyChart({ months }) {
                         transition={{ duration: 0.5, ease: 'easeOut' }}
                         style={{
                           width: 14,
-                          backgroundColor: '#6366f1',
+                          backgroundColor: '#4F46E5',
                           borderRadius: '3px 3px 0 0',
                           alignSelf: 'flex-end',
                         }}
@@ -154,7 +152,7 @@ function MonthlyChart({ months }) {
                         transition={{ duration: 0.5, delay: 0.1, ease: 'easeOut' }}
                         style={{
                           width: 14,
-                          backgroundColor: '#10b981',
+                          backgroundColor: '#059669',
                           borderRadius: '3px 3px 0 0',
                           alignSelf: 'flex-end',
                         }}
@@ -431,7 +429,7 @@ function YearlySummary({ months }) {
   const overallRate = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : 0;
 
   const stats = [
-    { label: 'Total Billed (12mo)', value: fmtAmt(totalBilled), color: '#6366f1' },
+    { label: 'Total Billed (12mo)', value: fmtAmt(totalBilled), color: '#4F46E5' },
     { label: 'Total Collected', value: fmtAmt(totalCollected), color: '#059669' },
     { label: 'Total Outstanding', value: fmtAmt(totalOutstanding), color: '#dc2626' },
     {

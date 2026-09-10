@@ -40,12 +40,12 @@ import EmptyState from '../Common/EmptyState';
 
 // Provider color options
 const colorOptions = [
-  { value: '#0ea5e9', label: 'Blue' },
+  { value: '#4F46E5', label: 'Blue' },
   { value: '#14b8a6', label: 'Teal' },
-  { value: '#10b981', label: 'Green' },
-  { value: '#8b5cf6', label: 'Purple' },
-  { value: '#f59e0b', label: 'Amber' },
-  { value: '#f43f5e', label: 'Rose' },
+  { value: '#059669', label: 'Green' },
+  { value: '#4F46E5', label: 'Purple' },
+  { value: '#B45309', label: 'Amber' },
+  { value: '#DC2626', label: 'Rose' },
   { value: '#ec4899', label: 'Pink' },
   { value: '#64748b', label: 'Slate' },
 ];
@@ -70,7 +70,7 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
     specialty: '',
     phone: '',
     email: '',
-    color: '#0ea5e9',
+    color: '#4F46E5',
     is_active: true,
   });
   const [errors, setErrors] = useState({});
@@ -86,7 +86,7 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
         specialty: provider.specialty || '',
         phone: provider.phone || '',
         email: provider.email || '',
-        color: provider.color || '#0ea5e9',
+        color: provider.color || '#4F46E5',
         is_active: provider.is_active !== 0,
       });
     } else {
@@ -96,7 +96,7 @@ function ProviderDialog({ open, onClose, provider = null, onSave }) {
         specialty: '',
         phone: '',
         email: '',
-        color: '#0ea5e9',
+        color: '#4F46E5',
         is_active: true,
       });
     }

@@ -25,6 +25,7 @@ export const ROLE_NAV_ACCESS = {
     '/expenses',
     '/reports',
     '/reminders',
+    '/instructions',
     '/settings',
   ],
   provider: [
@@ -38,6 +39,7 @@ export const ROLE_NAV_ACCESS = {
     '/inventory',
     '/reports',
     '/reminders',
+    '/instructions',
   ],
   receptionist: [
     '/',
@@ -49,6 +51,7 @@ export const ROLE_NAV_ACCESS = {
     '/lab-requests',
     '/inventory',
     '/reminders',
+    '/instructions',
   ],
 };
 

@@ -45,12 +45,12 @@ import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 
 const categoryColors = {
-  Consumables: '#3b82f6',
-  Instruments: '#8b5cf6',
-  Medications: '#10b981',
-  Equipment: '#f59e0b',
+  Consumables: '#4F46E5',
+  Instruments: '#4F46E5',
+  Medications: '#059669',
+  Equipment: '#B45309',
   'Office Supplies': '#64748b',
-  Other: '#94a3b8',
+  Other: '#64748B',
 };
 
 // Use enhanced animations from theme
@@ -171,7 +171,7 @@ function Inventory() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #7C3AED 0%, #9333EA 50%, #A855F7 100%)',
+            background: '#4F46E5',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -386,7 +386,7 @@ function Inventory() {
                   <Card
                     sx={{
                       borderRadius: 3,
-                      border: isLowStock(item) ? '2px solid #f59e0b' : 'none',
+                      border: isLowStock(item) ? '2px solid #B45309' : 'none',
                       bgcolor: isLowStock(item) ? 'rgba(245, 158, 11, 0.05)' : 'background.paper',
                     }}
                   >

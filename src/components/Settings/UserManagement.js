@@ -446,8 +446,16 @@ function UserManagement() {
                     <TableRow
                       key={user.id}
                       sx={{
-                        '&:hover': { bgcolor: colors.neutral[50] },
-                        ...(isCurrentUser && { bgcolor: colors.primary[50] }),
+                        '&:hover': {
+                          bgcolor: 'background.paper',
+                          border: '1px solid',
+                          borderColor: 'divider',
+                        },
+                        ...(isCurrentUser && {
+                          bgcolor: 'background.paper',
+                          border: '1px solid',
+                          borderColor: 'divider',
+                        }),
                       }}
                     >
                       <TableCell>

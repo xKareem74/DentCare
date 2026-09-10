@@ -194,7 +194,7 @@ function Expenses() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #059669 0%, #047857 50%, #10B981 100%)',
+            background: '#059669',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -314,7 +314,7 @@ function Expenses() {
           <Card
             sx={{
               borderRadius: 3,
-              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              background: '#4F46E5',
             }}
           >
             <CardContent>
@@ -341,7 +341,7 @@ function Expenses() {
           <Card
             sx={{
               borderRadius: 3,
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              background: '#059669',
             }}
           >
             <CardContent>

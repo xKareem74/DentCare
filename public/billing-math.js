@@ -57,9 +57,16 @@ function netAmount(item) {
 function patientShare(item) {
   const net = netAmount(item);
   if (num(item.insurance_portion) <= 0) return net;
-  // The recorded portion, but never more than the line is worth — a stale split
-  // left behind by an edited amount must not invent a debt.
-  return round2(Math.min(Math.max(0, num(item.patient_portion)), net));
+  // Whatever the insurer is not covering.
+  //
+  // This used to read the stored patient_portion, capped at the line value.
+  // That column is only correct until the charge is edited: raise a 1000 bill
+  // split 700/300 to 1400 and the patient still owed 300, so 400 of a real
+  // charge belonged to nobody, the two shares no longer summed to the line,
+  // and a bill with money outstanding went on reading "paid". Deriving it
+  // means the two sides always account for the whole charge, whatever a stale
+  // column says.
+  return round2(Math.max(0, net - insurerShare(item)));
 }
 
 /** What the insurer owes on this line, likewise capped at its value. */
@@ -137,6 +144,18 @@ function totalInsurerOutstanding(items) {
   return round2((items || []).reduce((sum, item) => sum + insurerOutstanding(item), 0));
 }
 
+/**
+ * Sum of money actually received from insurers across rows already in memory.
+ *
+ * totalCollected counts only the patient's own payments, which is right for
+ * "what does reception still need to chase" and wrong for "what did the clinic
+ * take". Every penny an insurer paid was therefore missing from the collected
+ * figure on every report - the money was recorded, and never added up.
+ */
+function totalInsurerCollected(items) {
+  return round2((items || []).reduce((sum, item) => sum + insurerCollected(item), 0));
+}
+
 // --- SQL mirrors --------------------------------------------------------
 // MAX/MIN with two arguments are SQLite's scalar forms, so these compose
 // inside SUM() correctly.
@@ -145,7 +164,7 @@ const SQL_NET = 'MAX(0, COALESCE(amount, 0) - COALESCE(discount, 0))';
 // line, the whole net value otherwise. Must mirror patientShare() above —
 // verify-db checks the two agree on real rows.
 const SQL_PATIENT_SHARE = `CASE WHEN COALESCE(insurance_portion, 0) > 0
-       THEN MIN(MAX(0, COALESCE(patient_portion, 0)), ${SQL_NET})
+       THEN MAX(0, ${SQL_NET} - MIN(MAX(0, COALESCE(insurance_portion, 0)), ${SQL_NET}))
        ELSE ${SQL_NET} END`;
 const SQL_OUTSTANDING = `MAX(0, ${SQL_PATIENT_SHARE} - COALESCE(paid_amount, 0))`;
 const SQL_COLLECTED = `MIN(COALESCE(paid_amount, 0), ${SQL_PATIENT_SHARE})`;
@@ -165,6 +184,7 @@ module.exports = {
   insurerCollected,
   insurerOutstanding,
   totalInsurerOutstanding,
+  totalInsurerCollected,
   statusFor,
   applyPayment,
   totalOutstanding,
@@ -174,5 +194,5 @@ module.exports = {
   SQL_PATIENT_SHARE,
   SQL_OUTSTANDING,
   SQL_COLLECTED,
-  SQL_CHARGE_DATE
+  SQL_CHARGE_DATE,
 };

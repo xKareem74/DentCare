@@ -43,10 +43,10 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
     const hasCompleted = dayAppointments.some((apt) => apt.status === 'completed');
     const hasCancelled = dayAppointments.some((apt) => apt.status === 'cancelled');
 
-    if (hasScheduled) return '#8b5cf6';
-    if (hasCompleted) return '#10b981';
-    if (hasCancelled) return '#f43f5e';
-    return '#94a3b8';
+    if (hasScheduled) return '#4F46E5';
+    if (hasCompleted) return '#059669';
+    if (hasCancelled) return '#DC2626';
+    return '#64748B';
   };
 
   return (
@@ -139,14 +139,14 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
                   transition: 'all 0.2s ease',
                   position: 'relative',
                   backgroundColor: isSelected
-                    ? '#8b5cf6'
+                    ? '#4F46E5'
                     : todayDate
                       ? 'action.selected'
                       : 'transparent',
                   color: isSelected ? 'white' : !isCurrentMonth ? 'text.disabled' : 'text.primary',
-                  border: todayDate && !isSelected ? '2px solid #8b5cf6' : '2px solid transparent',
+                  border: todayDate && !isSelected ? '2px solid #4F46E5' : '2px solid transparent',
                   '&:hover': {
-                    backgroundColor: isSelected ? '#7c3aed' : 'action.hover',
+                    backgroundColor: isSelected ? '#4F46E5' : 'action.hover',
                     transform: 'scale(1.08)',
                     boxShadow: isSelected ? '0 4px 12px rgba(139, 92, 246, 0.4)' : 'none',
                   },

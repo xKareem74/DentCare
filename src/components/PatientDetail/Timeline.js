@@ -78,8 +78,8 @@ const eventTypeConfig = {
   },
   lab_request: {
     icon: ScienceIcon,
-    color: '#06b6d4',
-    bgColor: '#ecfeff',
+    color: '#4F46E5',
+    bgColor: '#EEF2FF',
     label: 'Lab Request',
   },
 };
@@ -612,7 +612,9 @@ function Timeline({ patientId }) {
           mt: 3,
           p: 2,
           borderRadius: 2,
-          bgcolor: colors.neutral[50],
+          bgcolor: 'background.paper',
+          border: '1px solid',
+          borderColor: 'divider',
           textAlign: 'center',
         }}
       >

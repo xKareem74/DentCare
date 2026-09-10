@@ -6,7 +6,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "concurrently -n webpack,electron -c cyan,yellow \"webpack --mode development --watch\" \"cross-env NODE_ENV=development electron .\"",
-    "build": "webpack --mode production",
+    "build": "node scripts/clean-bundles.js && webpack --mode production",
     "electron": "electron .",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",

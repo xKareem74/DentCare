@@ -115,7 +115,7 @@ function ConfirmDialog({
           sx={{
             minWidth: 100,
             borderRadius: 2,
-            backgroundColor: variant === 'danger' ? '#ef4444' : config.color,
+            backgroundColor: variant === 'danger' ? '#DC2626' : config.color,
             '&:hover': {
               backgroundColor: variant === 'danger' ? '#dc2626' : config.color,
               filter: 'brightness(0.9)',

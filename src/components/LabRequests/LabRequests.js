@@ -233,7 +233,7 @@ function LabRequests() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 50%, #A855F7 100%)',
+            background: '#4F46E5',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -379,7 +379,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+              background: '#4F46E5',
             }}
           >
             <CardContent sx={{ py: 2 }}>
@@ -396,7 +396,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+              background: '#B45309',
             }}
           >
             <CardContent sx={{ py: 2 }}>
@@ -413,7 +413,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              background: '#059669',
             }}
           >
             <CardContent sx={{ py: 2 }}>
@@ -430,7 +430,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              background: '#4F46E5',
             }}
           >
             <CardContent sx={{ py: 2 }}>

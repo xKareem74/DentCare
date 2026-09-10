@@ -29,7 +29,6 @@ import {
   updateAppointmentAsync,
   updatePatient,
 } from '../../services/database';
-import { gradients } from '../../theme';
 
 // Format 24-hour time to 12-hour format
 const formatTime = (time24) => {
@@ -118,13 +117,13 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                     width: 36,
                     height: 36,
                     borderRadius: 2,
-                    background: gradients.secondary,
+                    background: 'transparent',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <EventIcon sx={{ color: 'white', fontSize: 18 }} />
+                  <EventIcon sx={{ color: '#64748B', fontSize: 18 }} />
                 </Box>
                 <Box>
                   <Typography variant="subtitle1" fontWeight={700}>
@@ -190,7 +189,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                               p: 2,
                               borderRadius: 2,
                               border: isAptToday ? '2px solid #8b5cf6' : '1px solid #e2e8f0',
-                              bgcolor: isAptToday ? '#faf5ff' : 'white',
+                              bgcolor: isAptToday ? '#EEF2FF' : 'white',
                             }}
                           >
                             <Stack

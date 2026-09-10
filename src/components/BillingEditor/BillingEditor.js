@@ -42,14 +42,12 @@ const emptyForm = {
   discount: '',
   insurance_portion: '',
   patient_portion: '',
-  status: 'unpaid',
   category: '',
   notes: '',
   service_date: (() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })(),
-  due_date: '',
 };
 
 function BillingEditor({ open, onClose, onSave, initialData, patientInsurance }) {
@@ -65,7 +63,6 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           discount: initialData.discount ?? '',
           insurance_portion: initialData.insurance_portion ?? '',
           patient_portion: initialData.patient_portion ?? '',
-          status: initialData.status || 'unpaid',
           category: initialData.category || '',
           notes: initialData.notes || '',
           service_date:
@@ -74,7 +71,6 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
               const d = new Date();
               return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             })(),
-          due_date: initialData.due_date || '',
         });
       } else {
         setForm(emptyForm);
@@ -162,7 +158,6 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
       discount: parseFloat(form.discount) || 0,
       insurance_portion: parseFloat(form.insurance_portion) || 0,
       patient_portion: parseFloat(form.patient_portion) || 0,
-      due_date: form.due_date || null,
       category: form.category || null,
       notes: form.notes || null,
       // Which company owes the insurer's share. Stamped on the charge rather
@@ -233,25 +228,14 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           <Grid container spacing={2}>
             <Grid size={6}>
               <DateField
-                label="Service Date"
+                label="Date"
                 value={form.service_date}
                 onChange={(e) => setForm({ ...form, service_date: e.target.value })}
                 fullWidth
                 InputLabelProps={{ shrink: true }}
+                helperText="The day the work was done"
               />
             </Grid>
-            <Grid size={6}>
-              <DateField
-                label="Due Date"
-                value={form.due_date}
-                onChange={(e) => setForm({ ...form, due_date: e.target.value })}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
-          </Grid>
-
-          <Grid container spacing={2}>
             <Grid size={6}>
               <TextField
                 label="Discount"
@@ -265,19 +249,6 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                   ),
                 }}
               />
-            </Grid>
-            <Grid size={6}>
-              <TextField
-                label="Status"
-                select
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}
-                fullWidth
-              >
-                <MenuItem value="unpaid">Unpaid</MenuItem>
-                <MenuItem value="partial">Partial</MenuItem>
-                <MenuItem value="paid">Paid</MenuItem>
-              </TextField>
             </Grid>
           </Grid>
 

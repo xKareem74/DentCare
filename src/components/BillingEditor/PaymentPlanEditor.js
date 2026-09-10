@@ -395,7 +395,7 @@ function PaymentPlanEditor({
               elevation={0}
               sx={{
                 p: 2,
-                bgcolor: colors.neutral[50],
+                bgcolor: 'background.paper',
                 border: `1px solid ${colors.neutral[200]}`,
                 borderRadius: 2,
               }}
@@ -745,7 +745,16 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
       </TableContainer>
 
       {plan.notes && (
-        <Box sx={{ mt: 2, p: 1.5, bgcolor: colors.neutral[50], borderRadius: 1.5 }}>
+        <Box
+          sx={{
+            mt: 2,
+            p: 1.5,
+            bgcolor: 'background.paper',
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 1.5,
+          }}
+        >
           <Typography variant="caption" color="text.secondary">
             Notes: {plan.notes}
           </Typography>

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Avatar,
-  Badge,
   Box,
   Button,
   Chip,
@@ -20,7 +19,6 @@ import {
 import { useParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isValid, differenceInYears } from 'date-fns';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CakeIcon from '@mui/icons-material/Cake';
 import PhoneIcon from '@mui/icons-material/Phone';
 import EmailIcon from '@mui/icons-material/Email';
@@ -34,20 +32,10 @@ import MedicationIcon from '@mui/icons-material/Medication';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import ImageIcon from '@mui/icons-material/Image';
 import StickyNote2Icon from '@mui/icons-material/StickyNote2';
-import GestureIcon from '@mui/icons-material/Gesture';
-import AssignmentIcon from '@mui/icons-material/Assignment';
-import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import { motion } from 'framer-motion';
-import {
-  getPatientByIdAsync,
-  archivePatient,
-  getAppointmentsByPatientAsync,
-  getPendingReminderCountAsync,
-  reportReadFailure,
-} from '../../services/database';
+import { getPatientByIdAsync, archivePatient } from '../../services/database';
 import QuickActions from './QuickActions';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
-import PatientConsent from './PatientConsent';
 import PatientInfo from './PatientInfo';
 import DentalChart from './DentalChart';
 import TreatmentPlan from './TreatmentPlan';
@@ -55,18 +43,13 @@ import Prescriptions from './Prescriptions';
 import Billing from './Billing';
 import PatientImages from './PatientImages';
 import PatientNotes from './PatientNotes';
-import PatientInstructions from './PatientInstructions';
-import PatientReminders from './PatientReminders';
 import PatientLabRequests from './PatientLabRequests';
 import AppointmentsHistory from './AppointmentsHistory';
 import Timeline from './Timeline';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency } from '../../utils/currency';
-import {
-  getTemplateForProcedureCategory,
-  getCategoryFromProcedureCode,
-} from '../../data/instructionTemplates';
+import {} from '../../data/instructionTemplates';
 
 const tabItems = [
   { label: 'Overview', shortLabel: 'Overview', value: 'info', icon: <PersonIcon /> },
@@ -79,36 +62,9 @@ const tabItems = [
   { label: 'Billing', shortLabel: 'Billing', value: 'billing', icon: <ReceiptIcon /> },
   { label: 'Images', shortLabel: 'Images', value: 'images', icon: <ImageIcon /> },
   { label: 'Notes', shortLabel: 'Notes', value: 'notes', icon: <StickyNote2Icon /> },
-  { label: 'Consent', shortLabel: 'Consent', value: 'consent', icon: <GestureIcon /> },
-  {
-    label: 'Instructions',
-    shortLabel: 'Instruct.',
-    value: 'instructions',
-    icon: <AssignmentIcon />,
-  },
-  {
-    label: 'Reminders',
-    shortLabel: 'Remind.',
-    value: 'reminders',
-    icon: <NotificationsActiveIcon />,
-  },
 ];
 
 // Generate consistent color based on name
-const avatarColors = [
-  { bg: '#0ea5e9', shadow: 'rgba(14, 165, 233, 0.4)' },
-  { bg: '#8b5cf6', shadow: 'rgba(139, 92, 246, 0.4)' },
-  { bg: '#10b981', shadow: 'rgba(16, 185, 129, 0.4)' },
-  { bg: '#f59e0b', shadow: 'rgba(245, 158, 11, 0.4)' },
-  { bg: '#ec4899', shadow: 'rgba(236, 72, 153, 0.4)' },
-  { bg: '#14b8a6', shadow: 'rgba(20, 184, 166, 0.4)' },
-];
-
-const getAvatarColor = (name) => {
-  const index = name ? name.charCodeAt(0) % avatarColors.length : 0;
-  return avatarColors[index];
-};
-
 function PatientDetail() {
   const { patientId } = useParams();
   const navigate = useNavigate();
@@ -120,11 +76,7 @@ function PatientDetail() {
   const [patient, setPatient] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
-  const [avatarDataUrl, setAvatarDataUrl] = useState(null);
-  const [avatarHover, setAvatarHover] = useState(false);
-  const [suggestedInstructionId, setSuggestedInstructionId] = useState(null);
   const [noteTrigger, setNoteTrigger] = useState({ procedureCode: null, seq: 0 });
-  const [pendingReminderCount, setPendingReminderCount] = useState(0);
 
   // Reads from the database rather than the renderer's in-memory copy, which
   // only held rows the patient list happened to have loaded — so opening a
@@ -135,70 +87,9 @@ function PatientDetail() {
     return p;
   };
 
-  const loadAvatar = async (p) => {
-    const pt = p || patient;
-    if (!pt?.avatar_path) {
-      setAvatarDataUrl(null);
-      return;
-    }
-    try {
-      const dataUrl = await window.electronAPI?.avatar?.get?.(pt.avatar_path);
-      setAvatarDataUrl(dataUrl || null);
-    } catch {
-      setAvatarDataUrl(null);
-    }
-  };
-
   useEffect(() => {
-    (async () => {
-      const p = await loadPatient();
-      loadAvatar(p);
-
-      // Auto-suggest an instruction based on the most recent completed
-      // appointment in the last 7 days.
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-      const cutoff = sevenDaysAgo.toISOString().split('T')[0];
-      const apts = (await getAppointmentsByPatientAsync(patientId)) || [];
-      const recent = apts
-        .filter((a) => a.status === 'completed' && a.appointment_date >= cutoff && a.procedure_code)
-        .sort((a, b) => b.appointment_date.localeCompare(a.appointment_date));
-      if (recent.length > 0) {
-        const category = getCategoryFromProcedureCode(recent[0].procedure_code);
-        const tpl = getTemplateForProcedureCategory(category);
-        setSuggestedInstructionId(tpl?.id || null);
-      }
-    })();
-
-    getPendingReminderCountAsync()
-      .then((count) => setPendingReminderCount(count || 0))
-      .catch((e) => reportReadFailure('getPendingReminderCount', e));
+    loadPatient();
   }, [patientId]);
-
-  const handlePickAvatar = async () => {
-    try {
-      const dataUrl = await window.electronAPI?.avatar?.pick?.(patientId);
-      if (dataUrl) {
-        setAvatarDataUrl(dataUrl);
-        await loadPatient(); // refresh patient record
-        setSnackbar({ open: true, message: 'Photo updated', severity: 'success' });
-      }
-    } catch {
-      /* silent */
-    }
-  };
-
-  const handleRemoveAvatar = async (e) => {
-    e.stopPropagation();
-    try {
-      await window.electronAPI?.avatar?.remove?.(patientId, patient?.avatar_path);
-      setAvatarDataUrl(null);
-      await loadPatient();
-      setSnackbar({ open: true, message: 'Photo removed', severity: 'info' });
-    } catch {
-      /* silent */
-    }
-  };
 
   const handleDelete = async () => {
     // Archives rather than deletes; the records are kept.
@@ -255,8 +146,6 @@ function PatientDetail() {
   }
 
   const patientName = `${patient.first_name} ${patient.last_name}`;
-  const initials = `${patient.first_name?.[0] || ''}${patient.last_name?.[0] || ''}`.toUpperCase();
-  const avatarColor = getAvatarColor(patient.first_name);
   const age = getAge(patient.dob);
 
   return (
@@ -277,7 +166,7 @@ function PatientDetail() {
             px: { xs: 2.5, md: 3 },
             pt: { xs: 2.5, md: 3 },
             pb: { xs: 2, md: 2.5 },
-            background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 50%, #9333EA 100%)',
+            background: '#4F46E5',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -327,91 +216,20 @@ function PatientDetail() {
           >
             {/* Left: Avatar + Name + Info */}
             <Stack direction="row" spacing={2.5} alignItems="center">
-              <Box
-                sx={{ position: 'relative', cursor: 'pointer' }}
-                onMouseEnter={() => setAvatarHover(true)}
-                onMouseLeave={() => setAvatarHover(false)}
-                onClick={handlePickAvatar}
+              {/* A person mark, not a photograph.
+                  Patient photos were never going to be taken here, so the
+                  camera, the upload and the stored file went with them. */}
+              <Avatar
+                sx={{
+                  width: 64,
+                  height: 64,
+                  bgcolor: 'rgba(255,255,255,0.2)',
+                  color: 'white',
+                  border: '3px solid rgba(255,255,255,0.3)',
+                }}
               >
-                <Avatar
-                  src={avatarDataUrl || undefined}
-                  sx={{
-                    width: 64,
-                    height: 64,
-                    bgcolor: avatarColor.bg,
-                    fontSize: 22,
-                    fontWeight: 800,
-                    border: '3px solid rgba(255,255,255,0.3)',
-                    boxShadow: `0 4px 14px ${avatarColor.shadow}`,
-                    letterSpacing: '0.02em',
-                  }}
-                >
-                  {!avatarDataUrl && initials}
-                </Avatar>
-                {/* Camera overlay on hover */}
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    inset: 0,
-                    borderRadius: '50%',
-                    bgcolor: 'rgba(0,0,0,0.45)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    opacity: avatarHover ? 1 : 0,
-                    transition: 'opacity 0.15s',
-                    border: '3px solid rgba(255,255,255,0.3)',
-                  }}
-                >
-                  <CameraAltIcon sx={{ fontSize: 22, color: 'white' }} />
-                </Box>
-                {/* Remove photo button when photo exists */}
-                {avatarDataUrl && avatarHover && (
-                  <Tooltip title="Remove photo">
-                    <Box
-                      onClick={handleRemoveAvatar}
-                      sx={{
-                        position: 'absolute',
-                        top: -6,
-                        right: -6,
-                        width: 18,
-                        height: 18,
-                        borderRadius: '50%',
-                        bgcolor: 'error.main',
-                        border: '2px solid white',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        zIndex: 2,
-                        '&:hover': { bgcolor: 'error.dark' },
-                      }}
-                    >
-                      <Typography
-                        sx={{ color: 'white', fontSize: 10, lineHeight: 1, fontWeight: 800 }}
-                      >
-                        ✕
-                      </Typography>
-                    </Box>
-                  </Tooltip>
-                )}
-                {/* Online dot (only when no hover) */}
-                {!avatarHover && (
-                  <Box
-                    sx={{
-                      position: 'absolute',
-                      bottom: -2,
-                      right: -2,
-                      width: 18,
-                      height: 18,
-                      borderRadius: '50%',
-                      bgcolor: 'success.main',
-                      border: '2.5px solid white',
-                      boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
-                    }}
-                  />
-                )}
-              </Box>
+                <PersonIcon sx={{ fontSize: 32 }} />
+              </Avatar>
               <Box>
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Typography
@@ -599,7 +417,7 @@ function PatientDetail() {
               '& .MuiTabs-indicator': {
                 height: 3,
                 borderRadius: '3px 3px 0 0',
-                background: 'linear-gradient(90deg, #6366f1, #8b5cf6)',
+                background: '#4F46E5',
               },
               '& .MuiTabs-scrollButtons': {
                 color: 'text.disabled',
@@ -621,18 +439,7 @@ function PatientDetail() {
             allowScrollButtonsMobile
           >
             {tabItems.map((item) => {
-              const tabIcon =
-                item.value === 'reminders' && pendingReminderCount > 0 ? (
-                  <Badge
-                    badgeContent={pendingReminderCount}
-                    color="error"
-                    sx={{ '& .MuiBadge-badge': { fontSize: 9, height: 14, minWidth: 14 } }}
-                  >
-                    {item.icon}
-                  </Badge>
-                ) : (
-                  item.icon
-                );
+              const tabIcon = item.icon;
               return isMobile ? (
                 <Tooltip key={item.value} title={item.label} arrow>
                   <Tab
@@ -708,7 +515,7 @@ function PatientDetail() {
       >
         {tab === 'info' && <PatientInfo patient={patient} onUpdated={setPatient} />}
         {tab === 'timeline' && <Timeline patientId={patient.id} />}
-        {tab === 'chart' && <DentalChart patientId={patient.id} />}
+        {tab === 'chart' && <DentalChart patientId={patient.id} patient={patient} />}
         {tab === 'treatments' && (
           <TreatmentPlan
             patientId={patient.id}
@@ -726,23 +533,6 @@ function PatientDetail() {
         {tab === 'billing' && <Billing patientId={patient.id} patientName={patientName} />}
         {tab === 'images' && <PatientImages patientId={patient.id} />}
         {tab === 'notes' && <PatientNotes patientId={patient.id} noteTrigger={noteTrigger} />}
-        {tab === 'consent' && (
-          <PatientConsent patientId={patient.id} patientName={patientName} patient={patient} />
-        )}
-        {tab === 'instructions' && (
-          <PatientInstructions
-            patientId={patient.id}
-            patient={patient}
-            suggestedTemplateId={suggestedInstructionId}
-          />
-        )}
-        {tab === 'reminders' && (
-          <PatientReminders
-            patientId={patient.id}
-            patient={patient}
-            onCountChange={setPendingReminderCount}
-          />
-        )}
       </motion.div>
 
       {/* Delete Confirmation */}

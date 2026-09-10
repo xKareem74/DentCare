@@ -19,6 +19,7 @@ const GlobalBilling = lazy(() => import('./components/GlobalBilling/GlobalBillin
 const Inventory = lazy(() => import('./components/Inventory/Inventory'));
 const Expenses = lazy(() => import('./components/Expenses/Expenses'));
 const LabRequests = lazy(() => import('./components/LabRequests/LabRequests'));
+const Instructions = lazy(() => import('./components/Instructions/Instructions'));
 const Reports = lazy(() => import('./components/Reports/Reports'));
 const Settings = lazy(() => import('./components/Settings/Settings'));
 const RemindersPage = lazy(() => import('./components/Reminders/RemindersPage'));
@@ -50,6 +51,7 @@ function ProtectedRoutes() {
               <Route path="/reports" element={<Reports />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/reminders" element={<RemindersPage />} />
+              <Route path="/instructions" element={<Instructions />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AnimatePresence>

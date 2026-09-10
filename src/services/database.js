@@ -989,6 +989,18 @@ export const getRevenueByDateAsync = async (range) => {
   }
 };
 
+const EMPTY_BREAKDOWN = { byMethod: [], byPayer: { patient: 0, insurer: 0 }, total: 0 };
+
+export const getPaymentBreakdownAsync = async (range) => {
+  if (!hasIPC || ipcDbAvailable === false) return EMPTY_BREAKDOWN;
+  try {
+    return (await window.electronAPI.database.getPaymentBreakdown(range)) || EMPTY_BREAKDOWN;
+  } catch (e) {
+    reportReadFailure('getPaymentBreakdown', e);
+    return EMPTY_BREAKDOWN;
+  }
+};
+
 export const updateBillingStatus = (id, status, paidAmount = null) => {
   const billingId = toNumber(id);
 

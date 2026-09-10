@@ -2,17 +2,20 @@ import React, { useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
 import { Box, Chip, Stack, Tooltip, Typography } from '@mui/material';
 
-// Generate time slots in 12-hour format
-const generateTimeSlots = (startHour = 6, endHour = 21, interval = 30) => {
+// Generate time slots in 12-hour format. `endHour` is inclusive and may run to
+// 24, which is midnight at the close of the day - its value wraps round to
+// "00:00" while it still belongs to the evening section it was generated in.
+const generateTimeSlots = (startHour = 6, endHour = 24, interval = 30) => {
   const slots = [];
   for (let hour = startHour; hour <= endHour; hour++) {
     for (let min = 0; min < 60; min += interval) {
       if (hour === endHour && min > 0) break;
-      const h12 = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
-      const period = hour >= 12 ? 'PM' : 'AM';
+      const clockHour = hour % 24;
+      const h12 = clockHour % 12 === 0 ? 12 : clockHour % 12;
+      const period = clockHour >= 12 ? 'PM' : 'AM';
       const label = `${h12}:${min.toString().padStart(2, '0')} ${period}`;
-      const value = `${hour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
-      slots.push({ label, value });
+      const value = `${clockHour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
+      slots.push({ label, value, hour });
     }
   }
   return slots;
@@ -22,7 +25,7 @@ const generateTimeSlots = (startHour = 6, endHour = 21, interval = 30) => {
 const timeGridSections = [
   { label: 'Morning', start: 6, end: 11, icon: '\u{1F305}' },
   { label: 'Afternoon', start: 12, end: 16, icon: '\u{2600}\u{FE0F}' },
-  { label: 'Evening', start: 17, end: 21, icon: '\u{1F319}' },
+  { label: 'Evening', start: 17, end: 24, icon: '\u{1F319}' },
 ];
 
 // Convert "HH:MM" to total minutes for comparison
@@ -59,7 +62,6 @@ const formatDuration = (mins) => {
  *   onChange        - Callback(timeValue) when start time is selected
  *   bookedSlots     - Array of { time, patient } for occupied slots
  *   interval        - Slot interval in minutes (default 30)
- *   maxHeight       - Max height of scrollable area (default 200)
  *   rangeMode       - Enable click-to-click range selection (default false)
  *   duration        - Current duration in minutes (used in range mode)
  *   onDurationChange - Callback(durationMinutes) when duration changes via range or preset
@@ -69,12 +71,11 @@ function TimeSlotGrid({
   onChange,
   bookedSlots = [],
   interval = 30,
-  maxHeight = 200,
   rangeMode = false,
   duration,
   onDurationChange,
 }) {
-  const timeSlots = React.useMemo(() => generateTimeSlots(6, 21, interval), [interval]);
+  const timeSlots = React.useMemo(() => generateTimeSlots(6, 24, interval), [interval]);
   const [pendingStart, setPendingStart] = useState(null); // waiting for second click
 
   const bookedTimeSet = new Set(bookedSlots.map((s) => s.time));
@@ -178,7 +179,7 @@ function TimeSlotGrid({
                   fontWeight: 700,
                   bgcolor: 'primary.soft',
                   color: 'primary.dark',
-                  border: '1px solid #ddd6fe',
+                  border: '1px solid #E0E7FF',
                 }}
               />
             )}
@@ -201,9 +202,9 @@ function TimeSlotGrid({
                     height: 22,
                     fontSize: 11,
                     fontWeight: 700,
-                    bgcolor: '#faf5ff',
-                    color: '#9333ea',
-                    border: '1px solid #e9d5ff',
+                    bgcolor: '#EEF2FF',
+                    color: '#4F46E5',
+                    border: '1px solid #E0E7FF',
                   }}
                 />
                 <Chip
@@ -253,16 +254,16 @@ function TimeSlotGrid({
                   fontSize: 11,
                   fontWeight: duration === preset ? 700 : 500,
                   cursor: 'pointer',
-                  bgcolor: duration === preset ? '#7c3aed' : 'action.hover',
+                  bgcolor: duration === preset ? '#4F46E5' : 'action.hover',
                   color: duration === preset ? 'white' : 'text.secondary',
                   border: '1px solid',
-                  borderColor: duration === preset ? '#7c3aed' : 'divider',
+                  borderColor: duration === preset ? '#4F46E5' : 'divider',
                   transition: 'all 0.15s',
                   '&:hover':
                     duration !== preset
                       ? {
                           bgcolor: 'primary.soft',
-                          borderColor: '#a78bfa',
+                          borderColor: '#E0E7FF',
                           color: 'primary.dark',
                         }
                       : {},
@@ -273,12 +274,13 @@ function TimeSlotGrid({
         </Box>
       )}
 
-      <Box sx={{ maxHeight, overflow: 'auto', p: 1.5 }}>
+      <Box sx={{ p: 1.5 }}>
         {timeGridSections.map((section) => {
-          const sectionSlots = timeSlots.filter((slot) => {
-            const hour = parseInt(slot.value.split(':')[0]);
-            return hour >= section.start && hour <= section.end;
-          });
+          // Filter on the generated hour, not the wrapped clock hour, so the
+          // midnight slot stays in the evening instead of vanishing.
+          const sectionSlots = timeSlots.filter(
+            (slot) => slot.hour >= section.start && slot.hour <= section.end
+          );
 
           if (sectionSlots.length === 0) return null;
 
@@ -306,51 +308,58 @@ function TimeSlotGrid({
                   const isPending = pendingStart === slot.value;
                   const bookedPatient = isBooked ? getBookedPatient(slot.value) : null;
 
+                  // A taken slot is a warning, not a wall. Two chairs, or a
+                  // hygienist working beside a dentist, are ordinary; the grid
+                  // used to refuse the click outright so a second booking at
+                  // the same hour could never even be selected.
                   const button = (
                     <Box
                       key={slot.value}
-                      {...clickable(() => {
-                        if (!isBooked) {
-                          handleSlotClick(slot.value);
-                        }
-                      }, 'Choose this time')}
+                      {...clickable(
+                        () => handleSlotClick(slot.value),
+                        isBooked ? 'Choose this time anyway' : 'Choose this time'
+                      )}
                       sx={{
                         px: 1,
                         py: 0.4,
                         borderRadius: 1,
                         fontSize: 11,
                         fontWeight: isSelected || inRange ? 700 : 500,
-                        cursor: isBooked ? 'not-allowed' : 'pointer',
+                        cursor: 'pointer',
                         border: '1px solid',
                         borderColor:
-                          isSelected || isPending ? '#7c3aed' : inRange ? '#c4b5fd' : 'divider',
+                          isSelected || isPending
+                            ? '#4F46E5'
+                            : inRange
+                              ? '#E0E7FF'
+                              : isBooked
+                                ? '#fcd34d'
+                                : 'divider',
                         bgcolor:
                           isSelected || isPending
-                            ? '#7c3aed'
+                            ? '#4F46E5'
                             : inRange
-                              ? '#ede9fe'
+                              ? '#EEF2FF'
                               : isBooked
-                                ? 'action.hover'
+                                ? '#fffbeb'
                                 : 'white',
                         color:
                           isSelected || isPending
                             ? 'white'
                             : inRange
-                              ? '#6d28d9'
+                              ? '#4338CA'
                               : isBooked
-                                ? 'text.disabled'
+                                ? '#b45309'
                                 : '#374151',
                         transition: 'all 0.15s',
                         userSelect: 'none',
-                        textDecoration: isBooked ? 'line-through' : 'none',
-                        '&:hover':
-                          !isBooked && !isSelected
-                            ? {
-                                borderColor: '#a78bfa',
-                                bgcolor: inRange ? '#ddd6fe' : '#f5f3ff',
-                                color: 'primary.dark',
-                              }
-                            : {},
+                        '&:hover': !isSelected
+                          ? {
+                              borderColor: isBooked ? '#f59e0b' : '#a78bfa',
+                              bgcolor: isBooked ? '#fef3c7' : inRange ? '#ddd6fe' : '#f5f3ff',
+                              color: isBooked ? '#B45309' : 'primary.dark',
+                            }
+                          : {},
                       }}
                     >
                       {slot.label}
@@ -358,7 +367,11 @@ function TimeSlotGrid({
                   );
 
                   return isBooked ? (
-                    <Tooltip key={slot.value} title={`Booked: ${bookedPatient}`} arrow>
+                    <Tooltip
+                      key={slot.value}
+                      title={`Booked: ${bookedPatient} - click to book alongside`}
+                      arrow
+                    >
                       {button}
                     </Tooltip>
                   ) : (

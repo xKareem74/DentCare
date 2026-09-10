@@ -178,13 +178,10 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
               variant="h5"
               fontWeight={700}
               color="text.primary"
-              sx={{
-                letterSpacing: '-0.01em',
-                background: isDark ? 'none' : gradients.primary,
-                backgroundClip: isDark ? 'unset' : 'text',
-                WebkitBackgroundClip: isDark ? 'unset' : 'text',
-                WebkitTextFillColor: isDark ? 'inherit' : 'transparent',
-              }}
+              // The page title was painted by clipping a gradient to the text,
+              // which made the name of every screen a block of colour before
+              // you had read a word of it. A title is ink.
+              sx={{ letterSpacing: '-0.01em' }}
             >
               {getPageTitle()}
             </Typography>

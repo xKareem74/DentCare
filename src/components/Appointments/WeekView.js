@@ -10,8 +10,10 @@ import { motion } from 'framer-motion';
 import { getColorByProcedureCode } from '../../data/procedures';
 
 const HOUR_HEIGHT = 60;
-const START_HOUR = 7;
-const END_HOUR = 20; // 8 PM
+// The grid has to span everything the time picker can book, or a late evening
+// appointment is saved and then never drawn.
+const START_HOUR = 6; // 6 AM
+const END_HOUR = 24; // midnight
 const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
 
 const formatHourLabel = (hour) => {
@@ -151,9 +153,9 @@ function WeekView({
                   borderColor: 'divider',
                   bgcolor: selected ? '#f5f3ff' : today ? '#fafafe' : 'transparent',
                   borderBottom: selected
-                    ? '3px solid #8b5cf6'
+                    ? '3px solid #4F46E5'
                     : today
-                      ? '3px solid #c4b5fd'
+                      ? '3px solid #E0E7FF'
                       : '3px solid transparent',
                   transition: 'all 0.15s ease',
                   '&:hover': { bgcolor: 'background.default' },
@@ -359,7 +361,7 @@ function WeekView({
                         const height = Math.max((apt.endH - apt.startH) * HOUR_HEIGHT, 24);
                         const procColor = apt.procedure_code
                           ? getColorByProcedureCode(apt.procedure_code)
-                          : '#8b5cf6';
+                          : '#4F46E5';
                         const statusColors = getStatusColor(apt.status);
                         const patient = patientsMap[apt.patient_id];
                         const isCompact = height < 44;
@@ -510,7 +512,7 @@ function WeekView({
                                           height: 6,
                                           borderRadius: '50%',
                                           flexShrink: 0,
-                                          bgcolor: apt.provider_color || '#6366F1',
+                                          bgcolor: apt.provider_color || '#4F46E5',
                                         }}
                                       />
                                       <Typography

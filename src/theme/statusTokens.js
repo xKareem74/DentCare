@@ -20,11 +20,16 @@ const tone = (theme, paletteKey) => {
   const swatch = theme.palette[paletteKey];
   const isDark = theme.palette.mode === 'dark';
   return {
-    // A tint of the palette colour, so the chip sits on either ground.
-    bg: alpha(swatch.main, isDark ? 0.22 : 0.12),
-    // The darker shade reads on a light tint; the lighter one on a dark tint.
+    // Outlined rather than filled.
+    //
+    // A tinted block behind every status was fine on one chip and overwhelming
+    // on a list of forty: each row carried a solid patch of colour, and the
+    // patches were what the eye landed on instead of the names beside them.
+    // The colour still tells you the status, it just does it with the text and
+    // a hairline rather than a filled swatch.
+    bg: 'transparent',
     color: isDark ? swatch.light : swatch.dark,
-    border: alpha(swatch.main, isDark ? 0.4 : 0.25),
+    border: alpha(swatch.main, isDark ? 0.45 : 0.35),
   };
 };
 
@@ -63,9 +68,9 @@ const CLAIM_TONES = {
 };
 
 const neutral = (theme) => ({
-  bg: alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.14 : 0.08),
+  bg: 'transparent',
   color: theme.palette.text.secondary,
-  border: alpha(theme.palette.text.primary, 0.16),
+  border: alpha(theme.palette.text.primary, 0.2),
 });
 
 const lookup = (map, theme) => (status) => {

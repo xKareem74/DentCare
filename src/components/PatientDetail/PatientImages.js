@@ -8,6 +8,7 @@ import {
   CardContent,
   CardMedia,
   Chip,
+  Alert,
   Dialog,
   FormControl,
   Grid,
@@ -32,16 +33,88 @@ import {
   getPatientImagesAsync,
   deletePatientImage,
 } from '../../services/database';
-import { getImageFileUrl, savePatientImage } from '../../services/fileStorage';
+import { loadPatientImageData, savePatientImage } from '../../services/fileStorage';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 
 const categoryColors = {
-  xrays: '#3b82f6',
-  photos: '#10b981',
-  scans: '#8b5cf6',
+  xrays: '#4F46E5',
+  photos: '#059669',
+  scans: '#4F46E5',
   other: '#64748b',
 };
+
+/**
+ * One stored image, fetched by id.
+ *
+ * The bytes come back as a data URL from the database layer, so this renders
+ * the same whether the app is running on the front desk or in a browser on a
+ * tablet. Previously the src was a `file:///` path into the desk machine's own
+ * disk, which every other device drew as a broken icon.
+ */
+function useImageData(image) {
+  const [src, setSrc] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSrc(null);
+    setFailed(false);
+    if (!image?.id) return undefined;
+    loadPatientImageData(image.id)
+      .then((data) => {
+        if (cancelled) return;
+        if (data) setSrc(data);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [image?.id]);
+
+  return { src, failed };
+}
+
+function PatientImageMedia({ image }) {
+  const { src, failed } = useImageData(image);
+
+  if (!src) {
+    return (
+      <Box
+        sx={{
+          height: 180,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          bgcolor: 'action.hover',
+          color: 'text.disabled',
+          fontSize: 12,
+        }}
+      >
+        {failed ? 'Image unavailable' : 'Loading...'}
+      </Box>
+    );
+  }
+
+  return <CardMedia component="img" height="180" image={src} sx={{ objectFit: 'cover' }} />;
+}
+
+function PatientImageFull({ image, style }) {
+  const { src, failed } = useImageData(image);
+
+  if (!src) {
+    return (
+      <Typography sx={{ color: 'rgba(255,255,255,0.7)', py: 6 }}>
+        {failed ? 'This image could not be loaded.' : 'Loading...'}
+      </Typography>
+    );
+  }
+
+  return <img src={src} alt={image?.file_name || 'Patient image'} style={style} />;
+}
 
 function PatientImages({ patientId }) {
   const [images, setImages] = useState([]);
@@ -50,6 +123,8 @@ function PatientImages({ patientId }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   const loadImages = useCallback(async () => {
     const data = await getPatientImagesAsync(patientId);
@@ -63,11 +138,20 @@ function PatientImages({ patientId }) {
   const handleFileSelect = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
-    const stored = await savePatientImage(patientId, file, category);
-    await addPatientImage(patientId, stored);
-    loadImages();
-    event.target.value = '';
+    setUploadError('');
+    setUploading(true);
+    try {
+      const stored = await savePatientImage(patientId, file, category);
+      await addPatientImage(patientId, stored);
+      await loadImages();
+    } catch (e) {
+      // Said out loud. This used to fail silently on any device that is not
+      // the front desk machine, and the only sign was a crash.
+      setUploadError(e?.message || 'The image could not be uploaded.');
+    } finally {
+      setUploading(false);
+      event.target.value = '';
+    }
   };
 
   const filteredImages =
@@ -119,6 +203,11 @@ function PatientImages({ patientId }) {
 
   return (
     <Box>
+      {uploadError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setUploadError('')}>
+          {uploadError}
+        </Alert>
+      )}
       <Stack
         direction="row"
         spacing={2}
@@ -140,9 +229,20 @@ function PatientImages({ patientId }) {
           <MenuItem value="scans">Scans</MenuItem>
           <MenuItem value="other">Other</MenuItem>
         </TextField>
-        <Button variant="contained" component="label" startIcon={<AddPhotoAlternateIcon />}>
-          Upload Image
-          <input hidden type="file" accept="image/*" onChange={handleFileSelect} />
+        <Button
+          variant="contained"
+          component="label"
+          disabled={uploading}
+          startIcon={<AddPhotoAlternateIcon />}
+        >
+          {uploading ? 'Uploading...' : 'Upload Image'}
+          <input
+            hidden
+            type="file"
+            accept="image/*"
+            disabled={uploading}
+            onChange={handleFileSelect}
+          />
         </Button>
         <Box sx={{ flexGrow: 1 }} />
         <FormControl size="small" sx={{ minWidth: 140 }}>
@@ -195,12 +295,7 @@ function PatientImages({ patientId }) {
                   }}
                   {...clickable(() => openLightbox(index))}
                 >
-                  <CardMedia
-                    component="img"
-                    height="180"
-                    image={getImageFileUrl(image.file_path)}
-                    sx={{ objectFit: 'cover' }}
-                  />
+                  <PatientImageMedia image={image} />
                   <Box
                     className="overlay"
                     sx={{
@@ -323,9 +418,8 @@ function PatientImages({ patientId }) {
 
           {filteredImages[currentImageIndex] && (
             <Box sx={{ textAlign: 'center' }}>
-              <img
-                src={getImageFileUrl(filteredImages[currentImageIndex].file_path)}
-                alt={filteredImages[currentImageIndex].file_name}
+              <PatientImageFull
+                image={filteredImages[currentImageIndex]}
                 style={{
                   maxWidth: '100%',
                   maxHeight: '80vh',

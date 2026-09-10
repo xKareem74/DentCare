@@ -52,11 +52,11 @@ import EmptyState from '../Common/EmptyState';
 import DateField from '../Common/DateField';
 
 const REMINDER_TYPES = [
-  { value: 'call', label: 'Call Patient', icon: '📞', color: '#3b82f6' },
-  { value: 'appointment', label: 'Schedule Appt.', icon: '📅', color: '#8b5cf6' },
-  { value: 'checkup', label: 'Follow-Up Check', icon: '🔍', color: '#10b981' },
-  { value: 'recall', label: 'Recall / Check-up', icon: '🔁', color: '#0ea5e9' },
-  { value: 'xray', label: 'Request X-Ray', icon: '🩻', color: '#f59e0b' },
+  { value: 'call', label: 'Call Patient', icon: '📞', color: '#4F46E5' },
+  { value: 'appointment', label: 'Schedule Appt.', icon: '📅', color: '#4F46E5' },
+  { value: 'checkup', label: 'Follow-Up Check', icon: '🔍', color: '#059669' },
+  { value: 'recall', label: 'Recall / Check-up', icon: '🔁', color: '#4F46E5' },
+  { value: 'xray', label: 'Request X-Ray', icon: '🩻', color: '#B45309' },
   { value: 'prescription', label: 'Check Prescription', icon: '💊', color: '#ec4899' },
   { value: 'other', label: 'Other', icon: '📋', color: 'text.secondary' },
 ];
@@ -780,7 +780,7 @@ export default function RemindersPage() {
                         cursor: 'pointer',
                         fontWeight: 600,
                         fontSize: 11,
-                        bgcolor: active ? '#6366f1' : 'action.hover',
+                        bgcolor: active ? '#4F46E5' : 'action.hover',
                         color: active ? 'white' : 'text.primary',
                         '&:hover': { bgcolor: active ? '#4f46e5' : 'divider' },
                       }}

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { usePatientTags } from '../../hooks/usePatientTags';
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_SYMBOL } from '../../utils/currency';
 import {
   FormControlLabel,
@@ -146,11 +147,19 @@ function Settings() {
     chart_condition: '',
   });
 
-  // Custom Patient Tags state
-  const [customTags, setCustomTags] = useState(() => {
-    return JSON.parse(localStorage.getItem('customPatientTags') || '[]');
-  });
-  const [newTag, setNewTag] = useState('');
+  // Custom Patient Tags, kept in the database so every device sees the same
+  // list. They used to be written to this machine's localStorage, which is why
+  // they appeared on the desk computer and nowhere else.
+  const {
+    tags: customTags,
+    newTag,
+    setNewTag,
+    addTag: addPatientTag,
+    deleteTag: deletePatientTag,
+  } = usePatientTags();
+  // Saving now crosses to the database, so it can fail - a receptionist
+  // without manage_settings, or the network device losing the desk machine.
+  const [tagError, setTagError] = useState('');
 
   // Appointment Reminder settings state
   const [reminderSettings, setReminderSettings] = useState({
@@ -222,20 +231,22 @@ function Settings() {
   const [secPwdSuccess, setSecPwdSuccess] = useState('');
   const [secPwdLoading, setSecPwdLoading] = useState(false);
 
-  const handleAddTag = () => {
-    const tag = newTag.trim();
-    if (tag && !customTags.includes(tag)) {
-      const updatedTags = [...customTags, tag];
-      setCustomTags(updatedTags);
-      localStorage.setItem('customPatientTags', JSON.stringify(updatedTags));
-      setNewTag('');
+  const handleAddTag = async () => {
+    setTagError('');
+    try {
+      await addPatientTag();
+    } catch (e) {
+      setTagError('Could not save the tag. You may not have permission to change settings.');
     }
   };
 
-  const handleDeleteTag = (tagToDelete) => {
-    const updatedTags = customTags.filter((tag) => tag !== tagToDelete);
-    setCustomTags(updatedTags);
-    localStorage.setItem('customPatientTags', JSON.stringify(updatedTags));
+  const handleDeleteTag = async (tagToDelete) => {
+    setTagError('');
+    try {
+      await deletePatientTag(tagToDelete);
+    } catch (e) {
+      setTagError('Could not remove the tag. You may not have permission to change settings.');
+    }
   };
 
   const lastBackup = getLastBackupDate();
@@ -704,7 +715,7 @@ function Settings() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #334155 0%, #1e293b 50%, #0f172a 100%)',
+            background: '#1E293B',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -868,7 +879,11 @@ function Settings() {
                       '& .MuiListItemIcon-root': { color: 'primary.dark' },
                     },
                     '&.Mui-selected:hover': { bgcolor: 'primary.soft' },
-                    '&:hover': { bgcolor: colors.neutral[50] },
+                    '&:hover': {
+                      bgcolor: 'background.paper',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                    },
                   }}
                 >
                   <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary' }}>
@@ -950,13 +965,13 @@ function Settings() {
                                   width: 36,
                                   height: 36,
                                   borderRadius: 2,
-                                  background: gradients.primary,
+                                  background: 'transparent',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
                               >
-                                <BusinessIcon sx={{ color: 'white', fontSize: 18 }} />
+                                <BusinessIcon sx={{ color: '#64748B', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1081,13 +1096,13 @@ function Settings() {
                                   width: 36,
                                   height: 36,
                                   borderRadius: 2,
-                                  background: gradients.secondary,
+                                  background: 'transparent',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
                               >
-                                <StorageIcon sx={{ color: 'white', fontSize: 18 }} />
+                                <StorageIcon sx={{ color: '#64748B', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1351,13 +1366,13 @@ function Settings() {
                                   width: 36,
                                   height: 36,
                                   borderRadius: 2,
-                                  background: gradients.accent,
+                                  background: 'transparent',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
                               >
-                                <PaletteIcon sx={{ color: 'white', fontSize: 18 }} />
+                                <PaletteIcon sx={{ color: '#64748B', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1664,13 +1679,13 @@ function Settings() {
                                   width: 36,
                                   height: 36,
                                   borderRadius: 2,
-                                  background: 'linear-gradient(135deg, #818cf8 0%, #6366f1 100%)',
+                                  background: 'transparent',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
                               >
-                                <LabelIcon sx={{ color: 'white', fontSize: 18 }} />
+                                <LabelIcon sx={{ color: '#64748B', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1714,6 +1729,12 @@ function Settings() {
                                 ))
                               )}
                             </Stack>
+
+                            {tagError && (
+                              <Alert severity="error" sx={{ mb: 1.5, borderRadius: 2 }}>
+                                {tagError}
+                              </Alert>
+                            )}
 
                             <Stack direction="row" spacing={1}>
                               <TextField
@@ -1759,13 +1780,13 @@ function Settings() {
                                   width: 36,
                                   height: 36,
                                   borderRadius: 2,
-                                  background: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)',
+                                  background: 'transparent',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
                               >
-                                <MedicalServicesIcon sx={{ color: 'white', fontSize: 18 }} />
+                                <MedicalServicesIcon sx={{ color: '#64748B', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>

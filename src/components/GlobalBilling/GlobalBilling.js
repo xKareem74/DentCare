@@ -3,15 +3,19 @@ import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
-  Pagination,
   totalBilled as sumBilled,
   totalCollected as sumCollected,
   totalOutstanding as sumOutstanding,
+  totalInsurerCollected as sumInsurerCollected,
   outstanding as outstandingFor,
+  collected as collectedFor,
+  insurerCollected as insurerCollectedFor,
+  insurerOutstanding as insurerOutstandingFor,
 } from '../../../public/billing-math';
 import {
   Avatar,
   Box,
+  Pagination,
   Button,
   Card,
   CardContent,
@@ -94,8 +98,25 @@ function fmtAmt(v) {
   return `${currencySymbol()}${parseFloat(v || 0).toFixed(2)}`;
 }
 
+// Overdue without a due date: unpaid, and the work was done more than a month
+// ago. Charges used to carry a separate due date purely to answer this, which
+// was a second date to type on every charge and usually left blank - so most
+// bills could never be overdue at all. This is the same rule the dashboard's
+// overdue-balance alert already fell back on.
+const OVERDUE_AFTER_DAYS = 30;
+
+function overdueCutoff() {
+  const d = new Date();
+  d.setDate(d.getDate() - OVERDUE_AFTER_DAYS);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
 function itemIsOverdue(item) {
-  return item.due_date && item.due_date < today && item.status !== 'paid';
+  if (item.status === 'paid') return false;
+  const charged = item.service_date || (item.created_at || '').split('T')[0];
+  return Boolean(charged) && charged < overdueCutoff();
 }
 
 function exportCSV(rows) {
@@ -104,14 +125,15 @@ function exportCSV(rows) {
     'Code',
     'Description',
     'Category',
-    'Service Date',
-    'Due Date',
+    'Date',
     'Amount',
     'Discount',
-    'Insurance',
-    'Patient Portion',
-    'Paid',
-    'Remaining',
+    'Billed to insurance',
+    'Billed to patient',
+    'Patient paid',
+    'Insurance paid',
+    'Remaining from patient',
+    'Remaining from insurance',
     'Status',
   ];
   const lines = rows.map((r) => [
@@ -120,13 +142,14 @@ function exportCSV(rows) {
     r.description || '',
     r.category || '',
     r.service_date || '',
-    r.due_date || '',
     parseFloat(r.amount || 0).toFixed(2),
     parseFloat(r.discount || 0).toFixed(2),
     parseFloat(r.insurance_portion || 0).toFixed(2),
     parseFloat(r.patient_portion || 0).toFixed(2),
-    parseFloat(r.paid_amount || 0).toFixed(2),
+    collectedFor(r).toFixed(2),
+    insurerCollectedFor(r).toFixed(2),
     outstandingFor(r).toFixed(2),
+    insurerOutstandingFor(r).toFixed(2),
     r.status || '',
   ]);
 
@@ -136,7 +159,10 @@ function exportCSV(rows) {
 function SummaryCards({ items, claimSummary = { count: 0, outstanding: 0 } }) {
   // One shared definition — see public/billing-math.js.
   const totalBilled = sumBilled(items);
-  const totalCollected = sumCollected(items);
+  // Everything actually received, patient money and insurer money together.
+  // sumCollected alone counts only the patient's side, so on an insured charge
+  // this card reported less than the clinic had really taken.
+  const totalCollected = sumCollected(items) + sumInsurerCollected(items);
   const outstanding = sumOutstanding(items);
   const overdueCount = items.filter(itemIsOverdue).length;
 
@@ -393,7 +419,7 @@ function GlobalBilling() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #10b981 0%, #14b8a6 50%, #06B6D4 100%)',
+            background: '#059669',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -603,7 +629,7 @@ function GlobalBilling() {
                 sx={{
                   mb: 2,
                   borderRadius: 3,
-                  background: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
+                  background: '#4F46E5',
                   color: 'white',
                 }}
               >
@@ -704,16 +730,6 @@ function GlobalBilling() {
                           Service Date
                         </TableCell>
                         <TableCell
-                          sx={{
-                            fontWeight: 700,
-                            fontSize: 11,
-                            color: 'text.secondary',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          Due Date
-                        </TableCell>
-                        <TableCell
                           align="right"
                           sx={{
                             fontWeight: 700,
@@ -733,7 +749,18 @@ function GlobalBilling() {
                             textTransform: 'uppercase',
                           }}
                         >
-                          Paid
+                          Patient paid
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: 11,
+                            color: 'text.secondary',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          Insurance paid
                         </TableCell>
                         <TableCell
                           align="right"
@@ -772,7 +799,7 @@ function GlobalBilling() {
                     <TableBody>
                       {filtered.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={10} align="center">
+                          <TableCell colSpan={11} align="center">
                             <Box sx={{ py: 6 }}>
                               <ReceiptLongIcon sx={{ fontSize: 48, color: 'divider', mb: 1 }} />
                               <Typography color="text.secondary">No billing items found</Typography>
@@ -797,10 +824,10 @@ function GlobalBilling() {
                               hover
                               selected={selectedIds.has(item.id)}
                               sx={{
-                                borderLeft: overdue ? '3px solid #be123c' : '3px solid transparent',
-                                bgcolor: selectedIds.has(item.id) ? '#f5f3ff' : undefined,
+                                borderLeft: overdue ? '3px solid #DC2626' : '3px solid transparent',
+                                bgcolor: selectedIds.has(item.id) ? '#EEF2FF' : undefined,
                                 '&:hover': {
-                                  bgcolor: selectedIds.has(item.id) ? '#ede9fe' : 'action.hover',
+                                  bgcolor: selectedIds.has(item.id) ? '#EEF2FF' : 'action.hover',
                                 },
                               }}
                             >
@@ -874,26 +901,15 @@ function GlobalBilling() {
                                 )}
                               </TableCell>
                               <TableCell>
-                                <Typography variant="body2">
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    color: overdue ? '#DC2626' : 'text.primary',
+                                    fontWeight: overdue ? 600 : 400,
+                                  }}
+                                >
                                   {fmtDate(item.service_date || item.created_at)}
                                 </Typography>
-                              </TableCell>
-                              <TableCell>
-                                {item.due_date ? (
-                                  <Typography
-                                    variant="body2"
-                                    sx={{
-                                      color: overdue ? '#be123c' : 'text.primary',
-                                      fontWeight: overdue ? 600 : 400,
-                                    }}
-                                  >
-                                    {fmtDate(item.due_date)}
-                                  </Typography>
-                                ) : (
-                                  <Typography variant="body2" color="text.disabled">
-                                    —
-                                  </Typography>
-                                )}
                               </TableCell>
                               <TableCell align="right">
                                 <Typography variant="body2" fontWeight={700}>
@@ -910,8 +926,29 @@ function GlobalBilling() {
                                   variant="body2"
                                   sx={{ color: 'success.dark', fontWeight: 500 }}
                                 >
-                                  {fmtAmt(item.paid_amount)}
+                                  {fmtAmt(collectedFor(item))}
                                 </Typography>
+                              </TableCell>
+                              <TableCell align="right">
+                                {item.insurance_portion > 0 ? (
+                                  <>
+                                    <Typography
+                                      variant="body2"
+                                      sx={{ color: 'primary.main', fontWeight: 500 }}
+                                    >
+                                      {fmtAmt(insurerCollectedFor(item))}
+                                    </Typography>
+                                    {insurerOutstandingFor(item) > 0 && (
+                                      <Typography variant="caption" color="text.secondary">
+                                        {fmtAmt(insurerOutstandingFor(item))} due
+                                      </Typography>
+                                    )}
+                                  </>
+                                ) : (
+                                  <Typography variant="body2" color="text.disabled">
+                                    &mdash;
+                                  </Typography>
+                                )}
                               </TableCell>
                               <TableCell align="right">
                                 <Typography
@@ -1045,7 +1082,7 @@ function GlobalBilling() {
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                           Insurance
                         </Typography>
-                        <Typography variant="h6" fontWeight={600} color="#6366f1">
+                        <Typography variant="h6" fontWeight={600} color="#4F46E5">
                           {fmtAmt(selectedItem?.insurance_portion)}
                         </Typography>
                       </Box>
@@ -1053,7 +1090,7 @@ function GlobalBilling() {
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                           Patient Portion
                         </Typography>
-                        <Typography variant="h6" fontWeight={600} color="#16a34a">
+                        <Typography variant="h6" fontWeight={600} color="#059669">
                           {fmtAmt(selectedItem?.patient_portion)}
                         </Typography>
                       </Box>

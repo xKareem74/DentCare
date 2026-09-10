@@ -1105,13 +1105,35 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     db.getPatientById(plainPatient).outstanding_balance,
     billing.totalOutstanding(db.getBillingItems(plainPatient)));
 
-  // A split left behind by an edited amount must not invent a debt.
+  // A split left behind by an edited amount must not invent a debt, and the two
+  // sides must still add up to the line.
+  //
+  // Capping each side separately used to let them exceed it: on a line worth
+  // 100 carrying a stale 700/300 split, the insurer owed 100 and the patient
+  // owed 100 as well - 200 owed on a 100 charge. The patient's side is derived
+  // from the line less the insurer's now, so they always reconcile.
   const staleBill = db.addBillingItem(plainPatient, {
     description: 'Reduced later', amount: 100, status: 'unpaid',
     insurance_portion: 700, patient_portion: 300
   });
   const stale = db.getBillingItems(plainPatient).find((b) => b.id === staleBill);
-  check('a stale split cannot exceed what the line is worth', billing.outstanding(stale), 100);
+  check('a stale split cannot exceed what the line is worth',
+    billing.insurerShare(stale) + billing.patientShare(stale), billing.netAmount(stale));
+  check('  ...the insurer absorbs a line reduced below their share',
+    billing.insurerShare(stale), 100);
+  check('  ...so the patient is not billed for it twice', billing.outstanding(stale), 0);
+
+  // The case the clinic actually hit: a charge corrected upward after it was
+  // settled must show the difference as owing, not stay "paid".
+  const raisedBill = db.addBillingItem(plainPatient, {
+    description: 'Raised later', amount: 1000,
+    insurance_portion: 700, patient_portion: 300
+  });
+  db.recordPayment(raisedBill, { amount: 300, paid_at: '2026-09-02', method: 'cash' });
+  db.updateBillingItem(raisedBill, { amount: 1400 });
+  const raised = db.getBillingItems(plainPatient).find((b) => b.id === raisedBill);
+  check('raising a settled charge reopens it', raised.status, 'partial');
+  check('  ...and the patient owes the difference', billing.outstanding(raised), 400);
   check('  ...nor can the insurer share', billing.insurerShare(stale), 100);
 
   console.log('\n--- money is reported on the day it arrived, not the day it was charged ---');

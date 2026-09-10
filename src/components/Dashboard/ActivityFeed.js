@@ -228,13 +228,13 @@ function ActivityFeed({
                 width: 36,
                 height: 36,
                 borderRadius: 2,
-                background: gradients.accent,
+                background: 'transparent',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <NoteAddIcon sx={{ color: 'white', fontSize: 18 }} />
+              <NoteAddIcon sx={{ color: '#64748B', fontSize: 18 }} />
             </Box>
             <Box>
               <Typography variant="subtitle1" fontWeight={600}>

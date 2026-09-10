@@ -7,8 +7,27 @@ import { colors } from '../../theme';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 
+/**
+ * A figure, its label, and how it is moving.
+ *
+ * This card used to come in two variants: a white one whose number was painted
+ * in a tone colour behind a tinted icon tile, and a `gradient` one that filled
+ * the whole card with colour and floated two decorative circles behind it. Four
+ * of the second kind sat across the top of the dashboard, which made the first
+ * thing anyone saw each morning four large blocks of competing colour with the
+ * actual numbers written on top of them.
+ *
+ * Now there is one card. The number is the content, so it is set in ink and
+ * given the room to be read; the label and icon are quiet around it. The only
+ * colour left is the change indicator, because up and down is genuinely a
+ * status and is the one thing on the card worth a glance of its own.
+ *
+ * `gradient` is still accepted so no caller has to change, and deliberately
+ * does nothing.
+ */
+
 // Mini sparkline component
-function Sparkline({ data = [], color = colors.primary.main, height = 30 }) {
+function Sparkline({ data = [], color = colors.neutral[300], height = 30 }) {
   if (!data || data.length < 2) return null;
 
   const max = Math.max(...data);
@@ -23,32 +42,15 @@ function Sparkline({ data = [], color = colors.primary.main, height = 30 }) {
     })
     .join(' ');
 
-  // Create area path
-  const areaPoints = `0,${height} ${points} 100,${height}`;
-
+  // A line, with no filled area beneath it. The gradient fill read as another
+  // block of colour on a card whose whole point is now the number.
   return (
     <svg width="100%" height={height} viewBox={`0 0 100 ${height}`} preserveAspectRatio="none">
-      {/* Gradient fill */}
-      <defs>
-        <linearGradient
-          id={`sparkline-gradient-${color.replace('#', '')}`}
-          x1="0%"
-          y1="0%"
-          x2="0%"
-          y2="100%"
-        >
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {/* Area */}
-      <polygon points={areaPoints} fill={`url(#sparkline-gradient-${color.replace('#', '')})`} />
-      {/* Line */}
       <polyline
         points={points}
         fill="none"
         stroke={color}
-        strokeWidth="2"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -56,45 +58,28 @@ function Sparkline({ data = [], color = colors.primary.main, height = 30 }) {
   );
 }
 
-// Per-tone colours for the card and its figure.
-const gradientConfig = {
-  primary: {
-    color: colors.primary.main,
-    lightBg: colors.primary[50],
-  },
-  secondary: {
-    color: colors.secondary.main,
-    lightBg: colors.secondary[50],
-  },
-  success: {
-    color: colors.success.main,
-    lightBg: colors.success[50],
-  },
-  warning: {
-    color: colors.warning.main,
-    lightBg: colors.warning[50],
-  },
-  error: {
-    color: colors.error.main,
-    lightBg: colors.error[50],
-  },
-  info: {
-    color: colors.info.main,
-    lightBg: colors.info[50],
-  },
-  accent: {
-    color: colors.accent.main,
-    lightBg: colors.accent[50],
-  },
+// Which palette a toned figure draws from. Only money gets one.
+const TONES = {
+  success: colors.success.main,
+  warning: colors.warning.main,
+  error: colors.error.main,
+  primary: colors.primary.main,
 };
 
+// `color` is opt-in and colours the figure only.
+//
+// Every card used to take a tone, so a row of four was four different colours
+// and none of them meant anything. A figure earns colour when the colour says
+// something a glance can use - money owed is a problem, money taken is not.
+// Cards that are counts pass nothing and stay in ink.
+//
+// `gradient` is still accepted from older callers and deliberately ignored.
 function StatCard({
   title,
   value,
   icon,
-  color = 'primary',
+  color,
   subtitle,
-  gradient = false,
   change,
   changeLabel,
   sparklineData,
@@ -135,157 +120,31 @@ function StatCard({
     return () => clearInterval(timer);
   }, [numericValue, isNumeric, reduceMotion]);
 
-  const config = gradientConfig[color] || gradientConfig.primary;
+  const rising = change >= 0;
+  const changeColor = rising ? colors.success.main : colors.error.main;
 
-  // Gradient variant - for colorful stat cards
-  if (gradient) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        style={{ height: '100%' }}
-      >
-        <Card
-          {...(onClick ? clickable(onClick, title) : {})}
-          sx={{
-            height: '100%',
-            // Flat rather than a gradient: these are the four largest blocks
-            // of colour on the screen someone opens every morning.
-            backgroundColor: config.color,
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            cursor: onClick ? 'pointer' : 'default',
-            border: 'none',
-            transition: 'all 0.3s ease',
-            '&:hover': {
-              transform: 'translateY(-4px)',
-              boxShadow: `0 20px 40px -10px ${config.color}50`,
-            },
-          }}
-        >
-          {/* Decorative elements */}
-          <Box
-            sx={{
-              position: 'absolute',
-              top: -30,
-              right: -30,
-              width: 120,
-              height: 120,
-              borderRadius: '50%',
-              backgroundColor: 'rgba(255, 255, 255, 0.1)',
-            }}
-          />
-          <Box
-            sx={{
-              position: 'absolute',
-              bottom: -40,
-              right: 40,
-              width: 80,
-              height: 80,
-              borderRadius: '50%',
-              backgroundColor: 'rgba(255, 255, 255, 0.08)',
-            }}
-          />
-
-          <CardContent
-            sx={{ position: 'relative', zIndex: 1, p: 2.5, '&:last-child': { pb: 2.5 } }}
-          >
-            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-              <Box sx={{ flex: 1 }}>
-                <Typography
-                  variant="body2"
-                  sx={{ opacity: 0.9, mb: 0.5, fontWeight: 500, fontSize: 13 }}
-                >
-                  {title}
-                </Typography>
-                <Typography variant="h3" sx={{ fontWeight: 700, mb: 0.5, lineHeight: 1.2 }}>
-                  {isNumeric ? displayValue.toLocaleString() : value}
-                </Typography>
-
-                {/* Change indicator */}
-                {change !== undefined && (
-                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 1 }}>
-                    {change >= 0 ? (
-                      <TrendingUpIcon sx={{ fontSize: 16, opacity: 0.9 }} />
-                    ) : (
-                      <TrendingDownIcon sx={{ fontSize: 16, opacity: 0.9 }} />
-                    )}
-                    <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.9 }}>
-                      {change >= 0 ? '+' : ''}
-                      {change}%
-                    </Typography>
-                    {changeLabel && (
-                      <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                        {changeLabel}
-                      </Typography>
-                    )}
-                  </Stack>
-                )}
-
-                {subtitle && !change && (
-                  <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                    {subtitle}
-                  </Typography>
-                )}
-              </Box>
-
-              <Box
-                sx={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                  backdropFilter: 'blur(10px)',
-                  borderRadius: 2.5,
-                  p: 1.5,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {React.cloneElement(icon, { sx: { color: 'white', fontSize: 26 } })}
-              </Box>
-            </Stack>
-
-            {/* Sparkline */}
-            {sparklineData && sparklineData.length > 1 && (
-              <Box sx={{ mt: 2, opacity: 0.8 }}>
-                <Sparkline data={sparklineData} color="rgba(255,255,255,0.8)" height={35} />
-              </Box>
-            )}
-          </CardContent>
-        </Card>
-      </motion.div>
-    );
-  }
-
-  // Default card variant - white background with accent color
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
+      transition={{ duration: 0.2 }}
       style={{ height: '100%' }}
     >
       <Card
         {...(onClick ? clickable(onClick, title) : {})}
         sx={{
           height: '100%',
-          borderRadius: 3,
           cursor: onClick ? 'pointer' : 'default',
-          transition: 'all 0.2s ease',
-          '&:hover': {
-            transform: 'translateY(-4px)',
-            boxShadow: '0 12px 24px -8px rgba(0, 0, 0, 0.15)',
-          },
+          '&:hover': onClick ? { borderColor: colors.neutral[300] } : {},
         }}
       >
-        <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-            <Box sx={{ flex: 1 }}>
+        <CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography
                 variant="body2"
                 color="text.secondary"
-                sx={{ mb: 0.5, fontWeight: 500, fontSize: 13 }}
+                sx={{ fontWeight: 500, fontSize: 13 }}
               >
                 {title}
               </Typography>
@@ -293,46 +152,26 @@ function StatCard({
                 variant="h4"
                 sx={{
                   fontWeight: 700,
-                  lineHeight: 1.2,
-                  // The number was painted as gradient-clipped text, which
-                  // fades it towards the lighter stop and disappears entirely
-                  // where background-clip is unsupported. It is the single
-                  // most-read figure on the card; it gets a solid colour.
-                  color: config.color,
+                  lineHeight: 1.15,
+                  mt: 1,
+                  // Ink unless the caller says this figure is a status.
+                  color: TONES[color] || 'text.primary',
                 }}
               >
                 {isNumeric ? displayValue.toLocaleString() : value}
               </Typography>
 
-              {/* Change indicator */}
               {change !== undefined && (
-                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 1 }}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      px: 0.75,
-                      py: 0.25,
-                      borderRadius: 1,
-                      bgcolor: change >= 0 ? colors.success[50] : colors.error[50],
-                    }}
-                  >
-                    {change >= 0 ? (
-                      <TrendingUpIcon sx={{ fontSize: 14, color: colors.success.main, mr: 0.25 }} />
-                    ) : (
-                      <TrendingDownIcon sx={{ fontSize: 14, color: colors.error.main, mr: 0.25 }} />
-                    )}
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontWeight: 600,
-                        color: change >= 0 ? colors.success.main : colors.error.main,
-                      }}
-                    >
-                      {change >= 0 ? '+' : ''}
-                      {change}%
-                    </Typography>
-                  </Box>
+                <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 1.5 }}>
+                  {rising ? (
+                    <TrendingUpIcon sx={{ fontSize: 15, color: changeColor }} />
+                  ) : (
+                    <TrendingDownIcon sx={{ fontSize: 15, color: changeColor }} />
+                  )}
+                  <Typography variant="caption" sx={{ fontWeight: 600, color: changeColor }}>
+                    {rising ? '+' : ''}
+                    {change}%
+                  </Typography>
                   {changeLabel && (
                     <Typography variant="caption" color="text.secondary">
                       {changeLabel}
@@ -341,40 +180,28 @@ function StatCard({
                 </Stack>
               )}
 
-              {subtitle && !change && (
+              {subtitle && change === undefined && (
                 <Typography
                   variant="caption"
                   color="text.secondary"
-                  sx={{ mt: 0.5, display: 'block' }}
+                  sx={{ mt: 1, display: 'block' }}
                 >
                   {subtitle}
                 </Typography>
               )}
             </Box>
 
-            <Box
-              sx={{
-                backgroundColor: config.lightBg,
-                borderRadius: 2.5,
-                p: 1.5,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {React.cloneElement(icon, {
-                sx: {
-                  fontSize: 26,
-                  color: config.color,
-                },
+            {/* The icon labels the card; it is not the card. No tinted tile
+                behind it, and it sits back in grey so the figure leads. */}
+            {icon &&
+              React.cloneElement(icon, {
+                sx: { fontSize: 20, color: colors.neutral[400], flexShrink: 0 },
               })}
-            </Box>
           </Stack>
 
-          {/* Sparkline */}
           {sparklineData && sparklineData.length > 1 && (
             <Box sx={{ mt: 2 }}>
-              <Sparkline data={sparklineData} color={config.color} height={35} />
+              <Sparkline data={sparklineData} color={colors.neutral[300]} height={28} />
             </Box>
           )}
         </CardContent>

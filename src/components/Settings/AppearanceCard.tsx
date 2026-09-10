@@ -5,7 +5,6 @@ import LightModeIcon from '@mui/icons-material/LightMode';
 import PaletteIcon from '@mui/icons-material/Palette';
 import SpeedIcon from '@mui/icons-material/Speed';
 import { motion } from 'framer-motion';
-import { gradients } from '../../theme';
 import { useThemeMode } from '../../contexts/ThemeContext';
 import { useReducedMotionSetting } from '../../hooks/useReducedMotionSetting';
 
@@ -29,13 +28,13 @@ export function AppearanceCard() {
                   width: 36,
                   height: 36,
                   borderRadius: 2,
-                  background: gradients.accent,
+                  background: 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <PaletteIcon sx={{ color: 'white', fontSize: 18 }} />
+                <PaletteIcon sx={{ color: '#64748B', fontSize: 18 }} />
               </Box>
               <Box>
                 <Typography variant="subtitle1" fontWeight={700}>

@@ -74,13 +74,13 @@ export function BackupCard({ onMessage }: BackupCardProps) {
                   width: 36,
                   height: 36,
                   borderRadius: 2,
-                  background: gradients.secondary,
+                  background: 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <StorageIcon sx={{ color: 'white', fontSize: 18 }} />
+                <StorageIcon sx={{ color: '#64748B', fontSize: 18 }} />
               </Box>
               <Box>
                 <Typography variant="subtitle1" fontWeight={700}>

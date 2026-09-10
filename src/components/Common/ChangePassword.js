@@ -69,7 +69,7 @@ export default function ChangePassword() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: `linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%)`,
+        background: '#1E293B',
         p: 2,
       }}
     >

@@ -106,13 +106,12 @@ function Appointments() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [open, setOpen] = useState(false);
   const [editingAppointment, setEditingAppointment] = useState(null);
-  // A month grid beside a day list, or a seven-column week with the hours down
-  // the side, needs width this app does not have on a phone. The agenda is the
-  // same information as a list, so that is where a phone starts. Switching to
-  // either of the others still works for anyone who wants to.
-  const [view, setView] = useState(() =>
-    typeof window !== 'undefined' && window.innerWidth < 900 ? 'agenda' : 'calendar'
-  );
+  // The agenda is where the day is actually read: who is coming, in order. It
+  // also fits a narrow window, which the month grid and the seven-column week
+  // do not.
+  // The calendar grid is a planning tool you switch to, not the thing you want
+  // in front of you when you open the screen.
+  const [view, setView] = useState('agenda');
   const [agendaFilter, setAgendaFilter] = useState('today');
 
   // Get clinic info from context
@@ -397,7 +396,7 @@ function Appointments() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #7C3AED 0%, #9333EA 50%, #A855F7 100%)',
+            background: '#4F46E5',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -545,9 +544,9 @@ function Appointments() {
                 fontWeight: 600,
                 fontSize: 13,
                 color: view === btn.key ? 'white' : 'text.secondary',
-                bgcolor: view === btn.key ? '#8b5cf6' : 'transparent',
+                bgcolor: view === btn.key ? '#4F46E5' : 'transparent',
                 '&:hover': {
-                  bgcolor: view === btn.key ? '#7c3aed' : 'divider',
+                  bgcolor: view === btn.key ? '#4F46E5' : 'divider',
                 },
               }}
             >
@@ -669,7 +668,7 @@ function Appointments() {
                       const statusColors = getStatusColor(apt.status);
                       const procColor = apt.procedure_code
                         ? getColorByProcedureCode(apt.procedure_code)
-                        : '#8b5cf6';
+                        : '#4F46E5';
 
                       return (
                         <motion.div
@@ -929,10 +928,10 @@ function Appointments() {
                   py: 0.75,
                   fontWeight: 600,
                   fontSize: 13,
-                  bgcolor: agendaFilter === f.key ? '#8b5cf6' : 'action.hover',
+                  bgcolor: agendaFilter === f.key ? '#4F46E5' : 'action.hover',
                   color: agendaFilter === f.key ? 'white' : 'text.secondary',
                   textTransform: 'none',
-                  '&:hover': { bgcolor: agendaFilter === f.key ? '#7c3aed' : 'divider' },
+                  '&:hover': { bgcolor: agendaFilter === f.key ? '#4F46E5' : 'divider' },
                 }}
               >
                 {f.label}
@@ -956,7 +955,7 @@ function Appointments() {
                 p: 2,
                 mb: 2,
                 borderRadius: 3,
-                bgcolor: agendaFilter === 'today' ? '#f0f9ff' : 'action.hover',
+                bgcolor: agendaFilter === 'today' ? '#EEF2FF' : 'action.hover',
                 border: '1px solid',
                 borderColor: agendaFilter === 'today' ? '#bae6fd' : 'divider',
               }}
@@ -1005,7 +1004,7 @@ function Appointments() {
                 const statusColors = getStatusColor(apt.status);
                 const procColor = apt.procedure_code
                   ? getColorByProcedureCode(apt.procedure_code)
-                  : '#8b5cf6';
+                  : '#4F46E5';
 
                 return (
                   <motion.div

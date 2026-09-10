@@ -3,7 +3,6 @@ import { Box, Button, Card, CardContent, Stack, TextField, Typography } from '@m
 import BusinessIcon from '@mui/icons-material/Business';
 import SaveIcon from '@mui/icons-material/Save';
 import { motion } from 'framer-motion';
-import { gradients } from '../../theme';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import type { ClinicInfo } from '../../types';
 
@@ -43,13 +42,13 @@ export function ClinicInfoCard({ onMessage }: ClinicInfoCardProps) {
                   width: 36,
                   height: 36,
                   borderRadius: 2,
-                  background: gradients.primary,
+                  background: 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <BusinessIcon sx={{ color: 'white', fontSize: 18 }} />
+                <BusinessIcon sx={{ color: '#64748B', fontSize: 18 }} />
               </Box>
               <Box>
                 <Typography variant="subtitle1" fontWeight={700}>

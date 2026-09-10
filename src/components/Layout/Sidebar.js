@@ -25,6 +25,7 @@ import Inventory2Icon from '@mui/icons-material/Inventory2';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import ScienceIcon from '@mui/icons-material/Science';
 import AssessmentIcon from '@mui/icons-material/Assessment';
+import AssignmentIcon from '@mui/icons-material/Assignment';
 import SettingsIcon from '@mui/icons-material/Settings';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -52,34 +53,47 @@ const drawerWidth = 240;
 const miniDrawerWidth = 72;
 
 const ALL_NAV_ITEMS = [
-  { label: 'Dashboard', icon: <DashboardIcon />, path: '/' },
+  { label: 'Dashboard', icon: <DashboardIcon />, path: '/', section: 'Today' },
   {
     label: 'Waiting Room',
     icon: <MeetingRoomIcon />,
     path: '/waiting-room',
     badgeKey: 'waiting',
+    section: 'Today',
   },
   {
     label: 'To Confirm',
     icon: <HowToRegIcon />,
     path: '/to-confirm',
     badgeKey: 'toConfirm',
+    section: 'Today',
   },
-  { label: 'Patients', icon: <PeopleAltIcon />, path: '/patients' },
-  { label: 'Appointments', icon: <EventIcon />, path: '/appointments' },
-  { label: 'Billing', icon: <ReceiptLongIcon />, path: '/billing' },
-  { label: 'Lab Requests', icon: <ScienceIcon />, path: '/lab-requests' },
-  { label: 'Inventory', icon: <Inventory2Icon />, path: '/inventory' },
-  { label: 'Expenses', icon: <AccountBalanceWalletIcon />, path: '/expenses' },
-  { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
+  { label: 'Patients', icon: <PeopleAltIcon />, path: '/patients', section: 'Clinic' },
+  { label: 'Appointments', icon: <EventIcon />, path: '/appointments', section: 'Clinic' },
+  { label: 'Billing', icon: <ReceiptLongIcon />, path: '/billing', section: 'Money' },
+  { label: 'Lab Requests', icon: <ScienceIcon />, path: '/lab-requests', section: 'Clinic' },
+  { label: 'Inventory', icon: <Inventory2Icon />, path: '/inventory', section: 'Manage' },
+  { label: 'Expenses', icon: <AccountBalanceWalletIcon />, path: '/expenses', section: 'Money' },
+  { label: 'Reports', icon: <AssessmentIcon />, path: '/reports', section: 'Money' },
   {
     label: 'Reminders',
     icon: <NotificationsActiveIcon />,
     path: '/reminders',
     badgeKey: 'reminders',
+    section: 'Manage',
   },
-  { label: 'Settings', icon: <SettingsIcon />, path: '/settings' },
+  {
+    label: 'Instructions',
+    icon: <AssignmentIcon />,
+    path: '/instructions',
+    section: 'Manage',
+  },
+  { label: 'Settings', icon: <SettingsIcon />, path: '/settings', section: 'Manage' },
 ];
+
+// Section order: roughly the shape of a working day, then the money, then the
+// things you set up once.
+const NAV_SECTIONS = ['Today', 'Clinic', 'Money', 'Manage'];
 
 const ROLE_LABELS = {
   admin: { label: 'Administrator', color: 'error' },
@@ -196,8 +210,7 @@ function Sidebar({
           minHeight: 44,
           ...(active
             ? {
-                background:
-                  'linear-gradient(90deg, rgba(99, 102, 241, 0.25) 0%, rgba(99, 102, 241, 0.08) 100%)',
+                background: 'rgba(255, 255, 255, 0.10)',
                 '&::before': {
                   content: '""',
                   position: 'absolute',
@@ -210,8 +223,7 @@ function Sidebar({
                   borderRadius: '0 4px 4px 0',
                 },
                 '&:hover': {
-                  background:
-                    'linear-gradient(90deg, rgba(99, 102, 241, 0.3) 0%, rgba(99, 102, 241, 0.1) 100%)',
+                  background: 'rgba(255, 255, 255, 0.14)',
                 },
               }
             : { '&:hover': { background: 'rgba(255,255,255,0.08)' } }),
@@ -338,16 +350,43 @@ function Sidebar({
         }}
       >
         <List sx={{ p: 0 }}>
-          {navItems.map((item) => (
-            <NavItem
-              key={item.label}
-              item={{
-                ...item,
-                badge: BADGES[item.badgeKey] || undefined,
-              }}
-              showLabel={!collapsed || isMobile}
-            />
-          ))}
+          {NAV_SECTIONS.map((section) => {
+            const sectionItems = navItems.filter((item) => item.section === section);
+            if (sectionItems.length === 0) return null;
+            return (
+              <Box key={section} sx={{ mb: 2 }}>
+                {/* Hidden while collapsed: with no labels beside them the
+                    headings would caption nothing. */}
+                {(!collapsed || isMobile) && (
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      display: 'block',
+                      px: 1.5,
+                      pb: 0.75,
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: 'rgba(255,255,255,0.35)',
+                    }}
+                  >
+                    {section}
+                  </Typography>
+                )}
+                {sectionItems.map((item) => (
+                  <NavItem
+                    key={item.label}
+                    item={{
+                      ...item,
+                      badge: BADGES[item.badgeKey] || undefined,
+                    }}
+                    showLabel={!collapsed || isMobile}
+                  />
+                ))}
+              </Box>
+            );
+          })}
         </List>
       </Box>
 

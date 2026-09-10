@@ -43,21 +43,21 @@ const resultTypeConfig = {
     icon: PersonIcon,
     color: colors.primary.main,
     bgColor: colors.primary[50],
-    gradient: `linear-gradient(135deg, ${colors.primary.main}, ${colors.primary.dark})`,
+    gradient: colors.primary.main,
     label: 'Patient',
   },
   appointment: {
     icon: EventIcon,
     color: colors.secondary.main,
     bgColor: colors.secondary[50],
-    gradient: `linear-gradient(135deg, ${colors.secondary.main}, ${colors.secondary.dark})`,
+    gradient: colors.secondary.main,
     label: 'Appointment',
   },
   billing: {
     icon: ReceiptLongIcon,
     color: colors.warning.main,
     bgColor: colors.warning[50],
-    gradient: `linear-gradient(135deg, ${colors.warning.main}, ${colors.warning.dark})`,
+    gradient: colors.warning.main,
     label: 'Billing',
   },
 };
@@ -208,7 +208,10 @@ function SearchResult({ result, type, onClick, selected, query }) {
         },
         '&:not(.Mui-selected)': {
           border: '1px solid transparent',
-          '&:hover': { bgcolor: colors.neutral[50], border: `1px solid ${colors.neutral[200]}` },
+          '&:hover': {
+            bgcolor: 'background.paper',
+            border: `1px solid ${colors.neutral[200]}`,
+          },
         },
       }}
     >
@@ -508,7 +511,7 @@ function CommandPalette({ open, onClose }) {
         sx={{
           p: 2.5,
           pb: 1.5,
-          background: `linear-gradient(180deg, ${colors.primary[50]}40 0%, transparent 100%)`,
+          background: 'transparent',
         }}
       >
         <TextField
@@ -834,7 +837,7 @@ function CommandPalette({ open, onClose }) {
                     transition: 'all 0.15s ease',
                     textAlign: 'left',
                     '&:hover': {
-                      bgcolor: colors.neutral[50],
+                      bgcolor: 'background.paper',
                       border: `1px solid ${colors.neutral[200]}`,
                     },
                   }}
@@ -843,7 +846,9 @@ function CommandPalette({ open, onClose }) {
                     sx={{
                       width: 32,
                       height: 32,
-                      bgcolor: colors.primary[50],
+                      bgcolor: 'background.paper',
+                      border: '1px solid',
+                      borderColor: 'divider',
                       color: colors.primary.main,
                     }}
                   >
@@ -922,7 +927,15 @@ function CommandPalette({ open, onClose }) {
 
       {/* ---- Footer ---- */}
       <Divider sx={{ opacity: 0.5 }} />
-      <Box sx={{ px: 2.5, py: 1.25, bgcolor: colors.neutral[50] }}>
+      <Box
+        sx={{
+          px: 2.5,
+          py: 1.25,
+          bgcolor: 'background.paper',
+          border: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
         <Stack direction="row" spacing={2.5} justifyContent="center" alignItems="center">
           {[
             { keys: '↑↓', label: 'Navigate' },

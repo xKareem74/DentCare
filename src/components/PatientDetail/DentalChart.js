@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { currencySymbol } from '../../utils/currency';
-import { Box, Snackbar, Alert, Chip, Popover, IconButton, Tooltip } from '@mui/material';
+import {
+  Box,
+  Snackbar,
+  Alert,
+  Chip,
+  Popover,
+  IconButton,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import UndoIcon from '@mui/icons-material/Undo';
 import SaveIcon from '@mui/icons-material/Save';
 import PrintIcon from '@mui/icons-material/Print';
@@ -11,6 +20,16 @@ import {
   getTreatmentPlansAsync,
 } from '../../services/database';
 import { TOOTH_PATHS, SVG_DEFS } from './toothPathData';
+import {
+  PERMANENT_TEETH,
+  PRIMARY_TEETH,
+  TOOTH_NAMES,
+  isPrimaryTooth,
+  successorOf,
+  toothLabel,
+  dentitionForAge,
+  ageFromDateOfBirth,
+} from '../../data/teeth';
 import { TOOTH_CONDITIONS, EXCLUSIVE_CONDITIONS } from '../../data/toothConditions';
 import { COMPLETED_CROWN_DEFS } from '../../data/toothPatterns';
 import Tooth, { toothState, toothOpacity, highlightPath } from '../Common/Tooth';
@@ -35,19 +54,19 @@ const COLORS = {
   ui: {
     bg: '#FFFFFF',
     bgAlt: '#F8FAFC',
-    bgHover: '#F1F5F9',
+    bgHover: '#E2E8F0',
     border: '#E2E8F0',
-    borderLight: '#F1F5F9',
-    text: '#0F172A',
+    borderLight: '#E2E8F0',
+    text: '#1E293B',
     textSecondary: '#64748B',
-    textMuted: '#94A3B8',
-    accent: '#6366F1',
+    textMuted: '#64748B',
+    accent: '#4F46E5',
     accentDark: '#4F46E5',
     accentLight: '#EEF2FF',
     accentGlow: 'rgba(99, 102, 241, 0.25)',
   },
-  incomplete: '#EF4444',
-  completed: '#22C55E',
+  incomplete: '#DC2626',
+  completed: '#059669',
 };
 
 // Presentation that only this screen needs: the inline SVG and the keyboard
@@ -84,45 +103,7 @@ function ConditionIcon({ cond, size = 15 }) {
   return <span style={{ fontSize: size }}>{cond?.icon}</span>;
 }
 
-const TOOTH_NAMES = {
-  18: 'Upper Right 3rd Molar',
-  17: 'Upper Right 2nd Molar',
-  16: 'Upper Right 1st Molar',
-  15: 'Upper Right 2nd Premolar',
-  14: 'Upper Right 1st Premolar',
-  13: 'Upper Right Canine',
-  12: 'Upper Right Lateral Incisor',
-  11: 'Upper Right Central Incisor',
-  21: 'Upper Left Central Incisor',
-  22: 'Upper Left Lateral Incisor',
-  23: 'Upper Left Canine',
-  24: 'Upper Left 1st Premolar',
-  25: 'Upper Left 2nd Premolar',
-  26: 'Upper Left 1st Molar',
-  27: 'Upper Left 2nd Molar',
-  28: 'Upper Left 3rd Molar',
-  38: 'Lower Left 3rd Molar',
-  37: 'Lower Left 2nd Molar',
-  36: 'Lower Left 1st Molar',
-  35: 'Lower Left 2nd Premolar',
-  34: 'Lower Left 1st Premolar',
-  33: 'Lower Left Canine',
-  32: 'Lower Left Lateral Incisor',
-  31: 'Lower Left Central Incisor',
-  41: 'Lower Right Central Incisor',
-  42: 'Lower Right Lateral Incisor',
-  43: 'Lower Right Canine',
-  44: 'Lower Right 1st Premolar',
-  45: 'Lower Right 2nd Premolar',
-  46: 'Lower Right 1st Molar',
-  47: 'Lower Right 2nd Molar',
-  48: 'Lower Right 3rd Molar',
-};
-
-const ALL_TEETH = [
-  18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38,
-  41, 42, 43, 44, 45, 46, 47, 48,
-];
+const ALL_TEETH = [...PERMANENT_TEETH, ...PRIMARY_TEETH];
 
 const emptyTooth = () => ({ conditions: [], bridgeRole: null, notes: '' });
 const getCondition = (id) => CONDITIONS.find((c) => c.id === id);
@@ -140,7 +121,7 @@ const ToothElement = memo(function ToothElement({
   onToothHover,
   onToothLeave,
 }) {
-  const paths = TOOTH_PATHS[fdi];
+  const paths = TOOTH_PATHS[fdi] || TOOTH_PATHS[successorOf(fdi)];
   if (!paths) return null;
 
   const state = toothState(toothData);
@@ -262,12 +243,14 @@ function ConditionPopover({
           sx={{
             px: 2,
             py: 0.75,
-            background: `linear-gradient(135deg, ${COLORS.ui.accent}, ${COLORS.ui.accentDark})`,
+            background: COLORS.ui.accent,
             borderRadius: 2,
             boxShadow: `0 4px 14px ${COLORS.ui.accentGlow}`,
           }}
         >
-          <span style={{ fontSize: 18, fontWeight: 800, color: 'white' }}>#{selectedTooth}</span>
+          <span style={{ fontSize: 18, fontWeight: 800, color: 'white' }}>
+            #{toothLabel(selectedTooth)}
+          </span>
         </Box>
         <Box>
           <div style={{ fontSize: 13, fontWeight: 600, color: COLORS.ui.text }}>
@@ -419,10 +402,10 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
   if (!fdi) return null;
   const conditions = toothData?.conditions || [];
   const STATUS_COLORS = {
-    pending: '#6366F1',
-    in_progress: '#F59E0B',
-    completed: '#22C55E',
-    cancelled: '#94A3B8',
+    pending: '#4F46E5',
+    in_progress: '#B45309',
+    completed: '#059669',
+    cancelled: '#64748B',
   };
   const placement = position.placement || 'above';
 
@@ -461,6 +444,7 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
         </div>
         <div style={{ fontSize: 11, color: COLORS.ui.textSecondary, marginBottom: 6 }}>
           {TOOTH_NAMES[fdi] || `Tooth ${fdi}`}
+          {isPrimaryTooth(fdi) ? ` · ${toothLabel(fdi)}` : ''}
         </div>
         {conditions.length > 0 ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
@@ -488,7 +472,7 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
             })}
           </div>
         ) : (
-          <span style={{ fontSize: 11, color: '#10B981' }}>Healthy</span>
+          <span style={{ fontSize: 11, color: '#059669' }}>Healthy</span>
         )}
         {/* Treatments section */}
         {toothTreatments.length > 0 && (
@@ -661,7 +645,17 @@ function BridgeRoleMenu({ anchorEl, onClose, onSelect }) {
 // MAIN DentalChart Component
 // ============================================================================
 
-function DentalChart({ patientId }) {
+function DentalChart({ patientId, patient }) {
+  // Which set of teeth this patient has. Charting a five-year-old on a full
+  // adult arch was not possible before: the primary teeth simply did not exist
+  // in the app, so their treatment had to be recorded against the permanent
+  // tooth that had not come through yet.
+  //
+  // Seeded from the patient's age so a child's chart opens on their own teeth,
+  // and switchable, because age is a guess and the mouth in the chair is not.
+  const [dentition, setDentition] = useState(() =>
+    dentitionForAge(ageFromDateOfBirth(patient?.date_of_birth))
+  );
   const [teethData, setTeethData] = useState({});
   const [selectedTooth, setSelectedTooth] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1146,11 +1140,41 @@ function DentalChart({ patientId }) {
             </IconButton>
           </Tooltip>
           <Tooltip title="Reset">
-            <IconButton size="small" onClick={handleReset} sx={{ color: '#EF4444' }}>
+            <IconButton size="small" onClick={handleReset} sx={{ color: '#DC2626' }}>
               <RestartAltIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </Box>
+      </Box>
+
+      {/* Which teeth this patient has. Seeded from their age, switchable
+          because age is a guess and the mouth in the chair is not. */}
+      <Box sx={{ display: 'flex', gap: 0.5, mb: 2, alignItems: 'center' }}>
+        <Typography variant="caption" sx={{ color: COLORS.ui.textMuted, fontWeight: 700, mr: 0.5 }}>
+          TEETH
+        </Typography>
+        {[
+          ['permanent', 'Adult'],
+          ['mixed', 'Mixed'],
+          ['primary', 'Child'],
+        ].map(([mode, label]) => (
+          <Chip
+            key={mode}
+            label={label}
+            size="small"
+            onClick={() => {
+              setDentition(mode);
+              setSelectedTooth(null);
+              setConditionAnchorPos(null);
+            }}
+            sx={{
+              fontWeight: 600,
+              cursor: 'pointer',
+              bgcolor: dentition === mode ? COLORS.ui.accent : 'transparent',
+              color: dentition === mode ? '#FFFFFF' : COLORS.ui.textSecondary,
+            }}
+          />
+        ))}
       </Box>
 
       {/* Stats */}
@@ -1158,13 +1182,13 @@ function DentalChart({ patientId }) {
         <Chip
           label={`${stats.healthy} Healthy`}
           size="small"
-          sx={{ bgcolor: '#10B98118', color: '#10B981', fontWeight: 700 }}
+          sx={{ bgcolor: '#10B98118', color: '#059669', fontWeight: 700 }}
         />
         {stats.affected > 0 && (
           <Chip
             label={`${stats.affected} Affected`}
             size="small"
-            sx={{ bgcolor: '#EF444418', color: '#EF4444', fontWeight: 700 }}
+            sx={{ bgcolor: '#EF444418', color: '#DC2626', fontWeight: 700 }}
           />
         )}
         {Object.entries(stats.counts)
@@ -1183,134 +1207,145 @@ function DentalChart({ patientId }) {
       </Box>
 
       {/* SVG Dental Chart */}
-      <Box
-        sx={{
-          background: 'linear-gradient(180deg, #FAFBFC 0%, #F1F5F9 100%)',
-          borderRadius: 3,
-          p: 1,
-          border: `1px solid ${COLORS.ui.border}`,
-          display: 'flex',
-          justifyContent: 'center',
-        }}
-      >
-        <svg
-          ref={svgRef}
-          viewBox="6 24 568 200"
-          width="100%"
-          preserveAspectRatio="xMidYMid meet"
-          role="img"
-          onClick={() => {
-            setSelectedTooth(null);
-            setConditionAnchorPos(null);
-          }}
-        >
-          <defs
-            dangerouslySetInnerHTML={{
-              __html: SVG_DEFS.replace(/<\/?defs[^>]*>/g, '') + COMPLETED_CROWN_DEFS,
-            }}
-          />
-
-          {/* Midline */}
-          <line
-            x1="290"
-            y1="30"
-            x2="290"
-            y2="218"
-            stroke={COLORS.ui.border}
-            strokeWidth="0.3"
-            strokeDasharray="2,2"
-            opacity="0.35"
-          />
-
-          {/* Right / Left side labels — symmetric at x=14 and x=566 */}
-          <text
-            x="14"
-            y="124"
-            textAnchor="middle"
-            fontSize="4.5"
-            fontWeight="700"
-            fontFamily="system-ui, sans-serif"
-            fill={COLORS.ui.textMuted}
-            letterSpacing="1"
-            transform="rotate(-90, 14, 124)"
-          >
-            RIGHT
-          </text>
-          <text
-            x="566"
-            y="124"
-            textAnchor="middle"
-            fontSize="4.5"
-            fontWeight="700"
-            fontFamily="system-ui, sans-serif"
-            fill={COLORS.ui.textMuted}
-            letterSpacing="1"
-            transform="rotate(90, 566, 124)"
-          >
-            LEFT
-          </text>
-
-          {/* Horizontal compression — scale x by 0.94 centered at midline x=290 */}
-          <g transform="translate(17.4, 0) scale(0.94, 1)">
-            {/* ── Upper Jaw ── */}
-            <text
-              x="290"
-              y="34"
-              textAnchor="middle"
-              fontSize="4"
-              fontWeight="700"
-              fontFamily="system-ui, sans-serif"
-              fill={COLORS.ui.textMuted}
-              letterSpacing="2"
-              style={{ textTransform: 'uppercase' }}
+      <Box ref={svgRef}>
+        {(dentition === 'mixed' ? [true, false] : [dentition !== 'primary']).map(
+          (showPermanent) => (
+            <Box
+              key={String(showPermanent)}
+              sx={{
+                background: '#FAFBFC',
+                borderRadius: 3,
+                p: 1,
+                mb: dentition === 'mixed' && showPermanent ? 1.5 : 0,
+                border: `1px solid ${COLORS.ui.border}`,
+                display: 'flex',
+                justifyContent: 'center',
+              }}
             >
-              Upper Jaw
-            </text>
-            <g transform="translate(0, 35)">
-              {ALL_TEETH.filter((fdi) => fdi >= 11 && fdi <= 28).map((fdi) => (
-                <ToothElement
-                  key={fdi}
-                  fdi={fdi}
-                  toothData={teethData[fdi]}
-                  isSelected={selectedTooth === fdi}
-                  isHovered={hoveredTooth === fdi}
-                  onToothClick={handleToothClick}
-                  onToothHover={handleToothHover}
-                  onToothLeave={handleToothLeave}
+              <svg
+                viewBox="6 24 568 200"
+                width="100%"
+                preserveAspectRatio="xMidYMid meet"
+                role="img"
+                onClick={() => {
+                  setSelectedTooth(null);
+                  setConditionAnchorPos(null);
+                }}
+              >
+                <defs
+                  dangerouslySetInnerHTML={{
+                    __html: SVG_DEFS.replace(/<\/?defs[^>]*>/g, '') + COMPLETED_CROWN_DEFS,
+                  }}
                 />
-              ))}
-            </g>
 
-            {/* ── Lower Jaw ── */}
-            <text
-              x="290"
-              y="218"
-              textAnchor="middle"
-              fontSize="4"
-              fontWeight="700"
-              fontFamily="system-ui, sans-serif"
-              fill={COLORS.ui.textMuted}
-              letterSpacing="2"
-              style={{ textTransform: 'uppercase' }}
-            >
-              Lower Jaw
-            </text>
-            <g>
-              {ALL_TEETH.filter((fdi) => fdi >= 31 && fdi <= 48).map((fdi) => (
-                <ToothElement
-                  key={fdi}
-                  fdi={fdi}
-                  toothData={teethData[fdi]}
-                  isSelected={selectedTooth === fdi}
-                  isHovered={hoveredTooth === fdi}
-                  onToothClick={handleToothClick}
-                  onToothHover={handleToothHover}
-                  onToothLeave={handleToothLeave}
+                {/* Midline */}
+                <line
+                  x1="290"
+                  y1="30"
+                  x2="290"
+                  y2="218"
+                  stroke={COLORS.ui.border}
+                  strokeWidth="0.3"
+                  strokeDasharray="2,2"
+                  opacity="0.35"
                 />
-              ))}
-            </g>
-          </g>
-        </svg>
+
+                {/* Right / Left side labels — symmetric at x=14 and x=566 */}
+                <text
+                  x="14"
+                  y="124"
+                  textAnchor="middle"
+                  fontSize="4.5"
+                  fontWeight="700"
+                  fontFamily="system-ui, sans-serif"
+                  fill={COLORS.ui.textMuted}
+                  letterSpacing="1"
+                  transform="rotate(-90, 14, 124)"
+                >
+                  RIGHT
+                </text>
+                <text
+                  x="566"
+                  y="124"
+                  textAnchor="middle"
+                  fontSize="4.5"
+                  fontWeight="700"
+                  fontFamily="system-ui, sans-serif"
+                  fill={COLORS.ui.textMuted}
+                  letterSpacing="1"
+                  transform="rotate(90, 566, 124)"
+                >
+                  LEFT
+                </text>
+
+                {/* Horizontal compression — scale x by 0.94 centered at midline x=290 */}
+                <g transform="translate(17.4, 0) scale(0.94, 1)">
+                  {/* ── Upper Jaw ── */}
+                  <text
+                    x="290"
+                    y="34"
+                    textAnchor="middle"
+                    fontSize="4"
+                    fontWeight="700"
+                    fontFamily="system-ui, sans-serif"
+                    fill={COLORS.ui.textMuted}
+                    letterSpacing="2"
+                    style={{ textTransform: 'uppercase' }}
+                  >
+                    {showPermanent ? 'Upper Jaw' : 'Upper Jaw — Primary'}
+                  </text>
+                  <g transform="translate(0, 35)">
+                    {(showPermanent ? PERMANENT_TEETH : PRIMARY_TEETH)
+                      .filter((fdi) => (showPermanent ? fdi >= 11 && fdi <= 28 : fdi <= 65))
+                      .map((fdi) => (
+                        <ToothElement
+                          key={fdi}
+                          fdi={fdi}
+                          toothData={teethData[fdi]}
+                          isSelected={selectedTooth === fdi}
+                          isHovered={hoveredTooth === fdi}
+                          onToothClick={handleToothClick}
+                          onToothHover={handleToothHover}
+                          onToothLeave={handleToothLeave}
+                        />
+                      ))}
+                  </g>
+
+                  {/* ── Lower Jaw ── */}
+                  <text
+                    x="290"
+                    y="218"
+                    textAnchor="middle"
+                    fontSize="4"
+                    fontWeight="700"
+                    fontFamily="system-ui, sans-serif"
+                    fill={COLORS.ui.textMuted}
+                    letterSpacing="2"
+                    style={{ textTransform: 'uppercase' }}
+                  >
+                    {showPermanent ? 'Lower Jaw' : 'Lower Jaw — Primary'}
+                  </text>
+                  <g>
+                    {(showPermanent ? PERMANENT_TEETH : PRIMARY_TEETH)
+                      .filter((fdi) => (showPermanent ? fdi >= 31 && fdi <= 48 : fdi >= 71))
+                      .map((fdi) => (
+                        <ToothElement
+                          key={fdi}
+                          fdi={fdi}
+                          toothData={teethData[fdi]}
+                          isSelected={selectedTooth === fdi}
+                          isHovered={hoveredTooth === fdi}
+                          onToothClick={handleToothClick}
+                          onToothHover={handleToothHover}
+                          onToothLeave={handleToothLeave}
+                        />
+                      ))}
+                  </g>
+                </g>
+              </svg>
+            </Box>
+          )
+        )}
       </Box>
 
       {/* Condition Popover */}

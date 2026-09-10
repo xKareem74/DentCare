@@ -61,7 +61,7 @@ export default function Login() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: `linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%)`,
+        background: '#1E293B',
         p: 2,
       }}
     >
@@ -98,7 +98,7 @@ export default function Login() {
             <Typography sx={{ fontSize: 28, fontWeight: 800, color: 'white' }}>D</Typography>
           </Box>
           <Typography variant="h5" fontWeight={700} color="white">
-            {clinicInfo?.clinicName || 'DentCare'}
+            {clinicInfo?.name || clinicInfo?.clinicName || 'DentCare'}
           </Typography>
           <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.5 }}>
             Sign in to continue

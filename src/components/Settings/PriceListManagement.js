@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { loadPatientTags } from '../../hooks/usePatientTags';
 import { currencySymbol } from '../../utils/currency';
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -23,24 +25,67 @@ import ListAltIcon from '@mui/icons-material/ListAlt';
 import { motion } from 'framer-motion';
 import { getProcedureTemplatesAsync } from '../../services/database';
 
-const STORAGE_KEY = 'dentcare_price_lists';
+const SETTING_KEY = 'price_lists';
+const LEGACY_KEY = 'dentcare_price_lists';
 
-function getPriceLists() {
+// The same story as the patient tags: these were kept in this machine's
+// localStorage, so a price list created at the desk did not exist for anyone
+// reaching the app over the network, and their patients were quoted the
+// standard fee with nothing to show anything was wrong. Clinic-wide data, so
+// it lives in the database and travels over both transports.
+const settingsApi = () => window.electronAPI?.database;
+
+const parseLists = (value) => {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
+
+const readLegacy = () => {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return parseLists(localStorage.getItem(LEGACY_KEY));
   } catch {
     return [];
   }
+};
+
+/** The clinic's price lists, lifting anything left behind on this machine. */
+export async function loadPriceLists() {
+  const stored = parseLists(await settingsApi()?.getSetting?.(SETTING_KEY));
+  if (stored.length > 0) return stored;
+
+  const legacy = readLegacy();
+  if (legacy.length > 0) {
+    try {
+      await settingsApi()?.setSetting?.(SETTING_KEY, JSON.stringify(legacy));
+    } catch {
+      /* returned anyway, and the local copy is left where it is */
+    }
+    return legacy;
+  }
+  return [];
 }
 
-function savePriceLists(lists) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(lists));
+export async function savePriceLists(lists) {
+  await settingsApi()?.setSetting?.(SETTING_KEY, JSON.stringify(lists));
 }
 
-export function getPriceForProcedure(procedureCode, patientTags = []) {
+/**
+ * The overridden price for a procedure, or null to use the standard fee.
+ *
+ * Takes the lists rather than fetching them, so a caller pricing rows while it
+ * renders stays synchronous: it loads the lists once and passes them in.
+ */
+export function priceForProcedure(lists, procedureCode, patientTags = []) {
   if (!patientTags || patientTags.length === 0) return null;
-  const lists = getPriceLists();
-  for (const list of lists) {
+  for (const list of lists || []) {
     const hasMatchingTag = (list.tags || []).some((tag) => patientTags.includes(tag));
     if (hasMatchingTag && list.overrides) {
       const override = list.overrides.find((o) => o.code === procedureCode);
@@ -51,7 +96,8 @@ export function getPriceForProcedure(procedureCode, patientTags = []) {
 }
 
 function PriceListManagement() {
-  const [priceLists, setPriceLists] = useState(getPriceLists());
+  const [priceLists, setPriceLists] = useState([]);
+  const [saveError, setSaveError] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingList, setEditingList] = useState(null);
   const [form, setForm] = useState({ name: '', tags: [] });
@@ -65,7 +111,12 @@ function PriceListManagement() {
 
   useEffect(() => {
     loadProcedures();
-    setCustomTags(JSON.parse(localStorage.getItem('customPatientTags') || '[]'));
+    loadPatientTags()
+      .then(setCustomTags)
+      .catch(() => setCustomTags([]));
+    loadPriceLists()
+      .then(setPriceLists)
+      .catch(() => setPriceLists([]));
   }, []);
 
   const loadProcedures = async () => {
@@ -103,14 +154,18 @@ function PriceListManagement() {
       updated = [...priceLists, newList];
     }
     setPriceLists(updated);
-    savePriceLists(updated);
+    savePriceLists(updated).catch(() =>
+      setSaveError('Could not save the price list. You may not have permission to change settings.')
+    );
     setDialogOpen(false);
   };
 
   const handleDelete = (id) => {
     const updated = priceLists.filter((l) => l.id !== id);
     setPriceLists(updated);
-    savePriceLists(updated);
+    savePriceLists(updated).catch(() =>
+      setSaveError('Could not save the price list. You may not have permission to change settings.')
+    );
   };
 
   const handleAddOverride = () => {
@@ -153,6 +208,11 @@ function PriceListManagement() {
     >
       <Card sx={{ borderRadius: 3 }}>
         <CardContent sx={{ p: 0 }}>
+          {saveError && (
+            <Alert severity="error" sx={{ m: 2, borderRadius: 2 }} onClose={() => setSaveError('')}>
+              {saveError}
+            </Alert>
+          )}
           <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Stack direction="row" spacing={1.5} alignItems="center">
@@ -161,13 +221,13 @@ function PriceListManagement() {
                     width: 36,
                     height: 36,
                     borderRadius: 2,
-                    background: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
+                    background: 'transparent',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <ListAltIcon sx={{ color: 'white', fontSize: 18 }} />
+                  <ListAltIcon sx={{ color: '#64748B', fontSize: 18 }} />
                 </Box>
                 <Box>
                   <Typography variant="subtitle1" fontWeight={700}>

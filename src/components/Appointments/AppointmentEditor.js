@@ -186,10 +186,16 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
       try {
         const dayAppointments = await getAppointmentsAsync(form.appointment_date);
         const booked = [];
+        // Only the chosen provider's own day blocks their slots. The grid used
+        // to mark every booking in the clinic, so a second dentist's morning
+        // looked full when it was somebody else's.
+        const asProvider = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+        const wantedProvider = asProvider(form.provider_id);
         dayAppointments.forEach((apt) => {
           // Skip current appointment when editing
           if (isEditing && apt.id === appointment?.id) return;
           if (apt.status === 'cancelled') return;
+          if (asProvider(apt.provider_id) !== wantedProvider) return;
 
           const [h, m] = (apt.appointment_time || '09:00').split(':').map(Number);
           const dur = apt.duration || 30;
@@ -210,7 +216,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
       }
     };
     loadBookedSlots();
-  }, [form.appointment_date, isEditing, appointment]);
+  }, [form.appointment_date, form.provider_id, isEditing, appointment]);
 
   // Check for conflicts when date/time/duration changes
   useEffect(() => {
@@ -366,6 +372,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               procedure_name: form.procedure_name,
               procedure_cost: form.procedure_cost,
               series_id: seriesId,
+              allow_overlap: options.allowOverlap || undefined,
             }))
           );
         } else {
@@ -402,7 +409,18 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
       onSave();
     } catch (e) {
       console.error('Failed to save appointment:', e);
-      setError('Failed to save appointment. Please try again.');
+      // err.code does not survive the IPC boundary, so match on the message the
+      // main process throws.
+      const clashed = /conflict/i.test(e?.message || '');
+      if (clashed && !options.allowOverlap) {
+        setOverlapPrompt(true);
+        return;
+      }
+      setError(
+        clashed
+          ? 'That time is still taken and could not be double-booked. Pick another time.'
+          : 'Failed to save appointment. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -500,7 +518,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <Box
           sx={{
             p: 2.5,
-            background: 'linear-gradient(135deg, #7C3AED 0%, #9333EA 50%, #A855F7 100%)',
+            background: '#4F46E5',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -673,7 +691,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                                 width: 10,
                                 height: 10,
                                 borderRadius: '50%',
-                                bgcolor: provider.color || '#0ea5e9',
+                                bgcolor: provider.color || '#4F46E5',
                               }}
                             />
                             <span>{provider.name}</span>
@@ -843,7 +861,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                     p: 1.5,
                     borderRadius: 2,
                     bgcolor: 'primary.soft',
-                    border: '1px solid #ede9fe',
+                    border: '1px solid #EEF2FF',
                   }}
                 >
                   <Stack direction="row" spacing={1} alignItems="center">
@@ -1015,8 +1033,8 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                                   sx={{
                                     fontSize: 11,
                                     height: 22,
-                                    bgcolor: index === 0 ? '#dcfce7' : 'transparent',
-                                    borderColor: index === 0 ? '#16a34a' : undefined,
+                                    bgcolor: index === 0 ? '#ECFDF5' : 'transparent',
+                                    borderColor: index === 0 ? '#059669' : undefined,
                                   }}
                                 />
                               ))}
@@ -1132,10 +1150,10 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                 textTransform: 'none',
                 fontWeight: 700,
                 px: 3,
-                background: 'linear-gradient(135deg, #7C3AED 0%, #9333EA 100%)',
+                background: '#4F46E5',
                 boxShadow: '0 2px 8px rgba(124,58,237,0.3)',
                 '&:hover': {
-                  background: 'linear-gradient(135deg, #6D28D9 0%, #7C3AED 100%)',
+                  background: '#4338CA',
                   boxShadow: '0 4px 12px rgba(124,58,237,0.4)',
                 },
               }}
@@ -1155,7 +1173,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <Box
           sx={{
             p: 2.5,
-            background: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)',
+            background: '#DC2626',
             color: 'white',
           }}
         >
@@ -1202,7 +1220,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <Box
           sx={{
             p: 2.5,
-            background: 'linear-gradient(135deg, #7C3AED 0%, #9333EA 100%)',
+            background: '#4F46E5',
             color: 'white',
           }}
         >
@@ -1251,7 +1269,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               borderRadius: 2,
               textTransform: 'none',
               fontWeight: 600,
-              background: 'linear-gradient(135deg, #7C3AED 0%, #9333EA 100%)',
+              background: '#4F46E5',
             }}
           >
             {saving ? 'Saving...' : 'Update'}
@@ -1270,7 +1288,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <Box
           sx={{
             p: 2.5,
-            background: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)',
+            background: '#DC2626',
             color: 'white',
           }}
         >
@@ -1332,9 +1350,15 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <DialogTitle sx={{ fontWeight: 700 }}>Book at the same time?</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            {conflictWarning?.patient_name} already has an appointment at{' '}
-            {conflictWarning ? getTimeLabel(conflictWarning.appointment_time) : ''}
-            {conflictWarning?.provider_name ? ` with ${conflictWarning.provider_name}` : ''}.
+            {conflictWarning ? (
+              <>
+                {conflictWarning.patient_name} already has an appointment at{' '}
+                {getTimeLabel(conflictWarning.appointment_time)}
+                {conflictWarning.provider_name ? ` with ${conflictWarning.provider_name}` : ''}.
+              </>
+            ) : (
+              'Another appointment already occupies this time.'
+            )}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
             Book this one anyway if the two are with different people, or in different chairs.

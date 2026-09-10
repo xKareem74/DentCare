@@ -115,14 +115,14 @@ describe('colour follows whether the work is done', () => {
   };
 
   it('is red while the work is planned', () => {
-    expect(fillOf('needs')).toBe('#EF4444');
+    expect(fillOf('needs')).toBe('#DC2626');
   });
 
   // Two spellings of done reach a stored chart: the plan sync writes 'done',
   // the chart screen saves 'completed'. Both mean the work is finished.
   it('is green for either spelling of done', () => {
-    expect(fillOf('done')).toBe('#22C55E');
-    expect(fillOf('completed')).toBe('#22C55E');
+    expect(fillOf('done')).toBe('#059669');
+    expect(fillOf('completed')).toBe('#059669');
   });
 });
 
@@ -153,10 +153,10 @@ describe('the outline each screen asks for', () => {
   });
 
   it('traces it thinly, in the given colour, for the picker', () => {
-    const c = draw({ conditions: [] }, { outline: 'stroke', outlineColor: '#94a3b8' });
+    const c = draw({ conditions: [] }, { outline: 'stroke', outlineColor: '#64748B' });
     const o = [...c.querySelectorAll('path')].find((p) => p.getAttribute('d') === paths.outline.d);
     expect(o).toHaveAttribute('fill', 'none');
-    expect(o).toHaveAttribute('stroke', '#94a3b8');
+    expect(o).toHaveAttribute('stroke', '#64748B');
   });
 });
 

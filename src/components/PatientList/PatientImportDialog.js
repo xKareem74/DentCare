@@ -245,7 +245,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
       <Box
         sx={{
           p: 2.5,
-          background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+          background: '#4F46E5',
           color: 'white',
         }}
       >
@@ -285,7 +285,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
                 width: 120,
                 height: 120,
                 borderRadius: 3,
-                border: '2px dashed #c7d2fe',
+                border: '2px dashed #E0E7FF',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
@@ -481,7 +481,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
               sx={{
                 textTransform: 'none',
                 fontWeight: 700,
-                background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                background: '#4F46E5',
               }}
             >
               Preview →
@@ -517,7 +517,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
               sx={{
                 textTransform: 'none',
                 fontWeight: 700,
-                background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                background: '#4F46E5',
               }}
             >
               {importing ? (
@@ -536,7 +536,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
             sx={{
               textTransform: 'none',
               fontWeight: 700,
-              background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+              background: '#4F46E5',
             }}
           >
             Done
