@@ -1,4 +1,5 @@
 import { openExternal } from './printHtml';
+import { pdfFileName, patientFullName } from './documentName';
 import { currencySymbol } from './currency';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -223,22 +224,116 @@ export const saveBlob = async (blob, filename) => {
  */
 export const downloadInvoicePDF = async (patient, billingItems, clinicInfo) => {
   const doc = generateInvoicePDF(patient, billingItems, clinicInfo);
-  const filename = `invoice_${patient.patient_code || patient.id}_${new Date().toISOString().split('T')[0]}.pdf`;
+  // Was named after the patient's database row and a UTC date, which is how
+  // invoices ended up as a word and two numbers nobody could match to anyone.
+  const filename = pdfFileName('Invoice', patientFullName(patient));
   // doc.save() is jsPDF's own version of the anchor trick, with the same hole
   // in the desktop app. Hand the bytes to the shared saver instead.
   return saveBlob(doc.output('blob'), filename);
 };
 
 /**
- * Generate PDF from HTML content
+ * The direction a document declares on its <html> tag, or null.
+ *
+ * Assigning a whole document to innerHTML throws the <html> tag away - the
+ * parser keeps only what belongs inside a body - and dir="rtl" goes with it.
+ * An Arabic sheet then laid out as a left-to-right paragraph: the tick marks
+ * moved to the wrong end of every line, the brackets came out mirrored, and
+ * the date read "September 2026 10". Nothing was wrong with the sheet; it
+ * just never got told which way to run.
+ */
+export const declaredDirection = (html) => {
+  const match = String(html ?? '').match(/<html[^>]*\sdir\s*=\s*["']?(rtl|ltr)/i);
+  return match ? match[1].toLowerCase() : null;
+};
+
+/**
+ * A hair over a full page of content is rounding, not another page's worth.
+ */
+export const REMAINDER_TOLERANCE_MM = 2;
+
+/**
+ * How much to shrink a rendered sheet so it does not spill onto a near-empty
+ * page. Returns 1 when it already fits, or when shrinking would go too far.
+ *
+ * Slicing a tall image at fixed page intervals meant a sheet running a
+ * millimetre past A4 gained a whole second page holding that millimetre -
+ * which reads as a blank page, and seven of the instruction sheets did exactly
+ * that. Losing a few percent of size is a far better trade than gaining a
+ * page. MIN_SCALE is where that stops being true: a sheet needing more than a
+ * tenth shaved off is genuinely a two-page document, and squeezing it would
+ * only leave an instruction the patient cannot read.
+ *
+ * @param {number} contentHeightMm  the rendered sheet's height
+ * @param {number} pageHeightMm     the paper's height
+ * @returns {number} a scale factor in (0, 1]
+ */
+export const fitToPages = (contentHeightMm, pageHeightMm) => {
+  const MIN_SCALE = 0.9;
+  if (!(contentHeightMm > 0) || !(pageHeightMm > 0)) return 1;
+
+  const spill = contentHeightMm % pageHeightMm;
+  // Already landing on a page boundary, give or take rounding.
+  if (spill === 0 || pageHeightMm - spill < REMAINDER_TOLERANCE_MM) return 1;
+
+  const fewerPages = Math.max(1, Math.ceil(contentHeightMm / pageHeightMm) - 1);
+  const scale = (fewerPages * pageHeightMm) / contentHeightMm;
+  if (scale >= 1) return 1;
+  return scale >= MIN_SCALE ? scale : 1;
+};
+
+/**
+ * Generate a PDF from HTML.
+ *
+ * In the desktop app this is Chromium's own PDF writer, which gives real text
+ * and real pagination. Everything below it is the fallback for the LAN browser
+ * build, where there is no main process to ask.
+ *
  * @param {string} htmlContent - HTML string to convert
  * @param {string} filename - Filename for the PDF
  * @returns {Promise<Blob>} PDF blob
  */
-export const generatePDF = async (htmlContent, _filename = 'document.pdf') => {
+export const generatePDF = async (htmlContent, filename = 'document.pdf') => {
+  const rendered = await renderPDFInMain(htmlContent, { filename });
+  if (rendered) return rendered;
+  return generatePDFFromCanvas(htmlContent, filename);
+};
+
+/**
+ * Ask main to render the PDF. Returns null when that is not available or it
+ * failed, so the caller falls back rather than handing the user nothing.
+ */
+const renderPDFInMain = async (htmlContent, options = {}) => {
+  if (!(typeof window !== 'undefined' && window.electronAPI?.pdf?.html)) return null;
+  try {
+    const result = await window.electronAPI.pdf.html(htmlContent, options);
+    if (!result?.success || !result.data) return null;
+    const binary = atob(result.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: 'application/pdf' });
+  } catch {
+    // A failure here is not worth losing the document over - the canvas path
+    // below still produces something the user can save.
+    return null;
+  }
+};
+
+/**
+ * The fallback: photograph the page and slice it into A4 pieces.
+ *
+ * Kept for the browser build, where main is not there to do it properly. It is
+ * the weaker of the two - the text becomes an image - so it is not the first
+ * choice anywhere main is available.
+ */
+const generatePDFFromCanvas = async (htmlContent, _filename = 'document.pdf') => {
   // Create a temporary container
   const container = document.createElement('div');
   container.innerHTML = htmlContent;
+
+  const declaredDir = declaredDirection(htmlContent);
+  if (declaredDir) container.setAttribute('dir', declaredDir);
+
   container.style.cssText = `
     position: absolute;
     left: -9999px;
@@ -277,21 +372,29 @@ export const generatePDF = async (htmlContent, _filename = 'document.pdf') => {
     // quality the text is indistinguishable and the file is a fraction of the
     // size.
     const imgData = canvas.toDataURL('image/jpeg', 0.92);
-    const imgWidth = 210; // A4 width in mm
+    const pageWidth = 210; // A4 width in mm
     const pageHeight = 297; // A4 height in mm
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    let imgWidth = pageWidth;
+    let imgHeight = (canvas.height * pageWidth) / canvas.width;
+
+    const fitScale = fitToPages(imgHeight, pageHeight);
+    imgWidth *= fitScale;
+    imgHeight *= fitScale;
+
+    // Centred, since shrinking leaves a margin either side.
+    const offsetX = (pageWidth - imgWidth) / 2;
+
     let heightLeft = imgHeight;
     let position = 0;
 
-    // Add first page
-    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+    pdf.addImage(imgData, 'JPEG', offsetX, position, imgWidth, imgHeight);
     heightLeft -= pageHeight;
 
-    // Add additional pages if needed
-    while (heightLeft > 0) {
+    while (heightLeft > REMAINDER_TOLERANCE_MM) {
       position = heightLeft - imgHeight;
       pdf.addPage();
-      pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+      pdf.addImage(imgData, 'JPEG', offsetX, position, imgWidth, imgHeight);
       heightLeft -= pageHeight;
     }
 

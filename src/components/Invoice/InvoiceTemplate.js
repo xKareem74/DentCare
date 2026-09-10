@@ -1,4 +1,5 @@
 import { printHtml } from '../../utils/printHtml';
+import { documentName, patientFullName } from '../../utils/documentName';
 import { currencySymbol } from '../../utils/currency';
 import { format } from 'date-fns';
 
@@ -29,7 +30,7 @@ export const generateInvoiceHTML = (
     <!DOCTYPE html>
     <html>
     <head>
-      <title>Invoice - ${patient.first_name} ${patient.last_name}</title>
+      <title>${documentName('Invoice', patientFullName(patient))}</title>
       <style>
         * {
           margin: 0;
@@ -50,10 +51,10 @@ export const generateInvoiceHTML = (
           align-items: flex-start;
           margin-bottom: 40px;
           padding-bottom: 20px;
-          border-bottom: 3px solid #667eea;
+          border-bottom: 3px solid #4F46E5;
         }
         .clinic-info h1 {
-          color: #667eea;
+          color: #4F46E5;
           font-size: 28px;
           margin-bottom: 5px;
         }
@@ -65,7 +66,7 @@ export const generateInvoiceHTML = (
           text-align: right;
         }
         .invoice-info h2 {
-          color: #667eea;
+          color: #4F46E5;
           font-size: 24px;
           margin-bottom: 10px;
         }
@@ -86,7 +87,7 @@ export const generateInvoiceHTML = (
           width: 45%;
         }
         .party h3 {
-          color: #667eea;
+          color: #4F46E5;
           font-size: 12px;
           text-transform: uppercase;
           letter-spacing: 1px;
@@ -102,7 +103,7 @@ export const generateInvoiceHTML = (
           margin-bottom: 30px;
         }
         .items-table th {
-          background: #667eea;
+          background: #4F46E5;
           color: white;
           padding: 12px 15px;
           text-align: left;
@@ -134,16 +135,16 @@ export const generateInvoiceHTML = (
           text-transform: uppercase;
         }
         .status-paid {
-          background: #dcfce7;
-          color: #16a34a;
+          background: #ECFDF5;
+          color: #059669;
         }
         .status-pending {
-          background: #fee2e2;
+          background: #FEF2F2;
           color: #dc2626;
         }
         .status-partial {
-          background: #fef3c7;
-          color: #d97706;
+          background: #FFFBEB;
+          color: #B45309;
         }
         .totals {
           margin-left: auto;
@@ -157,7 +158,7 @@ export const generateInvoiceHTML = (
         }
         .totals-row.total {
           border-bottom: none;
-          border-top: 2px solid #667eea;
+          border-top: 2px solid #4F46E5;
           margin-top: 10px;
           padding-top: 15px;
           font-size: 18px;
@@ -181,7 +182,7 @@ export const generateInvoiceHTML = (
           margin-top: 30px;
         }
         .payment-info h4 {
-          color: #667eea;
+          color: #4F46E5;
           margin-bottom: 10px;
         }
         .payment-info p {
@@ -284,7 +285,7 @@ export const generateInvoiceHTML = (
 
 export const printInvoice = (patient, billingItems, clinicInfo = null) => {
   const html = generateInvoiceHTML(patient, billingItems, null, clinicInfo);
-  return printHtml(html);
+  return printHtml(html, { filename: documentName('Invoice', patientFullName(patient)) });
 };
 
 export default { generateInvoiceHTML, printInvoice };

@@ -9,7 +9,10 @@ import {
   DialogTitle,
   FormControl,
   Grid,
+  Box,
+  IconButton,
   InputAdornment,
+  Tooltip,
   InputLabel,
   MenuItem,
   Select,
@@ -18,10 +21,13 @@ import {
   Typography,
 } from '@mui/material';
 import { format, addDays } from 'date-fns';
+import GridViewIcon from '@mui/icons-material/GridView';
+import TeethPickerDialog from '../Common/TeethPickerDialog';
 import PatientPicker from '../Common/PatientPicker';
 
 import { getLabPriceAsync } from '../../services/database';
 import DateField from '../Common/DateField';
+import { bidiInputProps, bidiFieldSx } from '../../utils/bidi';
 
 // Exported so the price list offers exactly the kinds of work a request can
 // name — two lists that drift apart would price work nobody can order.
@@ -40,7 +46,9 @@ export const LAB_REQUEST_TYPES = [
 const materials = [
   'PFM (Porcelain Fused to Metal)',
   'Full Zirconia',
+  'Layered Zirconia',
   'E-Max',
+  'PMMA',
   'Gold',
   'Acrylic',
   'Chrome Cobalt',
@@ -92,12 +100,39 @@ const shades = [
   'BL4',
 ];
 
+// Stored as JSON on the row; may arrive as either a string or an object.
+const parseShadeMap = (value) => {
+  if (!value) return {};
+  if (typeof value === 'object') return value;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+// A tooth is matched in thirds. The biting third is called incisal on the
+// front teeth and occlusal on the back ones, which is what a technician
+// expects to read - so the label follows the tooth rather than being fixed.
+const toothZones = (fdi) => {
+  const position = Number(fdi) % 10;
+  const biting = position <= 3 ? 'Incisal' : 'Occlusal';
+  return [
+    { key: 'cervical', label: 'Cervical' },
+    { key: 'middle', label: 'Middle' },
+    { key: 'incisal', label: biting },
+  ];
+};
+
 const initialForm = {
   patient_id: '',
   lab_id: '',
   request_type: '',
   teeth: '',
   shade: '',
+  // Per tooth, per third. Empty until someone sets one.
+  shade_map: {},
   material: '',
   due_date: format(addDays(new Date(), 14), 'yyyy-MM-dd'),
   status: 'pending',
@@ -107,6 +142,27 @@ const initialForm = {
 
 function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
   const [form, setForm] = useState(initialForm);
+  const [teethPickerOpen, setTeethPickerOpen] = useState(false);
+
+  // The teeth the shade table asks about, in the order they were chosen.
+  const selectedTeethList = (form.teeth || '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const handleZoneShade = (tooth, zone, value) => {
+    setForm((prev) => {
+      const next = { ...(prev.shade_map || {}) };
+      const forTooth = { ...(next[tooth] || {}) };
+      if (value) forTooth[zone] = value;
+      else delete forTooth[zone];
+      // A tooth with nothing set is dropped rather than stored empty, so the
+      // printed sheet does not list a tooth with three blanks against it.
+      if (Object.keys(forTooth).length > 0) next[tooth] = forTooth;
+      else delete next[tooth];
+      return { ...prev, shade_map: next };
+    });
+  };
   const [errors, setErrors] = useState({});
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [selectedLab, setSelectedLab] = useState(null);
@@ -119,6 +175,7 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
         request_type: request.request_type || '',
         teeth: request.teeth || '',
         shade: request.shade || '',
+        shade_map: parseShadeMap(request.shade_map),
         material: request.material || '',
         due_date: request.due_date || format(addDays(new Date(), 14), 'yyyy-MM-dd'),
         status: request.status || 'pending',
@@ -258,11 +315,24 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
-                label="Teeth (e.g., 11, 21-23)"
+                label="Teeth"
                 value={form.teeth}
-                onChange={handleChange('teeth')}
-                placeholder="Enter tooth numbers"
+                placeholder="Pick on the chart"
                 fullWidth
+                onClick={() => setTeethPickerOpen(true)}
+                InputProps={{
+                  readOnly: true,
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <Tooltip title="Choose teeth on the chart">
+                        <IconButton size="small">
+                          <GridViewIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </InputAdornment>
+                  ),
+                }}
+                sx={{ '& .MuiInputBase-root': { cursor: 'pointer' } }}
               />
             </Grid>
           </Grid>
@@ -279,6 +349,9 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
                     </MenuItem>
                   ))}
                 </Select>
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, ml: 1.5 }}>
+                  Whole tooth, unless set per third below
+                </Typography>
               </FormControl>
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
@@ -336,6 +409,59 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
             </Grid>
           </Grid>
 
+          {/* Shade per third of each tooth.
+              A natural tooth is darker at the neck and more translucent at the
+              tip, so a single shade for the whole crown is what makes lab work
+              read as false. Only shown once teeth have been chosen, and every
+              field is optional - leave them and the overall shade applies. */}
+          {selectedTeethList.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2" fontWeight={700}>
+                Shade by third
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Optional. Anything left blank uses the shade above.
+              </Typography>
+              <Stack spacing={1.5} sx={{ mt: 1.5 }}>
+                {selectedTeethList.map((tooth) => (
+                  <Stack
+                    key={tooth}
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={1.5}
+                    alignItems={{ sm: 'center' }}
+                  >
+                    <Typography
+                      variant="body2"
+                      fontWeight={700}
+                      sx={{ minWidth: 64, flexShrink: 0 }}
+                    >
+                      Tooth {tooth}
+                    </Typography>
+                    {toothZones(tooth).map((zone) => (
+                      <TextField
+                        key={zone.key}
+                        select
+                        size="small"
+                        label={zone.label}
+                        value={form.shade_map?.[tooth]?.[zone.key] || ''}
+                        onChange={(e) => handleZoneShade(tooth, zone.key, e.target.value)}
+                        SelectProps={{ native: true }}
+                        sx={{ minWidth: 120 }}
+                      >
+                        <option value="" />
+                        {shades.map((shade) => (
+                          <option key={shade} value={shade}>
+                            {shade}
+                          </option>
+                        ))}
+                      </TextField>
+                    ))}
+                  </Stack>
+                ))}
+              </Stack>
+            </Box>
+          )}
+
           <TextField
             label="Special Instructions"
             value={form.special_instructions}
@@ -344,6 +470,8 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
             rows={3}
             placeholder="Enter any special instructions for the lab..."
             fullWidth
+            inputProps={bidiInputProps}
+            sx={bidiFieldSx}
           />
         </Stack>
       </DialogContent>
@@ -353,6 +481,29 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
           {request ? 'Save Changes' : 'Create Request'}
         </Button>
       </DialogActions>
+
+      {/* Teeth are chosen on the chart, not typed. */}
+      <TeethPickerDialog
+        open={teethPickerOpen}
+        onClose={() => setTeethPickerOpen(false)}
+        selectedTeeth={form.teeth}
+        onSelect={(teeth) => {
+          setForm((prev) => {
+            // Shades set against a tooth that has just been unpicked would
+            // otherwise sit in the record invisibly and print later.
+            const kept = (teeth || '')
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean);
+            const map = {};
+            for (const [tooth, zones] of Object.entries(prev.shade_map || {})) {
+              if (kept.includes(tooth)) map[tooth] = zones;
+            }
+            return { ...prev, teeth, shade_map: map };
+          });
+          setTeethPickerOpen(false);
+        }}
+      />
     </Dialog>
   );
 }

@@ -739,6 +739,11 @@ handleRead('db-get-revenue-by-date', (event, range) => {
   return dbModule.getRevenueByDate(range);
 });
 
+handleRead('db-get-payment-breakdown', (event, range) => {
+  if (!dbModule) return { byMethod: [], byPayer: { patient: 0, insurer: 0 }, total: 0 };
+  return dbModule.getPaymentBreakdown(range);
+});
+
 handleRead('db-get-revenue-total', (event, range) => {
   if (!dbModule) return 0;
   return dbModule.getRevenueTotal(range);
@@ -788,6 +793,16 @@ handleRead('db-get-patient-images', (event, patientId) => {
 handleRead('db-get-all-patient-images', () => {
   if (!dbModule) return [];
   return dbModule.getAllPatientImages();
+});
+
+handleWrite('db-save-patient-image-file', (event, patientId, image) => {
+  if (!dbModule) return null;
+  return dbModule.savePatientImageFile(patientId, image);
+});
+
+handleRead('db-get-patient-image-data', (event, imageId) => {
+  if (!dbModule) return null;
+  return dbModule.getPatientImageData(imageId);
 });
 
 handleWrite('db-add-patient-image', (event, patientId, image) => {
@@ -1166,6 +1181,27 @@ ipcMain.handle('choose-backup-folder', async (event) => {
 //
 // setWindowOpenHandler denies every popup, so the renderer's
 // `window.open('', '_blank').document.write(...)` returned null and threw.
+// The print dialog names the saved PDF after the file it is printing, so the
+// temp file's name is what the clinic ends up with on disk. It used to be
+// `print-1757483920123.html`, which is where the long strings of digits in
+// saved filenames came from. The renderer now sends the document's own name;
+// each job gets its own folder so two prints of the same document cannot
+// collide without spoiling the visible name.
+const printJobFile = (baseDir, suggestedName) => {
+  const safe = String(suggestedName || '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+    .replace(/\s+/g, ' ')
+    // Callers hand over the name the finished document should have, .pdf and
+    // all; this is the HTML on the way there.
+    .replace(/\.pdf$/i, '')
+    .trim()
+    .slice(0, 120);
+  const dir = path.join(baseDir, String(Date.now()));
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${safe || 'document'}.html`);
+};
+
 // Invoice, dental chart and report printing were all dead in the packaged
 // app. The renderer hands us the HTML instead and main prints it from a
 // hidden window, which keeps the deny-all policy intact.
@@ -1179,7 +1215,7 @@ ipcMain.handle('print-html', async (event, html, options = {}) => {
   // comfortably exceed what a data URL will carry.
   const printDir = path.join(app.getPath('temp'), 'dentcare-print');
   if (!fs.existsSync(printDir)) fs.mkdirSync(printDir, { recursive: true });
-  const file = path.join(printDir, `print-${Date.now()}.html`);
+  const file = printJobFile(printDir, options.filename);
   fs.writeFileSync(file, html, 'utf8');
 
   const printWindow = new BrowserWindow({
@@ -1212,7 +1248,65 @@ ipcMain.handle('print-html', async (event, html, options = {}) => {
   } finally {
     if (!printWindow.isDestroyed()) printWindow.destroy();
     try {
-      fs.unlinkSync(file);
+      fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    } catch {
+      /* temp file */
+    }
+  }
+});
+
+// Render HTML to a real PDF.
+//
+// The renderer used to build every PDF with html2canvas: photograph the page
+// into one tall image, then slice it into A4-sized pieces. That approach cost
+// us two things the clinic actually noticed. Arabic came out shattered -
+// html2canvas redraws letter-spaced text one character at a time, and Arabic
+// is a joined script, so the letters fell apart and landed on top of each
+// other. And the slicing knew nothing about the content, so a sheet that ran a
+// millimetre past the page produced a second, blank-looking page.
+//
+// Chromium already has a correct implementation of both: it is the engine that
+// laid the page out. printToPDF gives real text (selectable, searchable,
+// correctly shaped in any script) and real pagination that honours the
+// page-break rules in the document.
+ipcMain.handle('pdf-html', async (event, html, options = {}) => {
+  requireSession('pdf-html');
+  if (typeof html !== 'string' || html.length === 0) {
+    throw new Error('Nothing to render');
+  }
+
+  const pdfDir = path.join(app.getPath('temp'), 'dentcare-print');
+  if (!fs.existsSync(pdfDir)) fs.mkdirSync(pdfDir, { recursive: true });
+  const file = printJobFile(pdfDir, options.filename);
+  fs.writeFileSync(file, html, 'utf8');
+
+  const pdfWindow = new BrowserWindow({
+    show: false,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  });
+
+  try {
+    await pdfWindow.loadFile(file);
+    // Webfonts and embedded images need a moment, exactly as the print path.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const data = await pdfWindow.webContents.printToPDF({
+      printBackground: true,
+      pageSize: 'A4',
+      landscape: Boolean(options.landscape),
+      // The documents set their own margins in `@page`, so adding another
+      // margin here would inset them twice and push content onto a new page.
+      margins: { marginType: 'none' },
+    });
+
+    return { success: true, data: data.toString('base64') };
+  } catch (err) {
+    log('error', `[PDF] ${err.message}`);
+    return { success: false, failureReason: err.message };
+  } finally {
+    if (!pdfWindow.isDestroyed()) pdfWindow.destroy();
+    try {
+      fs.rmSync(path.dirname(file), { recursive: true, force: true });
     } catch {
       /* temp file */
     }
@@ -1237,8 +1331,6 @@ ipcMain.handle('open-external', async (event, url) => {
   return { success: true };
 });
 
-// --- Avatar Handlers ---
-const getAvatarsDir = () => path.join(app.getPath('userData'), 'avatars');
 
 /**
  * Save a generated file where the user asks.
@@ -1267,74 +1359,6 @@ ipcMain.handle('save-file', async (event, { filename, data, filters }) => {
   fs.writeFileSync(result.filePath, Buffer.from(data, 'base64'));
   log('info', `[Files] Saved ${path.basename(result.filePath)}`);
   return { saved: true, path: result.filePath };
-});
-
-ipcMain.handle('pick-avatar', async (event, patientId) => {
-  requireSession('pick-avatar');
-  const win = BrowserWindow.fromWebContents(event.sender);
-  const result = await dialog.showOpenDialog(win, {
-    title: 'Select Patient Photo',
-    filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }],
-    properties: ['openFile'],
-  });
-  if (result.canceled || !result.filePaths.length) return null;
-
-  const avatarsDir = getAvatarsDir();
-  const srcPath = result.filePaths[0];
-  const ext = path.extname(srcPath).toLowerCase();
-  if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
-
-  const destName = `patient_${patientId}${ext}`;
-  const destPath = path.join(avatarsDir, destName);
-  fs.copyFileSync(srcPath, destPath);
-
-  // Save path in DB
-  if (dbModule) dbModule.updatePatient(patientId, { avatar_path: destPath });
-
-  // Return as base64 data URL
-  const buf = fs.readFileSync(destPath);
-  const mime =
-    ext === '.png'
-      ? 'image/png'
-      : ext === '.gif'
-        ? 'image/gif'
-        : ext === '.webp'
-          ? 'image/webp'
-          : 'image/jpeg';
-  return `data:${mime};base64,${buf.toString('base64')}`;
-});
-
-ipcMain.handle('get-avatar', (event, avatarPath) => {
-  requireSession('get-avatar');
-  if (!avatarPath || !fs.existsSync(avatarPath)) return null;
-  try {
-    const buf = fs.readFileSync(avatarPath);
-    const ext = path.extname(avatarPath).toLowerCase();
-    const mime =
-      ext === '.png'
-        ? 'image/png'
-        : ext === '.gif'
-          ? 'image/gif'
-          : ext === '.webp'
-            ? 'image/webp'
-            : 'image/jpeg';
-    return `data:${mime};base64,${buf.toString('base64')}`;
-  } catch {
-    return null;
-  }
-});
-
-ipcMain.handle('remove-avatar', (event, patientId, avatarPath) => {
-  requireSession('remove-avatar');
-  if (avatarPath && fs.existsSync(avatarPath)) {
-    try {
-      fs.unlinkSync(avatarPath);
-    } catch {
-      /* ignore */
-    }
-  }
-  if (dbModule) dbModule.updatePatient(patientId, { avatar_path: null });
-  return true;
 });
 
 handleRead(

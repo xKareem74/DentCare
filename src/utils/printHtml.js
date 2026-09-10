@@ -1,4 +1,17 @@
 /**
+ * Escape a value for insertion into printed HTML.
+ *
+ * Free text typed by staff reaches these templates as a string, so an
+ * apostrophe-laden note or a stray `<` would otherwise break the layout.
+ */
+export const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+/**
  * Print a standalone HTML document.
  *
  * The desktop app denies every popup for security, so the old
@@ -8,6 +21,10 @@
  *
  * In the LAN browser build there is no main process and popups work normally,
  * so it falls back to the original approach.
+ *
+ * `options.filename` is the name the document should carry - the print dialog
+ * offers it as the filename when the user picks Save as PDF, so it is worth
+ * setting on every call.
  *
  * @returns {Promise<{success: boolean, failureReason?: string}>}
  */

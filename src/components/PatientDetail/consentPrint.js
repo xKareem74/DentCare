@@ -8,12 +8,9 @@
  * plain string builder it is checkable without printing anything.
  */
 
-export const escapeHtml = (value) =>
-  String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+import { escapeHtml } from '../../utils/printHtml';
+
+export { escapeHtml };
 
 // Arabic block. A form written in Arabic has to print right-to-left, and the
 // default Latin font stack renders it poorly.
@@ -45,16 +42,16 @@ export function buildConsentHtml(
 <meta charset="utf-8" />
 <title>${escapeHtml(record.title)}</title>
 <style>
-  body { font-family: ${font}; color:#0f172a; margin:40px; line-height:1.65; }
+  body { font-family: ${font}; color:#1E293B; margin:40px; line-height:1.65; }
   h1 { font-size:20px; margin:0 0 4px; }
-  .clinic { color:#475569; font-size:13px; margin-bottom:24px; }
-  .meta { font-size:13px; color:#475569; margin-bottom:20px; }
+  .clinic { color:#64748B; font-size:13px; margin-bottom:24px; }
+  .meta { font-size:13px; color:#64748B; margin-bottom:20px; }
   .meta div { margin:2px 0; }
   .body { white-space:pre-wrap; font-size:14px; border-top:1px solid #e2e8f0; padding-top:16px; }
   .sign { margin-top:40px; display:flex; gap:60px; }
   .sign img { height:70px; display:block; }
-  .line { border-bottom:1px solid #0f172a; width:240px; margin-bottom:6px; height:74px; }
-  .label { font-size:12px; color:#475569; }
+  .line { border-bottom:1px solid #1E293B; width:240px; margin-bottom:6px; height:74px; }
+  .label { font-size:12px; color:#64748B; }
 </style>
 </head>
 <body>

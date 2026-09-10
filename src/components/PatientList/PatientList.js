@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
 import { downloadCsv } from '../../utils/csv';
+import { usePatientTags } from '../../hooks/usePatientTags';
 import {
   Alert,
   Autocomplete,
@@ -16,7 +17,6 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
-  Grid,
   InputAdornment,
   InputLabel,
   MenuItem,
@@ -31,6 +31,7 @@ import {
   IconButton,
   useTheme,
 } from '@mui/material';
+import PersonIcon from '@mui/icons-material/Person';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import SearchIcon from '@mui/icons-material/Search';
@@ -49,10 +50,10 @@ import {
   COMMON_MEDICAL_ALERTS,
   parseAlertList,
 } from '../Common/MedicalAlertBanner';
-import { gradients, colors, animations } from '../../theme';
+import { colors, animations } from '../../theme';
 import { motion } from 'framer-motion';
 import { subDays, parseISO, isAfter, format } from 'date-fns';
-import PatientCard from './PatientCard';
+import PatientRows from './PatientRows';
 import {
   addPatientAsync,
   getPatientsAsync,
@@ -68,7 +69,7 @@ import {
 } from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { CardGridSkeleton } from '../Common/Skeleton';
+import { TableSkeleton } from '../Common/Skeleton';
 import EmptyState from '../Common/EmptyState';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import PatientImportDialog from './PatientImportDialog';
@@ -77,6 +78,7 @@ import { validateRequired, validateEmail, validatePhone } from '../../utils/vali
 import { useDataSync } from '../../hooks/useDataSync';
 import { formatCurrency } from '../../utils/currency';
 import DateField from '../Common/DateField';
+import { documentName, patientFullName } from '../../utils/documentName';
 
 // Generate time slots in 12-hour format
 const generateTimeSlots = () => {
@@ -110,37 +112,22 @@ const initialForm = {
   tags: [],
 };
 
-// Patient tags - managed in Settings
-const getPatientTags = () => {
-  return JSON.parse(localStorage.getItem('customPatientTags') || '[]');
-};
+const ITEMS_PER_PAGE_OPTIONS = [25, 50, 100];
 
-const ITEMS_PER_PAGE_OPTIONS = [12, 24, 48];
-
-// Lazily loads avatar photo for a single patient
-function PatientAvatar({ patient, sx = {} }) {
-  const [src, setSrc] = useState(null);
-  useEffect(() => {
-    if (!patient?.avatar_path) {
-      setSrc(null);
-      return;
-    }
-    window.electronAPI?.avatar
-      ?.get?.(patient.avatar_path)
-      .then((url) => setSrc(url || null))
-      .catch(() => setSrc(null));
-  }, [patient?.avatar_path]);
-
-  const initials =
-    `${patient?.first_name?.[0] || ''}${patient?.last_name?.[0] || ''}`.toUpperCase();
+// A person mark. Patient photographs are not something this clinic collects,
+// so there is no image to fetch and nothing to fall back to initials for.
+function PatientAvatar({ sx = {} }) {
   return (
-    <Avatar src={src || undefined} sx={sx}>
-      {!src && initials}
+    <Avatar sx={sx}>
+      <PersonIcon sx={{ fontSize: 20 }} />
     </Avatar>
   );
 }
 
 function PatientList() {
+  // The clinic's tag list, read from the database so it is the same list on
+  // every device rather than whatever this machine happens to have stored.
+  const { tags: patientTags } = usePatientTags();
   const navigate = useNavigate();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -157,7 +144,7 @@ function PatientList() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [page, setPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(12);
+  const [itemsPerPage, setItemsPerPage] = useState(25);
   const [duplicateDialog, setDuplicateDialog] = useState({ open: false, duplicates: [] });
 
   // Quick action states
@@ -289,11 +276,11 @@ function PatientList() {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Patient Summary - ${patient.first_name} ${patient.last_name}</title>
+          <title>${documentName('Patient Summary', patientFullName(patient))}</title>
           <style>
             body { font-family: 'Segoe UI', Arial, sans-serif; padding: 40px; color: #333; max-width: 700px; margin: 0 auto; }
-            .header { border-bottom: 3px solid #667eea; padding-bottom: 20px; margin-bottom: 30px; }
-            .header h1 { color: #667eea; margin: 0 0 5px 0; font-size: 24px; }
+            .header { border-bottom: 3px solid #4F46E5; padding-bottom: 20px; margin-bottom: 30px; }
+            .header h1 { color: #4F46E5; margin: 0 0 5px 0; font-size: 24px; }
             .header p { margin: 0; color: #666; }
             .patient-name { font-size: 28px; font-weight: bold; color: #1e293b; margin-bottom: 5px; }
             .patient-code { color: #64748b; font-family: monospace; margin-bottom: 20px; }
@@ -740,7 +727,7 @@ function PatientList() {
             p: { xs: 2.5, md: 3.5 },
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #0891B2 0%, #0D9488 50%, #14B8A6 100%)',
+            background: '#4F46E5',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -802,7 +789,7 @@ function PatientList() {
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0, duration: 0.2 }}
                 >
-                  <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
+                  <Typography variant="h4" fontWeight={700} sx={{ letterSpacing: '-0.02em' }}>
                     Patients
                   </Typography>
                 </motion.div>
@@ -924,7 +911,10 @@ function PatientList() {
                         sx={{
                           width: 40,
                           height: 40,
-                          background: gradients.secondary,
+                          // Neutral, like the cards: a colour per patient
+                          // classified nothing and made the grid noisy.
+                          bgcolor: 'action.hover',
+                          color: 'text.secondary',
                           fontSize: 14,
                           fontWeight: 600,
                           mb: 0.75,
@@ -1070,7 +1060,13 @@ function PatientList() {
           <Chip
             label={`${filtered.length} of ${patients.length} patients`}
             size="small"
-            sx={{ bgcolor: colors.primary[50], color: colors.primary.main, fontWeight: 600 }}
+            sx={{
+              bgcolor: 'background.paper',
+              border: '1px solid',
+              borderColor: 'divider',
+              color: colors.primary.main,
+              fontWeight: 600,
+            }}
           />
         </Stack>
       </Card>
@@ -1083,7 +1079,7 @@ function PatientList() {
             mb: 2,
             p: 1.5,
             borderRadius: 2,
-            background: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
+            background: '#4F46E5',
             color: 'white',
           }}
         >
@@ -1147,52 +1143,29 @@ function PatientList() {
       </Collapse>
 
       {loading ? (
-        <CardGridSkeleton count={itemsPerPage} />
+        <TableSkeleton rows={10} columns={5} />
       ) : (
         <>
-          <Grid container spacing={2}>
-            {paginatedPatients.map((patient, index) => (
-              <Grid key={patient.id} size={{ xs: 12, sm: 6, md: 4 }}>
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.01, duration: 0.15 }}
-                  // The card asks for height:100%, but that resolved against
-                  // this wrapper rather than the grid cell, so a card without a
-                  // balance chip stayed short and left a gap under it in a row
-                  // where another card had one.
-                  style={{ height: '100%' }}
-                >
-                  <PatientCard
-                    patient={patient}
-                    onClick={() => navigate(`/patients/${patient.id}`)}
-                    // In the archive the card offers restore and permanent
-                    // removal instead of archiving something already archived.
-                    onRestore={viewingArchive && canDeletePatient ? handleRestore : null}
-                    onDeleteForever={
-                      viewingArchive && canDeletePatient ? handleDeleteForever : null
-                    }
-                    onDelete={!viewingArchive && canDeletePatient ? handleDeletePatient : null}
-                    onAddProcedure={handleAddProcedure}
-                    onAddPrescription={handleAddPrescription}
-                    onAddAppointment={handleAddAppointment}
-                    onPrint={handlePrintSummary}
-                    isSelected={selectedIds.has(patient.id)}
-                    onSelectToggle={handleSelectToggle}
-                  />
-                </motion.div>
-              </Grid>
-            ))}
-            {filtered.length === 0 && (
-              <Grid size={12}>
-                <EmptyState
-                  type="patients"
-                  actionLabel="Add Patient"
-                  onAction={() => setOpen(true)}
-                />
-              </Grid>
-            )}
-          </Grid>
+          {filtered.length === 0 ? (
+            <EmptyState type="patients" actionLabel="Add Patient" onAction={() => setOpen(true)} />
+          ) : (
+            <PatientRows
+              patients={paginatedPatients}
+              onOpen={(patient) => navigate(`/patients/${patient.id}`)}
+              // In the archive a patient can be restored or removed for good,
+              // rather than archived again.
+              onRestore={viewingArchive && canDeletePatient ? handleRestore : null}
+              onDeleteForever={viewingArchive && canDeletePatient ? handleDeleteForever : null}
+              onDelete={!viewingArchive && canDeletePatient ? handleDeletePatient : null}
+              onAddProcedure={handleAddProcedure}
+              onAddPrescription={handleAddPrescription}
+              onAddAppointment={handleAddAppointment}
+              onPrint={handlePrintSummary}
+              selectedIds={selectedIds}
+              onSelectToggle={handleSelectToggle}
+              onSelectAll={handleSelectAll}
+            />
+          )}
 
           {/* Pagination Controls */}
           {totalPages > 1 && (
@@ -1356,7 +1329,7 @@ function PatientList() {
             <Autocomplete
               multiple
               freeSolo
-              options={getPatientTags()}
+              options={patientTags}
               value={form.tags || []}
               onChange={(event, newValue) => setForm({ ...form, tags: newValue })}
               renderTags={(value, getTagProps) =>
@@ -1424,7 +1397,7 @@ function PatientList() {
           <Autocomplete
             multiple
             freeSolo
-            options={getPatientTags()}
+            options={patientTags}
             value={bulkTagSelection}
             onChange={(_, val) => setBulkTagSelection(val)}
             renderTags={(value, getTagProps) =>
@@ -1456,7 +1429,7 @@ function PatientList() {
             variant="contained"
             disabled={bulkTagSelection.length === 0}
             onClick={handleBulkAddTag}
-            sx={{ bgcolor: 'primary.dark', '&:hover': { bgcolor: '#6d28d9' } }}
+            sx={{ bgcolor: 'primary.dark', '&:hover': { bgcolor: '#4338CA' } }}
           >
             Apply Tags
           </Button>

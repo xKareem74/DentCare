@@ -132,17 +132,33 @@ describe('downloadInvoicePDF', () => {
     expect(mockDoc.save).not.toHaveBeenCalled();
   });
 
-  it('names the file after the patient', async () => {
+  /**
+   * The name, not the patient code. This used to be `invoice_PT-001_...`, and
+   * where a patient had no code it fell back to the database row number - so
+   * invoices arrived as a word and two numbers that nobody could match to a
+   * person without opening them.
+   */
+  it('names the file after the patient, by name', async () => {
     await downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
     const filename = window.electronAPI.saveFile.mock.calls[0][0].filename;
-    expect(filename).toContain('PT-001');
+    expect(filename).toContain('Alice Smith');
     expect(filename).toMatch(/\.pdf$/);
+  });
+
+  it('says what the document is, so a folder of them sorts by kind', async () => {
+    await downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
+    expect(window.electronAPI.saveFile.mock.calls[0][0].filename).toMatch(/^Invoice - /);
+  });
+
+  it('does not fall back to the database row number', async () => {
+    await downloadInvoicePDF({ id: 4712, first_name: 'Alice' }, mockItems, mockClinicInfo);
+    expect(window.electronAPI.saveFile.mock.calls[0][0].filename).not.toContain('4712');
   });
 
   it("names it with today's date", async () => {
     await downloadInvoicePDF(mockPatient, mockItems, mockClinicInfo);
     const filename = window.electronAPI.saveFile.mock.calls[0][0].filename;
-    expect(filename).toContain(new Date().toISOString().split('T')[0]);
+    expect(filename).toMatch(/\d{4}-\d{2}-\d{2}\.pdf$/);
   });
 
   it('sends the bytes to the desktop save dialog when there is one', async () => {

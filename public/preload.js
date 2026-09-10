@@ -205,6 +205,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getPaymentsByPatient: (patientId) =>
       ipcRenderer.invoke('db-get-payments-by-patient', patientId),
     getRevenueByDate: (range) => ipcRenderer.invoke('db-get-revenue-by-date', range),
+    getPaymentBreakdown: (range) => ipcRenderer.invoke('db-get-payment-breakdown', range),
     getRevenueTotal: (range) => ipcRenderer.invoke('db-get-revenue-total', range),
     recordPayment: (billingId, payment) =>
       ipcRenderer.invoke('db-record-payment', billingId, payment),
@@ -216,6 +217,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     addPatientImage: (patientId, image) =>
       ipcRenderer.invoke('db-add-patient-image', patientId, image),
     deletePatientImage: (id) => ipcRenderer.invoke('db-delete-patient-image', id),
+    savePatientImageFile: (patientId, image) =>
+      ipcRenderer.invoke('db-save-patient-image-file', patientId, image),
+    getPatientImageData: (imageId) => ipcRenderer.invoke('db-get-patient-image-data', imageId),
 
     // Appointments
     getAppointments: (date) => ipcRenderer.invoke('db-get-appointments', date),
@@ -462,6 +466,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   print: {
     html: (html, options) => ipcRenderer.invoke('print-html', html, options),
   },
+
+  // Real PDF rendering by Chromium itself - correct Arabic, real pagination.
+  // Returns base64 bytes for saveFile to write.
+  pdf: {
+    html: (html, options) => ipcRenderer.invoke('pdf-html', html, options),
+  },
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
   // Full backup: the database plus the image directories, unlike the partial
@@ -484,11 +494,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Write a generated file to disk through a save dialog.
   saveFile: (payload) => ipcRenderer.invoke('save-file', payload),
 
-  avatar: {
-    pick: (patientId) => ipcRenderer.invoke('pick-avatar', patientId),
-    get: (avatarPath) => ipcRenderer.invoke('get-avatar', avatarPath),
-    remove: (patientId, avatarPath) => ipcRenderer.invoke('remove-avatar', patientId, avatarPath),
-  },
 });
 
 // Note: Database operations now run in the main process via IPC

@@ -66,7 +66,7 @@ import {
   getProcedureTemplatesAsync,
   getPatientByIdAsync,
 } from '../../services/database';
-import { getPriceForProcedure } from '../Settings/PriceListManagement';
+import { loadPriceLists, priceForProcedure } from '../Settings/PriceListManagement';
 import { syncChartCondition as syncChartConditionShared } from '../../services/chartSync';
 import { getChartCondition } from '../../data/procedures';
 import { downloadPDF } from '../../utils/pdfUtils';
@@ -75,6 +75,7 @@ import EmptyState from '../Common/EmptyState';
 import TeethPickerDialog from '../Common/TeethPickerDialog';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import DateField from '../Common/DateField';
+import { pdfFileName } from '../../utils/documentName';
 
 const statusConfig = {
   pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
@@ -116,13 +117,13 @@ function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
             sx={{
               cursor: 'pointer',
               fontWeight: 600,
-              bgcolor: checkedTeeth.has(tooth) ? '#16a34a' : 'action.hover',
-              color: checkedTeeth.has(tooth) ? 'white' : '#334155',
+              bgcolor: checkedTeeth.has(tooth) ? '#059669' : 'action.hover',
+              color: checkedTeeth.has(tooth) ? 'white' : '#1E293B',
               border: '1px solid',
-              borderColor: checkedTeeth.has(tooth) ? '#16a34a' : 'divider',
+              borderColor: checkedTeeth.has(tooth) ? '#059669' : 'divider',
               transition: 'all 0.15s',
               '&:hover': {
-                bgcolor: checkedTeeth.has(tooth) ? '#15803d' : 'divider',
+                bgcolor: checkedTeeth.has(tooth) ? '#059669' : 'divider',
               },
             }}
           />
@@ -368,12 +369,12 @@ function SortableStepItem({
                     height: 22,
                     fontSize: 11,
                     bgcolor: isDone
-                      ? '#dcfce7'
+                      ? '#ECFDF5'
                       : t.condition !== 'healthy'
-                        ? '#fef3c7'
+                        ? '#FFFBEB'
                         : 'action.hover',
                     color: isDone
-                      ? '#16a34a'
+                      ? '#059669'
                       : t.condition !== 'healthy'
                         ? '#b45309'
                         : 'text.primary',
@@ -436,6 +437,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   // after they have chosen. Showing the standard price and then changing it on
   // click is how the wrong figure got quoted over the phone.
   const [patientTags, setPatientTags] = useState([]);
+  // The clinic's price lists, loaded once. They come from the database now, so
+  // a list made at the desk applies on every device instead of only that one.
+  const [priceLists, setPriceLists] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -451,13 +455,19 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     };
   }, [patientId]);
 
+  useEffect(() => {
+    loadPriceLists()
+      .then(setPriceLists)
+      .catch(() => setPriceLists([]));
+  }, []);
+
   const priceFor = useCallback(
     (procedure) => {
       if (!procedure) return 0;
-      const override = getPriceForProcedure(procedure.code, patientTags);
+      const override = priceForProcedure(priceLists, procedure.code, patientTags);
       return override !== null ? override : procedure.cost || 0;
     },
-    [patientTags]
+    [priceLists, patientTags]
   );
 
   const [stepDialog, setStepDialog] = useState({ open: false, step: null, isEdit: false });
@@ -844,17 +854,17 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       <head>
         <style>
           body { font-family: Arial, sans-serif; padding: 20px; color: #333; }
-          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #667eea; padding-bottom: 15px; }
-          .header h1 { color: #667eea; margin: 0; font-size: 24px; }
+          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #4F46E5; padding-bottom: 15px; }
+          .header h1 { color: #4F46E5; margin: 0; font-size: 24px; }
           .header p { margin: 5px 0; color: #666; font-size: 12px; }
           .patient-info { background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
           .patient-info h3 { margin: 0 0 10px 0; color: #1e293b; }
           .summary { display: flex; justify-content: space-between; margin-bottom: 20px; }
-          .summary-item { text-align: center; padding: 10px; background: #f1f5f9; border-radius: 8px; flex: 1; margin: 0 5px; }
-          .summary-item .value { font-size: 20px; font-weight: bold; color: #667eea; }
+          .summary-item { text-align: center; padding: 10px; background: #E2E8F0; border-radius: 8px; flex: 1; margin: 0 5px; }
+          .summary-item .value { font-size: 20px; font-weight: bold; color: #4F46E5; }
           .summary-item .label { font-size: 11px; color: #64748b; }
           table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-          th { background: #667eea; color: white; padding: 10px; text-align: left; font-size: 12px; }
+          th { background: #4F46E5; color: white; padding: 10px; text-align: left; font-size: 12px; }
           td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; }
           tr:nth-child(even) { background: #f8fafc; }
           .status { padding: 3px 8px; border-radius: 12px; font-size: 10px; font-weight: 600; }
@@ -863,7 +873,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
           .status-in_progress { background: #dbeafe; color: #2563eb; }
           .status-cancelled { background: #fee2e2; color: #dc2626; }
           .footer { margin-top: 30px; text-align: center; font-size: 10px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 15px; }
-          .total-row { font-weight: bold; background: #f0f9ff !important; }
+          .total-row { font-weight: bold; background: #EEF2FF !important; }
         </style>
       </head>
       <body>
@@ -946,7 +956,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     `;
 
     try {
-      const filename = `TreatmentPlan_${patientName?.replace(/\s+/g, '_') || 'Patient'}_${format(new Date(), 'yyyyMMdd')}.pdf`;
+      const filename = pdfFileName('Treatment Plan', patientName);
       await downloadPDF(html, filename);
       setSnackbar({ open: true, message: 'Treatment plan exported to PDF', severity: 'success' });
     } catch (error) {
@@ -986,7 +996,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         sx={{
           borderRadius: 3,
           mb: 3,
-          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          background: '#4F46E5',
         }}
       >
         <CardContent sx={{ color: 'white' }}>
@@ -1335,7 +1345,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                     <Typography variant="caption" color="text.secondary">
                       {option.category} • {currencySymbol()}
                       {priceFor(option)}
-                      {getPriceForProcedure(option.code, patientTags) !== null && (
+                      {priceForProcedure(priceLists, option.code, patientTags) !== null && (
                         <Box component="span" sx={{ ml: 0.5, color: 'primary.main' }}>
                           (price list)
                         </Box>
@@ -1511,7 +1521,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                     <Typography variant="caption" color="text.secondary">
                       {option.category} • {currencySymbol()}
                       {priceFor(option)}
-                      {getPriceForProcedure(option.code, patientTags) !== null && (
+                      {priceForProcedure(priceLists, option.code, patientTags) !== null && (
                         <Box component="span" sx={{ ml: 0.5, color: 'primary.main' }}>
                           (price list)
                         </Box>

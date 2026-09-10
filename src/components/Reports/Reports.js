@@ -9,12 +9,17 @@ import {
   recentMonths,
 } from '../../utils/dateRange';
 import { printHtml } from '../../utils/printHtml';
+import { documentName } from '../../utils/documentName';
 import {
+  round2,
   totalBilled as sumBilled,
   totalCollected as sumCollected,
   totalOutstanding as sumOutstanding,
+  totalInsurerCollected as sumInsurerCollected,
+  totalInsurerOutstanding as sumInsurerOutstanding,
   outstanding as outstandingFor,
   collected as collectedFor,
+  insurerCollected as insurerCollectedFor,
 } from '../../../public/billing-math';
 import {
   Avatar,
@@ -62,7 +67,7 @@ import {
   parseISO,
 } from 'date-fns';
 import { motion } from 'framer-motion';
-import { gradients, colors, animations } from '../../theme';
+import { colors, animations } from '../../theme';
 import {
   getPatientCountAsync,
   getAppointmentsAsync,
@@ -71,12 +76,23 @@ import {
   getAllTreatmentPlansAsync,
   getRevenueByDateAsync,
   getInsurerTotalsAsync,
+  getPaymentBreakdownAsync,
 } from '../../services/database';
 import ChartCard from './ChartCard';
 import { useDataSync } from '../../hooks/useDataSync';
 import DateField from '../Common/DateField';
 
 // Date range presets
+const METHOD_LABELS = {
+  cash: 'Cash',
+  card: 'Card',
+  transfer: 'Bank transfer',
+  cheque: 'Cheque',
+  insurance: 'Insurance',
+  other: 'Other',
+  unrecorded: 'Not recorded',
+};
+
 const datePresets = [
   { label: 'Last 7 Days', value: '7d' },
   { label: 'Last 30 Days', value: '30d' },
@@ -120,6 +136,10 @@ function Reports() {
     topProceduresChart: [],
     totalBilled: 0,
     totalCollected: 0,
+    patientCollected: 0,
+    insuranceBilled: 0,
+    insuranceCollected: 0,
+    insuranceOutstanding: 0,
     outstanding: 0,
     collectionRate: 0,
     collectionByDate: [],
@@ -127,13 +147,22 @@ function Reports() {
   const [data, setData] = useState({
     patientCount: 0,
     appointmentStats: { total: 0, completed: 0, cancelled: 0 },
-    billingStats: { totalOutstanding: 0, paidThisMonth: 0, totalRevenue: 0, totalBilled: 0 },
+    billingStats: {
+      totalOutstanding: 0,
+      paidThisMonth: 0,
+      totalRevenue: 0,
+      totalBilled: 0,
+      patientCollected: 0,
+      insuranceCollected: 0,
+      insuranceOutstanding: 0,
+    },
     treatmentStats: [],
     patientBalances: [],
     productionByProcedure: [],
     collectionReport: [],
     insurerTotals: [],
-    collectionTotals: { collected: 0, count: 0 },
+    paymentBreakdown: { byMethod: [], byPayer: { patient: 0, insurer: 0 }, total: 0 },
+    collectionTotals: { collected: 0, fromPatients: 0, fromInsurance: 0, count: 0 },
     collectionTruncated: false,
   });
 
@@ -196,8 +225,14 @@ function Reports() {
     // a 90%-paid invoice contribute nothing to revenue while showing its whole
     // value as outstanding, and ignored discounts on both sides.
     const totalBilled = sumBilled(billingItems);
-    const totalRevenue = sumCollected(billingItems);
+    // Collected from patients and collected from insurers, kept apart. Adding
+    // only the patient side and calling it "total collected" understated every
+    // insured clinic's takings by exactly the insurers' contribution.
+    const patientCollected = sumCollected(billingItems);
+    const insuranceCollected = sumInsurerCollected(billingItems);
+    const totalRevenue = round2(patientCollected + insuranceCollected);
     const totalOutstanding = sumOutstanding(billingItems);
+    const insuranceOutstanding = sumInsurerOutstanding(billingItems);
 
     // One query for the lot. This used to ask for one patient's treatment plans
     // at a time, in sequence, on every load and again on every data change —
@@ -244,13 +279,24 @@ function Reports() {
           ? { start: format(range.start, 'yyyy-MM-dd'), end: format(range.end, 'yyyy-MM-dd') }
           : {}
       )
-    ).map((row) => ({ date: row.date, collected: row.total, count: row.count }));
+    ).map((row) => ({
+      date: row.date,
+      collected: row.total,
+      fromPatients: row.patient,
+      fromInsurance: row.insurer,
+      count: row.count,
+    }));
 
     // Totals come from every day in the period, not just the ones the table has
     // room for, so the footer cannot disagree with the card above it.
     const collectionTotals = collectionDays.reduce(
-      (acc, day) => ({ collected: acc.collected + day.collected, count: acc.count + day.count }),
-      { collected: 0, count: 0 }
+      (acc, day) => ({
+        collected: acc.collected + day.collected,
+        fromPatients: acc.fromPatients + day.fromPatients,
+        fromInsurance: acc.fromInsurance + day.fromInsurance,
+        count: acc.count + day.count,
+      }),
+      { collected: 0, fromPatients: 0, fromInsurance: 0, count: 0 }
     );
     const collectionReport = collectionDays.slice(0, 180);
 
@@ -263,11 +309,30 @@ function Reports() {
         : {}
     );
 
+    // How the money came in: cash, card, transfer, and how much of it was the
+    // insurers rather than the patients. The method was recorded on every
+    // payment and totalled nowhere, so a day-end cash count had nothing to
+    // check itself against.
+    const paymentBreakdown = await getPaymentBreakdownAsync(
+      range
+        ? { start: format(range.start, 'yyyy-MM-dd'), end: format(range.end, 'yyyy-MM-dd') }
+        : {}
+    );
+
     setData({
       insurerTotals,
+      paymentBreakdown,
       patientCount: await getPatientCountAsync(),
       appointmentStats,
-      billingStats: { totalOutstanding, paidThisMonth: totalRevenue, totalRevenue, totalBilled },
+      billingStats: {
+        totalOutstanding,
+        paidThisMonth: totalRevenue,
+        totalRevenue,
+        totalBilled,
+        patientCollected,
+        insuranceCollected,
+        insuranceOutstanding,
+      },
       treatmentStats,
       patientBalances,
       productionByProcedure,
@@ -350,8 +415,14 @@ function Reports() {
       // Collected previously counted only fully-paid rows, at their full
       // amount, so a 90%-paid invoice contributed nothing at all.
       const totalBilled = sumBilled(periodBilling);
-      const totalCollected = sumCollected(periodBilling);
+      const patientCollected = sumCollected(periodBilling);
+      const insuranceCollected = sumInsurerCollected(periodBilling);
+      const totalCollected = round2(patientCollected + insuranceCollected);
       const outstanding = sumOutstanding(periodBilling);
+      const insuranceOutstanding = sumInsurerOutstanding(periodBilling);
+      const insuranceBilled = round2(
+        periodBilling.reduce((sum, item) => sum + (parseFloat(item.insurance_portion) || 0), 0)
+      );
       const collectionRate = totalBilled > 0 ? (totalCollected / totalBilled) * 100 : 0;
 
       // Bucketed by charge date, not payment date — the schema records no
@@ -359,11 +430,17 @@ function Reports() {
       // not "money received on X". A payments table would fix that.
       const collDateMap = {};
       periodBilling.forEach((item) => {
-        const received = collectedFor(item);
+        const fromPatient = collectedFor(item);
+        const fromInsurer = insurerCollectedFor(item);
+        const received = fromPatient + fromInsurer;
         if (received <= 0) return;
         const date = item.service_date || item.created_at?.split('T')[0] || 'Unknown';
-        if (!collDateMap[date]) collDateMap[date] = { date, collected: 0, count: 0 };
+        if (!collDateMap[date]) {
+          collDateMap[date] = { date, collected: 0, fromPatients: 0, fromInsurance: 0, count: 0 };
+        }
         collDateMap[date].collected += received;
+        collDateMap[date].fromPatients += fromPatient;
+        collDateMap[date].fromInsurance += fromInsurer;
         collDateMap[date].count++;
       });
       const collectionByDate = Object.values(collDateMap).sort((a, b) =>
@@ -381,6 +458,10 @@ function Reports() {
         topProceduresChart,
         totalBilled,
         totalCollected,
+        patientCollected,
+        insuranceBilled,
+        insuranceCollected,
+        insuranceOutstanding,
         outstanding,
         collectionRate,
         collectionByDate,
@@ -419,10 +500,32 @@ function Reports() {
     }
 
     if (activeTab === 2) {
+      // The day-by-day takings, then how those takings split - by payer and by
+      // method. Exporting the days alone left the reconciliation the accountant
+      // actually wants stuck on screen.
       downloadCsv(
         `collections_${periodLabel}.csv`,
-        ['Date received', 'Payments', 'Collected'],
-        data.collectionReport.map((r) => [r.date, r.count, Number(r.collected).toFixed(2)])
+        ['Date received', 'Payments', 'From patients', 'From insurance', 'Collected'],
+        [
+          ...data.collectionReport.map((r) => [
+            r.date,
+            r.count,
+            Number(r.fromPatients || 0).toFixed(2),
+            Number(r.fromInsurance || 0).toFixed(2),
+            Number(r.collected).toFixed(2),
+          ]),
+          [],
+          ['Received from', '', 'Amount'],
+          ['Patients', '', data.paymentBreakdown.byPayer.patient.toFixed(2)],
+          ['Insurers', '', data.paymentBreakdown.byPayer.insurer.toFixed(2)],
+          [],
+          ['Method', 'Payments', 'Amount'],
+          ...data.paymentBreakdown.byMethod.map((m) => [
+            METHOD_LABELS[m.method] || m.method,
+            m.count,
+            Number(m.total).toFixed(2),
+          ]),
+        ]
       );
       return;
     }
@@ -431,7 +534,17 @@ function Reports() {
       downloadCsv(
         `monthly_summary_${summaryLabel().replace(/\s+/g, '_')}.csv`,
         ['Procedure', 'Count', 'Revenue'],
-        summaryData.procedureBreakdown.map((p) => [p.name, p.count, p.revenue.toFixed(2)])
+        [
+          ...summaryData.procedureBreakdown.map((p) => [p.name, p.count, p.revenue.toFixed(2)]),
+          [],
+          ['Money', '', 'Amount'],
+          ['Billed', '', summaryData.totalBilled.toFixed(2)],
+          ['Collected from patients', '', summaryData.patientCollected.toFixed(2)],
+          ['Collected from insurance', '', summaryData.insuranceCollected.toFixed(2)],
+          ['Billed to insurance', '', summaryData.insuranceBilled.toFixed(2)],
+          ['Still owed by patients', '', summaryData.outstanding.toFixed(2)],
+          ['Still owed by insurance', '', summaryData.insuranceOutstanding.toFixed(2)],
+        ]
       );
       return;
     }
@@ -477,28 +590,28 @@ function Reports() {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>DentCare Report - ${format(new Date(), 'yyyy-MM-dd')}</title>
+          <title>${documentName('DentCare Report')}</title>
           <style>
             @page { size: letter; margin: 0.75in; }
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #333; max-width: 800px; margin: 0 auto; padding: 20px; }
-            .header { border-bottom: 3px solid #0ea5e9; padding-bottom: 20px; margin-bottom: 30px; }
-            .header h1 { color: #0ea5e9; margin: 0 0 5px 0; font-size: 28px; }
+            .header { border-bottom: 3px solid #4F46E5; padding-bottom: 20px; margin-bottom: 30px; }
+            .header h1 { color: #4F46E5; margin: 0 0 5px 0; font-size: 28px; }
             .header p { margin: 0; color: #666; }
-            .date-range { background: #f0f9ff; padding: 10px 15px; border-radius: 8px; margin-bottom: 25px; font-size: 14px; }
+            .date-range { background: #EEF2FF; padding: 10px 15px; border-radius: 8px; margin-bottom: 25px; font-size: 14px; }
             .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 30px; }
             .stat-card { background: #f8fafc; padding: 15px; border-radius: 8px; text-align: center; }
-            .stat-value { font-size: 24px; font-weight: 700; color: #0ea5e9; }
+            .stat-value { font-size: 24px; font-weight: 700; color: #4F46E5; }
             .stat-label { font-size: 12px; color: #64748b; margin-top: 5px; }
             .section { margin-bottom: 30px; }
             .section h2 { font-size: 18px; color: #334155; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
             table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
-            th { background: #0ea5e9; color: white; padding: 10px; text-align: left; }
+            th { background: #4F46E5; color: white; padding: 10px; text-align: left; }
             td { border: 1px solid #e2e8f0; padding: 8px 10px; }
             tr:nth-child(even) { background: #f8fafc; }
             .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 11px; text-align: center; }
             .chart-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
             .chart-card { background: #f8fafc; padding: 15px; border-radius: 8px; }
-            .chart-card h3 { margin: 0 0 10px 0; font-size: 14px; color: #334155; }
+            .chart-card h3 { margin: 0 0 10px 0; font-size: 14px; color: #1E293B; }
             .chart-item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #e2e8f0; }
             .chart-item:last-child { border-bottom: none; }
           </style>
@@ -584,19 +697,19 @@ function Reports() {
         </body>
       </html>
     `;
-    printHtml(__html);
+    printHtml(__html, { filename: documentName('DentCare Report') });
   };
 
   const appointmentChartData = [
-    { label: 'Completed', value: data.appointmentStats.completed, color: '#10b981' },
-    { label: 'Cancelled', value: data.appointmentStats.cancelled, color: '#f43f5e' },
+    { label: 'Completed', value: data.appointmentStats.completed, color: '#059669' },
+    { label: 'Cancelled', value: data.appointmentStats.cancelled, color: '#DC2626' },
     {
       label: 'Scheduled',
       value:
         data.appointmentStats.total -
         data.appointmentStats.completed -
         data.appointmentStats.cancelled,
-      color: '#8b5cf6',
+      color: '#4F46E5',
     },
   ];
 
@@ -652,7 +765,7 @@ function Reports() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: 'linear-gradient(135deg, #0891B2 0%, #0D9488 50%, #14B8A6 100%)',
+            background: '#4F46E5',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -845,10 +958,10 @@ function Reports() {
                   onClick={() => setDatePreset(preset.value)}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: datePreset === preset.value ? '#0ea5e9' : 'action.hover',
+                    bgcolor: datePreset === preset.value ? '#4F46E5' : 'action.hover',
                     color: datePreset === preset.value ? 'white' : 'text.primary',
                     '&:hover': {
-                      bgcolor: datePreset === preset.value ? '#0284c7' : 'divider',
+                      bgcolor: datePreset === preset.value ? '#4F46E5' : 'divider',
                     },
                   }}
                 />
@@ -859,10 +972,10 @@ function Reports() {
                 onClick={() => setDatePreset('custom')}
                 sx={{
                   fontWeight: 500,
-                  bgcolor: datePreset === 'custom' ? '#0ea5e9' : 'action.hover',
+                  bgcolor: datePreset === 'custom' ? '#4F46E5' : 'action.hover',
                   color: datePreset === 'custom' ? 'white' : 'text.primary',
                   '&:hover': {
-                    bgcolor: datePreset === 'custom' ? '#0284c7' : 'divider',
+                    bgcolor: datePreset === 'custom' ? '#4F46E5' : 'divider',
                   },
                 }}
               />
@@ -1018,13 +1131,13 @@ function Reports() {
                             width: 36,
                             height: 36,
                             borderRadius: 2,
-                            background: 'linear-gradient(135deg, #f43f5e 0%, #fb7185 100%)',
+                            background: 'transparent',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                           }}
                         >
-                          <AttachMoneyIcon sx={{ color: 'white', fontSize: 18 }} />
+                          <AttachMoneyIcon sx={{ color: '#64748B', fontSize: 18 }} />
                         </Box>
                         <Box>
                           <Typography variant="subtitle1" fontWeight={700}>
@@ -1113,13 +1226,13 @@ function Reports() {
                       width: 36,
                       height: 36,
                       borderRadius: 2,
-                      background: gradients.primary,
+                      background: 'transparent',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <MedicalServicesIcon sx={{ color: 'white', fontSize: 18 }} />
+                    <MedicalServicesIcon sx={{ color: '#64748B', fontSize: 18 }} />
                   </Box>
                   <Box>
                     <Typography variant="subtitle1" fontWeight={700}>
@@ -1146,7 +1259,13 @@ function Reports() {
                       <Grid size={{ xs: 6, md: 3 }}>
                         <Card
                           elevation={0}
-                          sx={{ p: 2, bgcolor: colors.primary[50], borderRadius: 2 }}
+                          sx={{
+                            p: 2,
+                            bgcolor: 'background.paper',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            borderRadius: 2,
+                          }}
                         >
                           <Typography variant="caption" color="text.secondary">
                             Total Production
@@ -1162,7 +1281,13 @@ function Reports() {
                       <Grid size={{ xs: 6, md: 3 }}>
                         <Card
                           elevation={0}
-                          sx={{ p: 2, bgcolor: colors.secondary[50], borderRadius: 2 }}
+                          sx={{
+                            p: 2,
+                            bgcolor: 'background.paper',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            borderRadius: 2,
+                          }}
                         >
                           <Typography variant="caption" color="text.secondary">
                             Procedures Performed
@@ -1175,7 +1300,13 @@ function Reports() {
                       <Grid size={{ xs: 6, md: 3 }}>
                         <Card
                           elevation={0}
-                          sx={{ p: 2, bgcolor: colors.success[50], borderRadius: 2 }}
+                          sx={{
+                            p: 2,
+                            bgcolor: 'background.paper',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            borderRadius: 2,
+                          }}
                         >
                           <Typography variant="caption" color="text.secondary">
                             Avg per Procedure
@@ -1195,7 +1326,13 @@ function Reports() {
                       <Grid size={{ xs: 6, md: 3 }}>
                         <Card
                           elevation={0}
-                          sx={{ p: 2, bgcolor: colors.accent[50], borderRadius: 2 }}
+                          sx={{
+                            p: 2,
+                            bgcolor: 'background.paper',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            borderRadius: 2,
+                          }}
                         >
                           <Typography variant="caption" color="text.secondary">
                             Procedure Types
@@ -1302,13 +1439,13 @@ function Reports() {
                       width: 36,
                       height: 36,
                       borderRadius: 2,
-                      background: gradients.success,
+                      background: 'transparent',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <AccountBalanceIcon sx={{ color: 'white', fontSize: 18 }} />
+                    <AccountBalanceIcon sx={{ color: '#64748B', fontSize: 18 }} />
                   </Box>
                   <Box>
                     <Typography variant="subtitle1" fontWeight={700}>
@@ -1325,7 +1462,16 @@ function Reports() {
                 {/* Summary Cards */}
                 <Grid container spacing={2} sx={{ mb: 3 }}>
                   <Grid size={{ xs: 6, md: 3 }}>
-                    <Card elevation={0} sx={{ p: 2, bgcolor: colors.success[50], borderRadius: 2 }}>
+                    <Card
+                      elevation={0}
+                      sx={{
+                        p: 2,
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                      }}
+                    >
                       <Typography variant="caption" color="text.secondary">
                         Total Collected
                       </Typography>
@@ -1333,10 +1479,27 @@ function Reports() {
                         {currencySymbol()}
                         {data.billingStats.totalRevenue.toLocaleString()}
                       </Typography>
+                      {/* The insurers' share used to be left out of this figure
+                          entirely, so it read low on every insured charge. */}
+                      <Typography variant="caption" color="text.secondary">
+                        {currencySymbol()}
+                        {data.billingStats.patientCollected.toFixed(2)} from patients ·{' '}
+                        {currencySymbol()}
+                        {data.billingStats.insuranceCollected.toFixed(2)} from insurance
+                      </Typography>
                     </Card>
                   </Grid>
                   <Grid size={{ xs: 6, md: 3 }}>
-                    <Card elevation={0} sx={{ p: 2, bgcolor: colors.error[50], borderRadius: 2 }}>
+                    <Card
+                      elevation={0}
+                      sx={{
+                        p: 2,
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                      }}
+                    >
                       <Typography variant="caption" color="text.secondary">
                         Outstanding
                       </Typography>
@@ -1347,7 +1510,16 @@ function Reports() {
                     </Card>
                   </Grid>
                   <Grid size={{ xs: 6, md: 3 }}>
-                    <Card elevation={0} sx={{ p: 2, bgcolor: colors.primary[50], borderRadius: 2 }}>
+                    <Card
+                      elevation={0}
+                      sx={{
+                        p: 2,
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                      }}
+                    >
                       <Typography variant="caption" color="text.secondary">
                         Total Billed
                       </Typography>
@@ -1360,7 +1532,16 @@ function Reports() {
                     </Card>
                   </Grid>
                   <Grid size={{ xs: 6, md: 3 }}>
-                    <Card elevation={0} sx={{ p: 2, bgcolor: colors.accent[50], borderRadius: 2 }}>
+                    <Card
+                      elevation={0}
+                      sx={{
+                        p: 2,
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                      }}
+                    >
                       <Typography variant="caption" color="text.secondary">
                         Collection Rate
                       </Typography>
@@ -1395,6 +1576,12 @@ function Reports() {
                             Payments
                           </TableCell>
                           <TableCell align="right" sx={{ fontWeight: 700 }}>
+                            From patients
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>
+                            From insurance
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>
                             Amount Collected
                           </TableCell>
                         </TableRow>
@@ -1413,6 +1600,18 @@ function Reports() {
                               <Chip label={day.count} size="small" color="primary" />
                             </TableCell>
                             <TableCell align="right">
+                              <Typography variant="body2" color="text.secondary">
+                                {currencySymbol()}
+                                {Number(day.fromPatients || 0).toFixed(2)}
+                              </Typography>
+                            </TableCell>
+                            <TableCell align="right">
+                              <Typography variant="body2" color="primary.main">
+                                {currencySymbol()}
+                                {Number(day.fromInsurance || 0).toFixed(2)}
+                              </Typography>
+                            </TableCell>{' '}
+                            <TableCell align="right">
                               <Typography fontWeight={600} color="success.main">
                                 {currencySymbol()}
                                 {day.collected.toLocaleString()}
@@ -1421,7 +1620,13 @@ function Reports() {
                           </TableRow>
                         ))}
                         {/* Totals Row */}
-                        <TableRow sx={{ bgcolor: colors.neutral[50] }}>
+                        <TableRow
+                          sx={{
+                            bgcolor: 'background.paper',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                          }}
+                        >
                           <TableCell>
                             <Typography variant="body2" fontWeight={700}>
                               Total
@@ -1430,6 +1635,18 @@ function Reports() {
                           <TableCell align="center">
                             <Typography fontWeight={700}>{data.collectionTotals.count}</Typography>
                           </TableCell>
+                          <TableCell align="right">
+                            <Typography fontWeight={700} color="text.secondary">
+                              {currencySymbol()}
+                              {data.collectionTotals.fromPatients.toFixed(2)}
+                            </Typography>
+                          </TableCell>
+                          <TableCell align="right">
+                            <Typography fontWeight={700} color="primary.main">
+                              {currencySymbol()}
+                              {data.collectionTotals.fromInsurance.toFixed(2)}
+                            </Typography>
+                          </TableCell>{' '}
                           <TableCell align="right">
                             <Typography fontWeight={700} color="success.main">
                               {currencySymbol()}
@@ -1441,6 +1658,136 @@ function Reports() {
                     </Table>
                   </TableContainer>
                 )}
+              </Box>
+            </CardContent>
+          </Card>
+        </motion.div>
+      )}
+
+      {/* Where the money came from, and how it was taken. Both were recorded on
+          every payment and reported nowhere: the method could be typed but
+          never counted, and insurer money was folded into one total with the
+          patients' so neither could be checked on its own. */}
+      {activeTab === 2 && data.paymentBreakdown.total !== 0 && (
+        <motion.div {...itemOnMount}>
+          <Card sx={{ borderRadius: 3, mt: 3 }}>
+            <CardContent sx={{ p: 0 }}>
+              <Box sx={{ p: 2.5, borderBottom: `1px solid ${colors.neutral[200]}` }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  How payments came in
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Money received in this period, by who paid it and how
+                </Typography>
+              </Box>
+
+              <Box sx={{ p: 2 }}>
+                <Grid container spacing={2} sx={{ mb: 2 }}>
+                  <Grid size={{ xs: 6, md: 4 }}>
+                    <Card
+                      elevation={0}
+                      sx={{
+                        p: 2,
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        From patients
+                      </Typography>
+                      <Typography variant="h5" fontWeight={700} color="success.main">
+                        {currencySymbol()}
+                        {data.paymentBreakdown.byPayer.patient.toFixed(2)}
+                      </Typography>
+                    </Card>
+                  </Grid>
+                  <Grid size={{ xs: 6, md: 4 }}>
+                    <Card
+                      elevation={0}
+                      sx={{
+                        p: 2,
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        From insurers
+                      </Typography>
+                      <Typography variant="h5" fontWeight={700} color="primary.main">
+                        {currencySymbol()}
+                        {data.paymentBreakdown.byPayer.insurer.toFixed(2)}
+                      </Typography>
+                    </Card>
+                  </Grid>
+                  <Grid size={{ xs: 12, md: 4 }}>
+                    <Card
+                      elevation={0}
+                      sx={{
+                        p: 2,
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        Total received
+                      </Typography>
+                      <Typography variant="h5" fontWeight={700}>
+                        {currencySymbol()}
+                        {data.paymentBreakdown.total.toFixed(2)}
+                      </Typography>
+                    </Card>
+                  </Grid>
+                </Grid>
+
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 700 }}>Method</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }} align="center">
+                          Payments
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700 }} align="right">
+                          Amount
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700 }} align="right">
+                          Share
+                        </TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {data.paymentBreakdown.byMethod.map((row) => (
+                        <TableRow key={row.method}>
+                          <TableCell>
+                            <Typography variant="body2" fontWeight={600}>
+                              {METHOD_LABELS[row.method] || row.method}
+                            </Typography>
+                          </TableCell>
+                          <TableCell align="center">
+                            <Chip label={row.count} size="small" />
+                          </TableCell>
+                          <TableCell align="right">
+                            {currencySymbol()}
+                            {Number(row.total).toFixed(2)}
+                          </TableCell>
+                          <TableCell align="right">
+                            <Typography variant="body2" color="text.secondary">
+                              {data.paymentBreakdown.total
+                                ? `${((Number(row.total) / data.paymentBreakdown.total) * 100).toFixed(0)}%`
+                                : '—'}
+                            </Typography>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
               </Box>
             </CardContent>
           </Card>
@@ -1514,7 +1861,13 @@ function Reports() {
                         </TableCell>
                       </TableRow>
                     ))}
-                    <TableRow sx={{ bgcolor: colors.neutral[50] }}>
+                    <TableRow
+                      sx={{
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                      }}
+                    >
                       <TableCell sx={{ fontWeight: 700 }}>Total</TableCell>
                       <TableCell align="center" sx={{ fontWeight: 700 }}>
                         {data.insurerTotals.reduce((sum, r) => sum + r.claims, 0)}
@@ -1609,9 +1962,9 @@ function Reports() {
                   onClick={() => setSummaryMode('month')}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: summaryMode === 'month' ? '#0ea5e9' : 'action.hover',
+                    bgcolor: summaryMode === 'month' ? '#4F46E5' : 'action.hover',
                     color: summaryMode === 'month' ? 'white' : 'text.primary',
-                    '&:hover': { bgcolor: summaryMode === 'month' ? '#0284c7' : 'divider' },
+                    '&:hover': { bgcolor: summaryMode === 'month' ? '#4F46E5' : 'divider' },
                   }}
                 />
                 <Chip
@@ -1620,9 +1973,9 @@ function Reports() {
                   onClick={() => setSummaryMode('custom')}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: summaryMode === 'custom' ? '#0ea5e9' : 'action.hover',
+                    bgcolor: summaryMode === 'custom' ? '#4F46E5' : 'action.hover',
                     color: summaryMode === 'custom' ? 'white' : 'text.primary',
-                    '&:hover': { bgcolor: summaryMode === 'custom' ? '#0284c7' : 'divider' },
+                    '&:hover': { bgcolor: summaryMode === 'custom' ? '#4F46E5' : 'divider' },
                   }}
                 />
               </Stack>
@@ -1670,7 +2023,7 @@ function Reports() {
                 sx={{
                   p: 2.5,
                   borderRadius: 3,
-                  background: 'linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)',
+                  background: '#4F46E5',
                   color: 'white',
                 }}
               >
@@ -1691,7 +2044,7 @@ function Reports() {
                 sx={{
                   p: 2.5,
                   borderRadius: 3,
-                  background: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)',
+                  background: '#4F46E5',
                   color: 'white',
                 }}
               >
@@ -1712,7 +2065,7 @@ function Reports() {
                 sx={{
                   p: 2.5,
                   borderRadius: 3,
-                  background: 'linear-gradient(135deg, #14b8a6 0%, #10b981 100%)',
+                  background: '#4F46E5',
                   color: 'white',
                 }}
               >
@@ -1739,7 +2092,16 @@ function Reports() {
           </Typography>
           <Grid container spacing={2} sx={{ mb: 2 }}>
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card elevation={0} sx={{ p: 2, bgcolor: colors.primary[50], borderRadius: 2 }}>
+              <Card
+                elevation={0}
+                sx={{
+                  p: 2,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   Total Procedures
                 </Typography>
@@ -1749,7 +2111,16 @@ function Reports() {
               </Card>
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card elevation={0} sx={{ p: 2, bgcolor: colors.success[50], borderRadius: 2 }}>
+              <Card
+                elevation={0}
+                sx={{
+                  p: 2,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   Procedure Revenue
                 </Typography>
@@ -1760,7 +2131,16 @@ function Reports() {
               </Card>
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card elevation={0} sx={{ p: 2, bgcolor: colors.accent[50], borderRadius: 2 }}>
+              <Card
+                elevation={0}
+                sx={{
+                  p: 2,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   Avg per Procedure
                 </Typography>
@@ -1858,7 +2238,16 @@ function Reports() {
           </Typography>
           <Grid container spacing={2} sx={{ mb: 2 }}>
             <Grid size={{ xs: 6, md: 3 }}>
-              <Card elevation={0} sx={{ p: 2, bgcolor: colors.primary[50], borderRadius: 2 }}>
+              <Card
+                elevation={0}
+                sx={{
+                  p: 2,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   Total Billed
                 </Typography>
@@ -1869,7 +2258,16 @@ function Reports() {
               </Card>
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
-              <Card elevation={0} sx={{ p: 2, bgcolor: colors.success[50], borderRadius: 2 }}>
+              <Card
+                elevation={0}
+                sx={{
+                  p: 2,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   Total Collected
                 </Typography>
@@ -1877,10 +2275,24 @@ function Reports() {
                   {currencySymbol()}
                   {summaryData.totalCollected.toLocaleString()}
                 </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {currencySymbol()}
+                  {summaryData.patientCollected.toFixed(2)} patients · {currencySymbol()}
+                  {summaryData.insuranceCollected.toFixed(2)} insurance
+                </Typography>
               </Card>
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
-              <Card elevation={0} sx={{ p: 2, bgcolor: colors.error[50], borderRadius: 2 }}>
+              <Card
+                elevation={0}
+                sx={{
+                  p: 2,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   Outstanding
                 </Typography>
@@ -1891,7 +2303,16 @@ function Reports() {
               </Card>
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
-              <Card elevation={0} sx={{ p: 2, bgcolor: colors.accent[50], borderRadius: 2 }}>
+              <Card
+                elevation={0}
+                sx={{
+                  p: 2,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   Collection Rate
                 </Typography>
@@ -1901,6 +2322,74 @@ function Reports() {
               </Card>
             </Grid>
           </Grid>
+
+          {/* Insurance had no place in the monthly summary at all, so a clinic
+              billing insurers could not see in one place what it had claimed,
+              been paid, or was still waiting on. */}
+          {summaryData.insuranceBilled > 0 && (
+            <Grid container spacing={2} sx={{ mb: 2 }}>
+              <Grid size={{ xs: 6, md: 4 }}>
+                <Card
+                  elevation={0}
+                  sx={{
+                    p: 2,
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    Billed to insurance
+                  </Typography>
+                  <Typography variant="h5" fontWeight={700} color="primary.main">
+                    {currencySymbol()}
+                    {summaryData.insuranceBilled.toLocaleString()}
+                  </Typography>
+                </Card>
+              </Grid>
+              <Grid size={{ xs: 6, md: 4 }}>
+                <Card
+                  elevation={0}
+                  sx={{
+                    p: 2,
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    Paid by insurance
+                  </Typography>
+                  <Typography variant="h5" fontWeight={700} color="success.main">
+                    {currencySymbol()}
+                    {summaryData.insuranceCollected.toLocaleString()}
+                  </Typography>
+                </Card>
+              </Grid>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <Card
+                  elevation={0}
+                  sx={{
+                    p: 2,
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    Still owed by insurance
+                  </Typography>
+                  <Typography variant="h5" fontWeight={700} color="error.main">
+                    {currencySymbol()}
+                    {summaryData.insuranceOutstanding.toLocaleString()}
+                  </Typography>
+                </Card>
+              </Grid>
+            </Grid>
+          )}
 
           {/* Collection by Date Table */}
           <Card sx={{ borderRadius: 3 }}>
@@ -1925,6 +2414,12 @@ function Reports() {
                             Payments
                           </TableCell>
                           <TableCell align="right" sx={{ fontWeight: 700 }}>
+                            From patients
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>
+                            From insurance
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>
                             Amount
                           </TableCell>
                         </TableRow>
@@ -1943,6 +2438,18 @@ function Reports() {
                               <Chip label={day.count} size="small" color="primary" />
                             </TableCell>
                             <TableCell align="right">
+                              <Typography variant="body2" color="text.secondary">
+                                {currencySymbol()}
+                                {Number(day.fromPatients || 0).toFixed(2)}
+                              </Typography>
+                            </TableCell>
+                            <TableCell align="right">
+                              <Typography variant="body2" color="primary.main">
+                                {currencySymbol()}
+                                {Number(day.fromInsurance || 0).toFixed(2)}
+                              </Typography>
+                            </TableCell>{' '}
+                            <TableCell align="right">
                               <Typography fontWeight={600} color="success.main">
                                 {currencySymbol()}
                                 {day.collected.toLocaleString()}
@@ -1950,7 +2457,13 @@ function Reports() {
                             </TableCell>
                           </TableRow>
                         ))}
-                        <TableRow sx={{ bgcolor: colors.neutral[50] }}>
+                        <TableRow
+                          sx={{
+                            bgcolor: 'background.paper',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                          }}
+                        >
                           <TableCell>
                             <Typography variant="body2" fontWeight={700}>
                               Total
@@ -1961,6 +2474,22 @@ function Reports() {
                               {summaryData.collectionByDate.reduce((sum, d) => sum + d.count, 0)}
                             </Typography>
                           </TableCell>
+                          <TableCell align="right">
+                            <Typography fontWeight={700} color="text.secondary">
+                              {currencySymbol()}
+                              {summaryData.collectionByDate
+                                .reduce((sum, d) => sum + (d.fromPatients || 0), 0)
+                                .toFixed(2)}
+                            </Typography>
+                          </TableCell>
+                          <TableCell align="right">
+                            <Typography fontWeight={700} color="primary.main">
+                              {currencySymbol()}
+                              {summaryData.collectionByDate
+                                .reduce((sum, d) => sum + (d.fromInsurance || 0), 0)
+                                .toFixed(2)}
+                            </Typography>
+                          </TableCell>{' '}
                           <TableCell align="right">
                             <Typography fontWeight={700} color="success.main">
                               {currencySymbol()}

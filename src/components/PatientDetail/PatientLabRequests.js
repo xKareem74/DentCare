@@ -16,6 +16,8 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PrintIcon from '@mui/icons-material/Print';
+import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ScienceIcon from '@mui/icons-material/Science';
 import { format, parseISO, isValid } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -27,10 +29,15 @@ import {
   getLabsAsync,
 } from '../../services/database';
 import LabRequestEditor from '../LabRequests/LabRequestEditor';
-import { printLabRequest } from '../LabRequests/LabRequestPrint';
+import {
+  printLabRequest,
+  downloadLabRequestPDF,
+  shareLabRequestToWhatsApp,
+} from '../LabRequests/LabRequestPrint';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import { bidiTextSx } from '../../utils/bidi';
 
 const statusConfig = {
   pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
@@ -96,9 +103,14 @@ function PatientLabRequests({ patientId, patientName }) {
     setDeleteDialog({ open: false, request: null });
   };
 
-  const handlePrint = (request) => {
-    printLabRequest({ ...request, patient_name: patientName }, clinicInfo);
-  };
+  // The PDF and WhatsApp routines already existed and were reachable from the
+  // clinic-wide Lab Requests page; this tab only ever offered Print, so from a
+  // patient's record the same work order could not be sent to the lab at all.
+  const withPatient = (request) => ({ ...request, patient_name: patientName });
+
+  const handlePrint = (request) => printLabRequest(withPatient(request), clinicInfo);
+  const handleDownloadPDF = (request) => downloadLabRequestPDF(withPatient(request), clinicInfo);
+  const handleWhatsApp = (request) => shareLabRequestToWhatsApp(withPatient(request), clinicInfo);
 
   const handleStatusChange = async (request, newStatus) => {
     const updates = { ...request, status: newStatus };
@@ -237,7 +249,12 @@ function PatientLabRequests({ patientId, patientName }) {
                           {request.special_instructions && (
                             <Typography
                               variant="body2"
-                              sx={{ mt: 1, fontStyle: 'italic', color: 'text.secondary' }}
+                              sx={{
+                                mt: 1,
+                                fontStyle: 'italic',
+                                color: 'text.secondary',
+                                ...bidiTextSx,
+                              }}
                             >
                               {request.special_instructions}
                             </Typography>
@@ -248,6 +265,16 @@ function PatientLabRequests({ patientId, patientName }) {
                           <Tooltip title="Print">
                             <IconButton size="small" onClick={() => handlePrint(request)}>
                               <PrintIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Save as PDF">
+                            <IconButton size="small" onClick={() => handleDownloadPDF(request)}>
+                              <PictureAsPdfIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Send to lab on WhatsApp">
+                            <IconButton size="small" onClick={() => handleWhatsApp(request)}>
+                              <WhatsAppIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
                           <IconButton size="small" onClick={() => handleEdit(request)}>

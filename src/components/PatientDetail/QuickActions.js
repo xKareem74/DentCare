@@ -44,6 +44,7 @@ import { syncChartForPlan } from '../../services/chartSync';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 import TimeSlotGrid from '../Common/TimeSlotGrid';
 import DateField from '../Common/DateField';
+import { bidiInputProps, bidiFieldSx } from '../../utils/bidi';
 
 const quickActionItems = [
   {
@@ -51,7 +52,7 @@ const quickActionItems = [
     label: 'Schedule Appointment',
     shortLabel: 'Schedule',
     icon: EventIcon,
-    color: '#667eea',
+    color: '#4F46E5',
     description: 'Book a new appointment',
   },
   {
@@ -59,7 +60,7 @@ const quickActionItems = [
     label: 'Record Procedure',
     shortLabel: 'Record',
     icon: HistoryIcon,
-    color: '#10b981',
+    color: '#059669',
     description: 'Log completed procedure',
   },
   {
@@ -67,7 +68,7 @@ const quickActionItems = [
     label: 'New Prescription',
     shortLabel: 'Prescribe',
     icon: MedicationIcon,
-    color: '#8b5cf6',
+    color: '#4F46E5',
     description: 'Write a prescription',
   },
   {
@@ -75,7 +76,7 @@ const quickActionItems = [
     label: 'Lab Request',
     shortLabel: 'Lab',
     icon: ScienceIcon,
-    color: '#06b6d4',
+    color: '#4F46E5',
     description: 'Create lab work request',
   },
   {
@@ -83,7 +84,7 @@ const quickActionItems = [
     label: 'Add Charge',
     shortLabel: 'Charge',
     icon: ReceiptIcon,
-    color: '#f59e0b',
+    color: '#B45309',
     description: 'Add billing item',
   },
 ];
@@ -210,19 +211,26 @@ function QuickActions({ patient, onActionComplete }) {
   };
 
   // Appointment
-  const handleAppointmentSubmit = async () => {
-    const conflictCheck = await checkAppointmentConflict(
-      appointmentForm.date,
-      appointmentForm.time,
-      appointmentForm.duration
-    );
+  //
+  // A clash is a warning the front desk can accept, not a veto - two chairs, or
+  // a hygienist working beside a dentist, are ordinary. The first attempt shows
+  // who is already booked; pressing Schedule again books alongside them.
+  const handleAppointmentSubmit = async ({ allowOverlap = false } = {}) => {
+    if (!allowOverlap) {
+      const conflictCheck = await checkAppointmentConflict(
+        appointmentForm.date,
+        appointmentForm.time,
+        appointmentForm.duration
+      );
 
-    if (conflictCheck) {
-      setConflict(conflictCheck);
-      return;
+      if (conflictCheck) {
+        setConflict(conflictCheck);
+        return;
+      }
     }
 
     await addAppointmentAsync({
+      allow_overlap: allowOverlap || undefined,
       patient_id: patient.id,
       appointment_date: appointmentForm.date,
       appointment_time: appointmentForm.time,
@@ -338,8 +346,8 @@ function QuickActions({ patient, onActionComplete }) {
           <Stack spacing={2} sx={{ mt: 1 }}>
             {conflict && (
               <Alert severity="warning">
-                Conflict: There&apos;s already an appointment at this time with{' '}
-                {conflict.patient_name}
+                {conflict.patient_name} already has an appointment at this time. Press Schedule
+                again to book alongside it.
               </Alert>
             )}
             <Stack direction="row" spacing={2}>
@@ -347,7 +355,10 @@ function QuickActions({ patient, onActionComplete }) {
                 label="Date"
                 InputLabelProps={{ shrink: true }}
                 value={appointmentForm.date}
-                onChange={(e) => setAppointmentForm({ ...appointmentForm, date: e.target.value })}
+                onChange={(e) => {
+                  setConflict(null);
+                  setAppointmentForm({ ...appointmentForm, date: e.target.value });
+                }}
                 fullWidth
                 size="small"
               />
@@ -355,24 +366,30 @@ function QuickActions({ patient, onActionComplete }) {
                 label="Duration (min)"
                 type="number"
                 value={appointmentForm.duration}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setConflict(null);
                   setAppointmentForm({
                     ...appointmentForm,
                     duration: parseInt(e.target.value) || 30,
-                  })
-                }
+                  });
+                }}
                 fullWidth
                 size="small"
               />
             </Stack>
             <TimeSlotGrid
               value={appointmentForm.time}
-              onChange={(time) => setAppointmentForm((prev) => ({ ...prev, time }))}
+              onChange={(time) => {
+                setConflict(null);
+                setAppointmentForm((prev) => ({ ...prev, time }));
+              }}
               interval={30}
-              maxHeight={180}
               rangeMode
               duration={appointmentForm.duration}
-              onDurationChange={(dur) => setAppointmentForm((prev) => ({ ...prev, duration: dur }))}
+              onDurationChange={(dur) => {
+                setConflict(null);
+                setAppointmentForm((prev) => ({ ...prev, duration: dur }));
+              }}
             />
             <Autocomplete
               options={procedures}
@@ -432,7 +449,7 @@ function QuickActions({ patient, onActionComplete }) {
                   p: 1,
                   borderRadius: 1.5,
                   bgcolor: 'primary.soft',
-                  border: '1px solid #ede9fe',
+                  border: '1px solid #EEF2FF',
                 }}
               >
                 <Stack direction="row" spacing={1} alignItems="center">
@@ -466,7 +483,10 @@ function QuickActions({ patient, onActionComplete }) {
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={handleClose}>Cancel</Button>
-          <Button variant="contained" onClick={handleAppointmentSubmit}>
+          <Button
+            variant="contained"
+            onClick={() => handleAppointmentSubmit({ allowOverlap: Boolean(conflict) })}
+          >
             Schedule
           </Button>
         </DialogActions>
@@ -618,7 +638,7 @@ function QuickActions({ patient, onActionComplete }) {
                   onClick={() => handleMedicationSelect(med)}
                   sx={{
                     cursor: 'pointer',
-                    bgcolor: prescriptionForm.medication === med.name ? '#8b5cf6' : 'action.hover',
+                    bgcolor: prescriptionForm.medication === med.name ? '#4F46E5' : 'action.hover',
                     color: prescriptionForm.medication === med.name ? 'white' : 'text.primary',
                   }}
                 />
@@ -810,6 +830,8 @@ function QuickActions({ patient, onActionComplete }) {
               placeholder="Enter any special instructions..."
               fullWidth
               size="small"
+              inputProps={bidiInputProps}
+              sx={bidiFieldSx}
             />
           </Stack>
         </DialogContent>
@@ -859,15 +881,13 @@ function QuickActions({ patient, onActionComplete }) {
           sx={{
             width: 52,
             height: 52,
-            background: open
-              ? 'linear-gradient(135deg, #5B21B6 0%, #7C3AED 100%)'
-              : 'linear-gradient(135deg, #7C3AED 0%, #9333EA 100%)',
+            background: open ? '#4338CA' : '#4F46E5',
             boxShadow: open
               ? '0 4px 20px rgba(124,58,237,0.6)'
               : '0 4px 16px rgba(124,58,237,0.45)',
             transition: 'all 0.25s ease',
             '&:hover': {
-              background: 'linear-gradient(135deg, #6D28D9 0%, #7C3AED 100%)',
+              background: '#4338CA',
               boxShadow: '0 6px 24px rgba(124,58,237,0.55)',
               transform: 'scale(1.06)',
             },
@@ -938,7 +958,7 @@ function QuickActions({ patient, onActionComplete }) {
                           width: 40,
                           height: 40,
                           borderRadius: 2,
-                          background: `linear-gradient(135deg, ${action.color}22, ${action.color}0e)`,
+                          background: `${action.color}14`,
                           border: `1.5px solid ${action.color}30`,
                           display: 'flex',
                           alignItems: 'center',
