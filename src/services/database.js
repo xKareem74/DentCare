@@ -1082,6 +1082,17 @@ export const addPatientImage = (patientId, image) => {
   }
 };
 
+/** Rename an image, or move it to another category. */
+export const updatePatientImage = (id, updates) => {
+  const imageId = toNumber(id);
+
+  if (hasIPC && ipcDbAvailable !== false) {
+    return window.electronAPI.database
+      .updatePatientImage(imageId, updates)
+      .catch((e) => reportWriteFailure('updatePatientImage', e));
+  }
+};
+
 export const deletePatientImage = (id) => {
   const imageId = toNumber(id);
 

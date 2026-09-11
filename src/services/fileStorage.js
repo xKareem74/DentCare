@@ -13,6 +13,15 @@
  * permissions, and no filesystem in the renderer at all.
  */
 
+import { createZip, dataUrlToBytes } from '../utils/zip';
+import { saveBlob } from '../utils/saveFile';
+import {
+  documentName,
+  imageFileName,
+  uniqueName,
+  withoutImageExtension,
+} from '../utils/documentName';
+
 const databaseApi = () => (typeof window !== 'undefined' ? window.electronAPI?.database : null);
 
 /** Read a picked file as the data URL the database layer expects. */
@@ -68,4 +77,67 @@ export const loadPatientImageData = async (imageId) => {
   } catch {
     return null;
   }
+};
+
+/**
+ * Save a set of images to wherever the user keeps their files.
+ *
+ * One image is handed over as itself. Several go into a single archive, named
+ * after the patient - because downloading a dozen X-rays one at a time means a
+ * dozen save dialogs on the desktop, and a browser asking a dozen times
+ * whether the site may really download another file.
+ *
+ * Each picture is named by the name it carries in the gallery, with the
+ * extension its actual content type calls for: the stored name is something a
+ * person chose and may have no extension on it, or the wrong one.
+ *
+ * @returns {Promise<{saved: boolean, count: number, missing: number, name?: string}>}
+ */
+export const downloadPatientImages = async (images, patientName) => {
+  const wanted = (images || []).filter(Boolean);
+  if (wanted.length === 0) return { saved: false, count: 0, missing: 0 };
+
+  const used = new Set();
+  const files = [];
+  let missing = 0;
+
+  for (const image of wanted) {
+    // Sequentially, not Promise.all: each of these is a whole image coming
+    // back as base64, and a dozen at once is how a tablet runs out of memory.
+    // eslint-disable-next-line no-await-in-loop
+    const dataUrl = await loadPatientImageData(image.id);
+    if (!dataUrl) {
+      missing += 1;
+      continue;
+    }
+    const base = imageFileName(image.file_name || 'Image', dataUrl);
+    // Two pictures can carry the same name; two files in one folder cannot.
+    const extension = base.slice(base.lastIndexOf('.'));
+    const name = `${uniqueName(withoutImageExtension(base), used)}${extension}`;
+    used.add(withoutImageExtension(name));
+    files.push({
+      name,
+      data: dataUrlToBytes(dataUrl),
+      date: image.created_at ? new Date(image.created_at) : undefined,
+      type: /^data:([^;,]+)/.exec(dataUrl)?.[1],
+    });
+  }
+
+  if (files.length === 0) {
+    throw new Error(
+      wanted.length === 1
+        ? 'That image could not be found on disk.'
+        : 'None of those images could be found on disk.'
+    );
+  }
+
+  if (files.length === 1) {
+    const [only] = files;
+    const result = await saveBlob(new Blob([only.data], { type: only.type }), only.name);
+    return { saved: result?.saved !== false, count: 1, missing, name: only.name };
+  }
+
+  const archive = `${documentName('Images', patientName)}.zip`;
+  const result = await saveBlob(createZip(files), archive);
+  return { saved: result?.saved !== false, count: files.length, missing, name: archive };
 };

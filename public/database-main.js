@@ -2117,6 +2117,34 @@ function addPatientImage(patientId, image) {
   );
 }
 
+/**
+ * Rename an image, or move it to another category.
+ *
+ * Only the label on the row changes. The file on disk keeps the name it was
+ * written with, so a rename can never leave the row pointing at a path that is
+ * no longer there - and an image can be renamed as often as anyone likes
+ * without accumulating copies.
+ */
+function updatePatientImage(id, updates = {}) {
+  const fields = [];
+  const values = [];
+
+  if (typeof updates.file_name === 'string') {
+    const name = updates.file_name.trim().slice(0, 200);
+    if (!name) throw new Error('An image needs a name');
+    fields.push('file_name = ?');
+    values.push(name);
+  }
+  if (typeof updates.category === 'string' && updates.category.trim()) {
+    fields.push('category = ?');
+    values.push(updates.category.trim());
+  }
+  if (fields.length === 0) return;
+
+  values.push(toNumber(id));
+  db.prepare(`UPDATE patient_images SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+}
+
 function deletePatientImage(id) {
   db.prepare('DELETE FROM patient_images WHERE id = ?').run(toNumber(id));
 }
@@ -4786,6 +4814,7 @@ module.exports = {
   getPatientImageData,
   getAllPatientImages,
   addPatientImage,
+  updatePatientImage,
   deletePatientImage,
   getAppointments,
   getAppointmentsByPatient,

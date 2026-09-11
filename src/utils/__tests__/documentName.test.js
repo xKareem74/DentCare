@@ -4,6 +4,11 @@ import {
   pdfFileName,
   safeFileName,
   patientFullName,
+  imageName,
+  uniqueName,
+  imageExtension,
+  imageFileName,
+  withoutImageExtension,
 } from '../documentName';
 
 describe('safeFileName', () => {
@@ -112,5 +117,94 @@ describe('patientFullName', () => {
     expect(patientFullName({ last_name: 'Ahmed' })).toBe('Ahmed');
     expect(patientFullName({})).toBe('');
     expect(patientFullName(null)).toBe('');
+  });
+});
+
+describe('imageName', () => {
+  const day = new Date(2026, 8, 10);
+
+  it('names an upload after what it is, who it belongs to and when', () => {
+    // Cameras and X-ray sensors name their output after themselves - IMG_4821,
+    // DSC00013 - which says nothing about the picture or the patient.
+    expect(imageName('xrays', 'Sara Ahmed', day)).toBe('X-ray - Sara Ahmed - 2026-09-10');
+    expect(imageName('photos', 'Sara Ahmed', day)).toBe('Photo - Sara Ahmed - 2026-09-10');
+    expect(imageName('scans', 'Sara Ahmed', day)).toBe('Scan - Sara Ahmed - 2026-09-10');
+  });
+
+  it('falls back to a plain label for an unknown category', () => {
+    expect(imageName('other', 'Sara Ahmed', day)).toBe('Image - Sara Ahmed - 2026-09-10');
+    expect(imageName('nonsense', 'Sara Ahmed', day)).toBe('Image - Sara Ahmed - 2026-09-10');
+  });
+
+  it('leaves the patient out rather than inventing a placeholder', () => {
+    expect(imageName('xrays', '', day)).toBe('X-ray - 2026-09-10');
+  });
+});
+
+describe('uniqueName', () => {
+  it('leaves a free name alone', () => {
+    expect(uniqueName('X-ray - Sara - 2026-09-10', [])).toBe('X-ray - Sara - 2026-09-10');
+  });
+
+  it('numbers the ones that collide, so a batch does not become one name', () => {
+    const taken = new Set(['X-ray - Sara']);
+    expect(uniqueName('X-ray - Sara', taken)).toBe('X-ray - Sara (2)');
+    taken.add('X-ray - Sara (2)');
+    expect(uniqueName('X-ray - Sara', taken)).toBe('X-ray - Sara (3)');
+  });
+
+  it('steps over a number already in use rather than reusing it', () => {
+    const taken = ['Scan', 'Scan (2)', 'Scan (3)'];
+    expect(uniqueName('Scan', taken)).toBe('Scan (4)');
+  });
+});
+
+describe('imageExtension', () => {
+  it('reads the type off the image data, not off the name', () => {
+    expect(imageExtension('data:image/png;base64,AAAA')).toBe('.png');
+    expect(imageExtension('data:image/jpeg;base64,AAAA')).toBe('.jpg');
+    expect(imageExtension('data:image/webp;base64,AAAA')).toBe('.webp');
+  });
+
+  it('falls back to .jpg for anything it does not recognise', () => {
+    expect(imageExtension('data:application/octet-stream;base64,AAAA')).toBe('.jpg');
+    expect(imageExtension('')).toBe('.jpg');
+    expect(imageExtension(null)).toBe('.jpg');
+  });
+});
+
+describe('withoutImageExtension', () => {
+  it('takes the camera extension off, whatever case it is in', () => {
+    expect(withoutImageExtension('IMG_4821.JPG')).toBe('IMG_4821');
+    expect(withoutImageExtension('scan.jpeg')).toBe('scan');
+    expect(withoutImageExtension('x.PNG')).toBe('x');
+  });
+
+  it('leaves a name that is not an image file alone', () => {
+    expect(withoutImageExtension('X-ray - Sara - 2026-09-10')).toBe('X-ray - Sara - 2026-09-10');
+    // A version number is not an extension.
+    expect(withoutImageExtension('Scan v1.2')).toBe('Scan v1.2');
+  });
+});
+
+describe('imageFileName', () => {
+  it('puts the right extension on a name someone chose', () => {
+    expect(imageFileName('Upper left molar', 'data:image/png;base64,AAAA')).toBe(
+      'Upper left molar.png'
+    );
+  });
+
+  it('does not double up when the stored name still has the camera one', () => {
+    expect(imageFileName('IMG_4821.JPG', 'data:image/jpeg;base64,AAAA')).toBe('IMG_4821.jpg');
+  });
+
+  it('strips what a filesystem will not take', () => {
+    expect(imageFileName('Upper left / molar?', 'data:image/png;base64,AAAA')).toBe(
+      'Upper left molar.png'
+    );
+  });
+
+  it('never produces a file that is only an extension', () => {
+    expect(imageFileName('', 'data:image/png;base64,AAAA')).toBe('Image.png');
   });
 });

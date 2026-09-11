@@ -531,7 +531,7 @@ function PatientDetail() {
           <Prescriptions patientId={patient.id} patientName={patientName} patient={patient} />
         )}
         {tab === 'billing' && <Billing patientId={patient.id} patientName={patientName} />}
-        {tab === 'images' && <PatientImages patientId={patient.id} />}
+        {tab === 'images' && <PatientImages patientId={patient.id} patientName={patientName} />}
         {tab === 'notes' && <PatientNotes patientId={patient.id} noteTrigger={noteTrigger} />}
       </motion.div>
 

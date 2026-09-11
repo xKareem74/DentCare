@@ -810,6 +810,11 @@ handleWrite('db-add-patient-image', (event, patientId, image) => {
   return dbModule.addPatientImage(patientId, image);
 });
 
+handleWrite('db-update-patient-image', (event, id, updates) => {
+  if (!dbModule) return;
+  return dbModule.updatePatientImage(id, updates);
+});
+
 handleWrite('db-delete-patient-image', (event, id) => {
   if (!dbModule) return;
   return dbModule.deletePatientImage(id);

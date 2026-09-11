@@ -216,6 +216,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAllPatientImages: () => ipcRenderer.invoke('db-get-all-patient-images'),
     addPatientImage: (patientId, image) =>
       ipcRenderer.invoke('db-add-patient-image', patientId, image),
+    updatePatientImage: (id, updates) =>
+      ipcRenderer.invoke('db-update-patient-image', id, updates),
     deletePatientImage: (id) => ipcRenderer.invoke('db-delete-patient-image', id),
     savePatientImageFile: (patientId, image) =>
       ipcRenderer.invoke('db-save-patient-image-file', patientId, image),

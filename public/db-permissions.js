@@ -96,6 +96,7 @@ const DB_METHODS = {
   addPatientImage: W,
   savePatientImageFile: W,
   getPatientImageData: R,
+  updatePatientImage: W,
   deletePatientImage: W,
 
   // --- appointments ------------------------------------------------------
