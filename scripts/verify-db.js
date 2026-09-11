@@ -1424,6 +1424,68 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check('signing out revokes it too', db.forgetDevice(pass).forgotten, true);
   check('  ...leaving nothing behind', db.getRememberedDevices().length, 0);
 
+  console.log('\n--- an overlapping appointment can still be completed ---');
+  // Scoped in its own block: this script is one long function and these names
+  // are common.
+  {
+    // Overlapping bookings are deliberate: two chairs, or a hygienist working
+    // alongside a dentist. addAppointment supports it through allow_overlap.
+    // updateAppointment then refused to touch either of them ever again,
+    // because it read "the caller mentioned appointment_time" as "the booking
+    // is being moved" and re-ran the slot check, which duly found the other
+    // appointment. Completing one reported only "Nothing was changed".
+    const aptPatient = db.addPatient({ first_name: 'Slot', last_name: 'Tester' });
+    const day = '2031-04-08';
+    const book = (time, extra = {}) =>
+      db.addAppointment({ patient_id: aptPatient, appointment_date: day, appointment_time: time,
+                          duration: 30, type: 'Checkup', status: 'scheduled', ...extra });
+    const row = (id) => db.getAppointments(day).find((a) => a.id === id);
+
+    const lonely = book('14:00');
+    const firstOfPair = book('10:00');
+    const secondOfPair = book('10:15', { allow_overlap: true });
+    check('the clashing booking was accepted', Number.isFinite(Number(secondOfPair)), true);
+
+    // Exactly the payload CompleteAppointmentDialog used to send: the whole row.
+    const completeWholeRow = (id) => {
+      try { return db.updateAppointment(id, { ...row(id), status: 'completed' }); }
+      catch (e) { return 'threw ' + (e.code || e.message); }
+    };
+    check('a lone appointment completes', completeWholeRow(lonely), { updated: true });
+    check('the first of an overlapping pair completes', completeWholeRow(firstOfPair), { updated: true });
+    check('so does the second', completeWholeRow(secondOfPair), { updated: true });
+    check('and the statuses actually changed',
+      db.getAppointments(day).filter((a) => a.status === 'completed').length, 3);
+
+    // Cancelling and editing an overlapping booking were blocked the same way.
+    const toCancel = book('10:20', { allow_overlap: true });
+    checkNoThrow('an overlapping booking can be cancelled', () =>
+      db.updateAppointment(toCancel, { ...row(toCancel), status: 'cancelled' }));
+    const toEdit = book('10:25', { allow_overlap: true });
+    checkNoThrow('  ...and its notes edited', () =>
+      db.updateAppointment(toEdit, { ...row(toEdit), notes: 'Bring the shade guide' }));
+
+    console.log('\n--- but a genuine move onto an occupied slot is still refused ---');
+    const elsewhere = book('16:00');
+    let moveError = null;
+    try { db.updateAppointment(elsewhere, { appointment_time: '10:05' }); }
+    catch (e) { moveError = e.code; }
+    check('moving onto a taken slot throws', moveError, 'CONFLICT');
+    check('  ...and leaves the booking where it was', row(elsewhere).appointment_time, '16:00');
+    checkNoThrow('unless the front desk allows the overlap', () =>
+      db.updateAppointment(elsewhere, { appointment_time: '10:05', allow_overlap: true }));
+    check('  ...which does move it', row(elsewhere).appointment_time, '10:05');
+
+    // A value that only looks different must not count as a move: these arrive
+    // as strings from a form and as numbers from SQLite.
+    const typed = book('11:00');
+    checkNoThrow('"30" and 30 are the same duration', () =>
+      db.updateAppointment(typed, { duration: '30', status: 'completed' }));
+    const noProvider = book('11:30');
+    checkNoThrow('"" and null are the same provider', () =>
+      db.updateAppointment(noProvider, { provider_id: '', status: 'completed' }));
+  }
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

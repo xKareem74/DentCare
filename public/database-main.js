@@ -2251,6 +2251,27 @@ function addAppointmentSeries(appointments) {
   })();
 }
 
+// The four things that decide whether a booking occupies someone else's slot.
+const SLOT_FIELDS = ['appointment_date', 'appointment_time', 'duration', 'provider_id'];
+
+/**
+ * Whether two slot values mean the same thing.
+ *
+ * Deliberately loose: these values arrive from a form, from SQLite and from
+ * JSON over IPC, so the same slot is variously 30 and "30", or null and "" for
+ * "no provider". A strict comparison would read those as a move and re-run the
+ * conflict check for nothing.
+ */
+const sameSlotValue = (a, b) => {
+  const blank = (v) => v === null || v === undefined || v === '';
+  if (blank(a) && blank(b)) return true;
+  if (blank(a) || blank(b)) return false;
+  const na = Number(a);
+  const nb = Number(b);
+  if (!Number.isNaN(na) && !Number.isNaN(nb)) return na === nb;
+  return String(a) === String(b);
+};
+
 function updateAppointment(id, updates) {
   const appointmentId = toNumber(id);
   return db.transaction(() => {
@@ -2262,8 +2283,21 @@ function updateAppointment(id, updates) {
     // Only creation was ever guarded, so rescheduling onto an occupied slot
     // always succeeded. Re-check whenever the booking moves, and only while it
     // still occupies time — cancelling something must never be blocked.
-    const movesSlot = ['appointment_date', 'appointment_time', 'duration', 'provider_id'].some(
-      (key) => Object.prototype.hasOwnProperty.call(updates, key)
+    //
+    // "Moves" means a slot value actually changed, not merely that the caller
+    // mentioned it. Every screen in this app posts the whole appointment back
+    // when it changes anything about it — marking one complete sent the entire
+    // row with `status: 'completed'` on top — so treating a field's presence as
+    // a move re-ran the conflict check on a booking that had not shifted by a
+    // minute. Overlapping bookings are deliberate and supported at creation
+    // (two chairs, a hygienist alongside a dentist), so the check duly found
+    // the *other* appointment sitting in that slot and threw. The result was an
+    // appointment that could be created but never completed, cancelled or
+    // edited again, and the front desk saw only "Nothing was changed".
+    const movesSlot = SLOT_FIELDS.some(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(updates, key) &&
+        !sameSlotValue(updates[key], existing[key])
     );
     if (
       movesSlot &&

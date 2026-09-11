@@ -68,7 +68,12 @@ function CompleteAppointmentDialog({ open, appointment, patientName, onClose, on
     setSaving(true);
     setError('');
     try {
-      await updateAppointmentAsync(appointment.id, { ...appointment, status: 'completed' });
+      // Just the status. Posting the whole appointment back writes every
+      // other column too, from whatever copy of the row this screen happened
+      // to be holding — so a note added on the tablet a moment ago would be
+      // overwritten with the stale value by someone completing the
+      // appointment at the front desk.
+      await updateAppointmentAsync(appointment.id, { status: 'completed' });
       // Recall is driven off last_visit; every completion route must stamp it.
       updatePatient(appointment.patient_id, { last_visit: appointment.appointment_date });
 
