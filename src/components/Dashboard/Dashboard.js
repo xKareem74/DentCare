@@ -4,7 +4,6 @@ import { currencySymbol } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   Card,
@@ -38,7 +37,7 @@ import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import { useNavigate } from 'react-router-dom';
 import { format, parseISO, isValid, isToday, startOfWeek, endOfWeek } from 'date-fns';
 import { motion } from 'framer-motion';
-import { gradients, colors, animations } from '../../theme';
+import { colors, animations } from '../../theme';
 import {
   getTodayAppointmentCountAsync,
   getPendingBillingTotalAsync,
@@ -65,6 +64,7 @@ import ActivityFeed from './ActivityFeed';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import AppointmentActions from '../Appointments/AppointmentActions';
 import MedicalAlertChip from '../Common/MedicalAlertChip';
+import PatientAvatar from '../Common/PatientAvatar';
 import ProviderChip from '../Appointments/ProviderChip';
 import RemindDialog from '../Appointments/RemindDialog';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -781,24 +781,7 @@ function Dashboard() {
                               alignItems="center"
                               sx={{ minWidth: 0, flex: 1 }}
                             >
-                              <Avatar
-                                sx={{
-                                  width: 38,
-                                  height: 38,
-                                  background: isAptToday
-                                    ? gradients.primary
-                                    : isDark
-                                      ? colors.neutral[700]
-                                      : colors.neutral[200],
-                                  color: isAptToday ? 'white' : colors.neutral[600],
-                                  fontSize: 13,
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {patient
-                                  ? `${patient.first_name?.[0] || '?'}${patient.last_name?.[0] || ''}`
-                                  : '?'}
-                              </Avatar>
+                              <PatientAvatar size={38} iconSize={20} />
                               <Box sx={{ minWidth: 0 }}>
                                 <Stack direction="row" spacing={1} alignItems="center">
                                   <Typography variant="body2" fontWeight={600} noWrap>

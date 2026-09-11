@@ -13,7 +13,6 @@ import {
   insurerOutstanding as insurerOutstandingFor,
 } from '../../../public/billing-math';
 import {
-  Avatar,
   Box,
   Pagination,
   Button,
@@ -74,6 +73,7 @@ import { useDataSync } from '../../hooks/useDataSync';
 import { useAuth } from '../../contexts/AuthContext';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import DateField from '../Common/DateField';
+import PatientAvatar from '../Common/PatientAvatar';
 
 const containerVariants = animations.container;
 const itemVariants = animations.item;
@@ -812,11 +812,6 @@ function GlobalBilling() {
                           const styles = getStatusStyles(item.status, overdue);
                           const label = overdue ? 'overdue' : item.status;
                           const remaining = outstandingFor(item);
-                          const initials = (item.patient_name || '?')
-                            .split(' ')
-                            .map((n) => n[0])
-                            .join('')
-                            .slice(0, 2);
 
                           return (
                             <TableRow
@@ -840,16 +835,7 @@ function GlobalBilling() {
                               </TableCell>
                               <TableCell>
                                 <Stack direction="row" spacing={1} alignItems="center">
-                                  <Avatar
-                                    sx={{
-                                      width: 28,
-                                      height: 28,
-                                      bgcolor: 'info.main',
-                                      fontSize: 11,
-                                    }}
-                                  >
-                                    {initials}
-                                  </Avatar>
+                                  <PatientAvatar size={28} iconSize={16} />
                                   <Box>
                                     <Button
                                       size="small"

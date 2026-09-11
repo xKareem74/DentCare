@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Avatar,
   Box,
   Collapse,
   Button,
@@ -40,6 +39,7 @@ import {
   toggleAppointmentConfirmedAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
+import PatientAvatar from '../Common/PatientAvatar';
 
 /**
  * The day's chasing list.
@@ -258,7 +258,6 @@ function ToConfirm() {
         <AnimatePresence initial={false}>
           {outstanding.map((row) => {
             const attempt = describeAttempt(row);
-            const initials = `${row.first_name?.[0] || '?'}${row.last_name?.[0] || ''}`;
             const chased = row.attempts > 0;
 
             return (
@@ -298,9 +297,7 @@ function ToConfirm() {
                       >
                         {formatTime(row.appointment_time)}
                       </Typography>
-                      <Avatar sx={{ width: 38, height: 38, bgcolor: 'primary.main', fontSize: 14 }}>
-                        {initials}
-                      </Avatar>
+                      <PatientAvatar size={38} iconSize={20} />
                       <Box sx={{ minWidth: 0 }}>
                         <Stack direction="row" spacing={1} alignItems="center">
                           <Typography

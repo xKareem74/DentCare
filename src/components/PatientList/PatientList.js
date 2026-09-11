@@ -5,7 +5,6 @@ import { usePatientTags } from '../../hooks/usePatientTags';
 import {
   Alert,
   Autocomplete,
-  Avatar,
   Box,
   Button,
   Card,
@@ -31,7 +30,6 @@ import {
   IconButton,
   useTheme,
 } from '@mui/material';
-import PersonIcon from '@mui/icons-material/Person';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import SearchIcon from '@mui/icons-material/Search';
@@ -70,6 +68,7 @@ import {
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { TableSkeleton } from '../Common/Skeleton';
+import PatientAvatar from '../Common/PatientAvatar';
 import EmptyState from '../Common/EmptyState';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import PatientImportDialog from './PatientImportDialog';
@@ -113,16 +112,6 @@ const initialForm = {
 };
 
 const ITEMS_PER_PAGE_OPTIONS = [25, 50, 100];
-
-// A person mark. Patient photographs are not something this clinic collects,
-// so there is no image to fetch and nothing to fall back to initials for.
-function PatientAvatar({ sx = {} }) {
-  return (
-    <Avatar sx={sx}>
-      <PersonIcon sx={{ fontSize: 20 }} />
-    </Avatar>
-  );
-}
 
 function PatientList() {
   // The clinic's tag list, read from the database so it is the same list on
@@ -906,20 +895,10 @@ function PatientList() {
                         },
                       }}
                     >
-                      <PatientAvatar
-                        patient={patient}
-                        sx={{
-                          width: 40,
-                          height: 40,
-                          // Neutral, like the cards: a colour per patient
-                          // classified nothing and made the grid noisy.
-                          bgcolor: 'action.hover',
-                          color: 'text.secondary',
-                          fontSize: 14,
-                          fontWeight: 600,
-                          mb: 0.75,
-                        }}
-                      />
+                      {/* The neutral styling lives in PatientAvatar now. The
+                          `patient` this used to be handed was never read: the
+                          mark is the same for everyone. */}
+                      <PatientAvatar size={40} sx={{ mb: 0.75 }} />
                       <Typography
                         variant="body2"
                         fontWeight={600}

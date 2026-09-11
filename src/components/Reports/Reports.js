@@ -22,7 +22,6 @@ import {
   insurerCollected as insurerCollectedFor,
 } from '../../../public/billing-math';
 import {
-  Avatar,
   Box,
   Button,
   Card,
@@ -81,6 +80,7 @@ import {
 import ChartCard from './ChartCard';
 import { useDataSync } from '../../hooks/useDataSync';
 import DateField from '../Common/DateField';
+import PatientAvatar from '../Common/PatientAvatar';
 
 // Date range presets
 const METHOD_LABELS = {
@@ -1178,17 +1178,7 @@ function Reports() {
                                 <TableRow key={index}>
                                   <TableCell>
                                     <Stack direction="row" spacing={1.5} alignItems="center">
-                                      <Avatar
-                                        sx={{
-                                          width: 32,
-                                          height: 32,
-                                          bgcolor: 'error.main',
-                                          fontSize: 11,
-                                          fontWeight: 600,
-                                        }}
-                                      >
-                                        {patient.initials}
-                                      </Avatar>
+                                      <PatientAvatar size={32} iconSize={18} />
                                       <Typography variant="body2" fontWeight={600}>
                                         {patient.name}
                                       </Typography>

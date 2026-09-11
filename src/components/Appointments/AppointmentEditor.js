@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   Alert,
   Autocomplete,
-  Avatar,
   Box,
   Button,
   Checkbox,
@@ -56,6 +55,7 @@ import { procedureCategories } from '../../data/procedures';
 import { useDataSync } from '../../hooks/useDataSync';
 import TimeSlotGrid, { getTimeLabel } from '../Common/TimeSlotGrid';
 import DateField from '../Common/DateField';
+import PatientAvatar from '../Common/PatientAvatar';
 
 // Section header component
 const SectionHeader = ({ icon: Icon, label }) => (
@@ -608,12 +608,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                   renderOption={(props, option) => (
                     <Box component="li" {...props} key={option.id}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
-                        <Avatar
-                          sx={{ width: 32, height: 32, bgcolor: 'primary.main', fontSize: 13 }}
-                        >
-                          {option.first_name?.[0] || '?'}
-                          {option.last_name?.[0] || ''}
-                        </Avatar>
+                        <PatientAvatar size={32} iconSize={18} />
                         <Box>
                           <Typography variant="body2" fontWeight={500}>
                             {option.first_name} {option.last_name}

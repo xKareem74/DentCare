@@ -4,7 +4,6 @@ import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
-  Avatar,
   Box,
   Button,
   Card,
@@ -58,6 +57,7 @@ import DateRangeIcon from '@mui/icons-material/DateRange';
 import CalendarView from './CalendarView';
 import WeekView from './WeekView';
 import DateField from '../Common/DateField';
+import PatientAvatar from '../Common/PatientAvatar';
 
 // Format 24-hour time (HH:MM) to 12-hour format with AM/PM
 const formatTime = (time24) => {
@@ -707,20 +707,11 @@ function Appointments() {
                                 alignItems="center"
                                 sx={{ minWidth: 0, flex: 1 }}
                               >
-                                <Avatar
-                                  sx={{
-                                    width: 38,
-                                    height: 38,
-                                    bgcolor: procColor,
-                                    fontSize: 13,
-                                    fontWeight: 700,
-                                    boxShadow: `0 2px 8px ${procColor}30`,
-                                  }}
-                                >
-                                  {patient
-                                    ? `${patient.first_name?.[0] || '?'}${patient.last_name?.[0] || ''}`
-                                    : '?'}
-                                </Avatar>
+                                {/* The procedure colour still reads on this
+                                    card: it runs down the left edge and tints
+                                    the procedure chip. It does not need to be
+                                    on the person as well. */}
+                                <PatientAvatar size={38} iconSize={20} />
                                 <Box sx={{ minWidth: 0 }}>
                                   <Typography
                                     variant="subtitle2"

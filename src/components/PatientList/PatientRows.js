@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Avatar,
   Box,
   Card,
   Checkbox,
@@ -21,7 +20,6 @@ import {
   TableSortLabel,
   Typography,
 } from '@mui/material';
-import PersonIcon from '@mui/icons-material/Person';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ArchiveIcon from '@mui/icons-material/Archive';
@@ -32,6 +30,7 @@ import PrintIcon from '@mui/icons-material/Print';
 import EventIcon from '@mui/icons-material/Event';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { formatCurrency } from '../../utils/currency';
+import PatientAvatar from '../Common/PatientAvatar';
 
 /**
  * The patient list, as rows.
@@ -195,18 +194,7 @@ function PatientRows({
 
                   <TableCell>
                     <Stack direction="row" spacing={1.5} alignItems="center">
-                      <Avatar
-                        sx={{
-                          width: 32,
-                          height: 32,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          bgcolor: 'action.hover',
-                          color: 'text.secondary',
-                        }}
-                      >
-                        <PersonIcon sx={{ fontSize: 18 }} />
-                      </Avatar>
+                      <PatientAvatar size={32} iconSize={18} />
                       <Box sx={{ minWidth: 0 }}>
                         <Typography variant="body2" fontWeight={600} noWrap>
                           {patient.first_name} {patient.last_name}

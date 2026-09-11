@@ -1,15 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Avatar,
-  Box,
-  Button,
-  Chip,
-  IconButton,
-  Paper,
-  Stack,
-  Tooltip,
-  Typography,
-} from '@mui/material';
+import { Box, Button, Chip, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import EventSeatIcon from '@mui/icons-material/EventSeat';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
@@ -26,6 +16,7 @@ import EmptyState from '../Common/EmptyState';
 import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import { getWaitingRoomAsync, setAppointmentArrivalAsync } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
+import PatientAvatar from '../Common/PatientAvatar';
 
 /**
  * Who is here, right now.
@@ -162,7 +153,6 @@ function WaitingRoom() {
     const seatedFor = minutesSince(apt.seated_at, now);
     const overdue = columnKey === 'waiting' && waited >= LONG_WAIT_MINUTES;
     const name = `${apt.first_name || ''} ${apt.last_name || ''}`.trim() || 'Unknown patient';
-    const initials = `${apt.first_name?.[0] || ''}${apt.last_name?.[0] || ''}`.toUpperCase() || '?';
     const subtitle = [
       to12h(apt.appointment_time),
       apt.procedure_name || apt.type,
@@ -192,9 +182,7 @@ function WaitingRoom() {
           }}
         >
           <Stack direction="row" spacing={1.25} alignItems="flex-start">
-            <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', fontSize: 14 }}>
-              {initials}
-            </Avatar>
+            <PatientAvatar size={36} />
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography
                 variant="subtitle2"
