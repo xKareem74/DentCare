@@ -172,6 +172,17 @@ const DB_METHODS = {
   getPaymentsByPatient: R,
   getRevenueByDate: R,
   getRevenueTotal: R,
+  // The takings broken down by method and by payer, across the whole
+  // clinic. Gated like getInsurerTotals rather than left open like the
+  // reads above: those answer "what does this patient owe", which anyone
+  // at the desk needs, while this one is the clinic's own income and is
+  // only ever reached from Reports — a screen the receptionist role
+  // cannot open anyway.
+  //
+  // It was missing from this table entirely, and the table is
+  // fail-closed, so every call was refused with 403 and the payment
+  // breakdown on Reports had been quietly empty.
+  getPaymentBreakdown: perm('view_reports'),
   recordPayment: permW('manage_billing'),
   deletePayment: permW('manage_billing'),
   addBillingItem: permW('manage_billing'),

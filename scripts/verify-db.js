@@ -134,6 +134,19 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
   check("receptionist may not change someone else's", authorise(reception, 'changePassword', [1]).status, 403);
   check("admin may change someone else's password", authorise(admin, 'changePassword', [2]).ok, true);
 
+  // Every method the table permits has to actually exist on the module, or
+  // the channel resolves, passes authorisation, and then dies on
+  // `dbModule.thing is not a function` at the moment someone uses it. That is
+  // exactly how updatePatientImage shipped broken: the permission entry, the
+  // IPC handler and the preload binding were all present, and only the
+  // database function itself had been lost in a bad merge. Nothing else here
+  // touches it, so nothing else noticed.
+  const { DB_METHODS } = require('../public/db-permissions.js');
+  const missingFromModule = Object.keys(DB_METHODS).filter(
+    (m) => typeof db[m] !== 'function'
+  );
+  check('every permitted method exists on the module', missingFromModule, []);
+
   check('writes are flagged for broadcast', authorise(admin, 'addPatient').spec.write, true);
   check('reads are not flagged', Boolean(authorise(admin, 'getPatients').spec.write), false);
 
