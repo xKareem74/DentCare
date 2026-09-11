@@ -154,7 +154,11 @@ function LabRequests() {
   };
 
   const handlePrint = async (request) => {
-    printLabRequest(request, clinicInfo);
+    try {
+      await printLabRequest(request, clinicInfo);
+    } catch (error) {
+      console.error('Failed to print lab request:', error);
+    }
   };
 
   const handleDownloadPDF = async (request) => {

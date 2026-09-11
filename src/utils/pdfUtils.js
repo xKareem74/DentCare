@@ -1,4 +1,5 @@
 import { openExternal } from './printHtml';
+import { saveBlob } from './saveFile';
 import { pdfFileName, patientFullName } from './documentName';
 import { currencySymbol } from './currency';
 import html2canvas from 'html2canvas';
@@ -172,53 +173,6 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
   return doc;
 };
 
-// Blob.arrayBuffer() is the modern way and is missing on older mobile browsers,
-// which is exactly the audience reaching this app over the clinic wifi.
-const blobToArrayBuffer = (blob) => {
-  if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsArrayBuffer(blob);
-  });
-};
-
-/**
- * Hand a finished file to the user.
- *
- * In the desktop app this goes through a save dialog: Electron installs no
- * download handler, so the browser's anchor-and-blob trick had nothing to catch
- * it and the file was simply dropped. Over the network, on a phone, the anchor
- * is the right answer and does work — so both paths exist and the app picks.
- */
-export const saveBlob = async (blob, filename) => {
-  const ipc = typeof window !== 'undefined' && window.electronAPI?.saveFile;
-  if (ipc) {
-    const buffer = await blobToArrayBuffer(blob);
-    // btoa in chunks: spreading a large array into String.fromCharCode blows
-    // the call stack on anything the size of a real document.
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 8192) {
-      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-    }
-    return window.electronAPI.saveFile({ filename, data: btoa(binary) });
-  }
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  // Revoking on the next line cancelled the download before it began: the click
-  // starts the save asynchronously and the URL has to outlive it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return { saved: true };
-};
-
 /**
  * Download an invoice PDF for a patient.
  */
@@ -320,6 +274,62 @@ const renderPDFInMain = async (htmlContent, options = {}) => {
 };
 
 /**
+ * Lay a printable document out where nobody can see it, and where it cannot
+ * touch anything else.
+ *
+ * This used to drop the whole sheet - `<head>`, `<style>` and all - into a
+ * `<div>` on the live page. A `<style>` inserted that way is not scoped to the
+ * div; it applies to the entire document. So for the few seconds a phone spent
+ * photographing a lab request, the sheet's own reset - `* { margin: 0; padding:
+ * 0 }`, a body width of 760px, a 13px base font - was running against the app
+ * itself, and the screen collapsed and then sprang back. That is the glitch
+ * people saw when they tapped Save as PDF over the clinic wifi.
+ *
+ * An iframe is a separate document, so the sheet's stylesheet reaches only the
+ * sheet. It also means `<html>` and `<body>` survive the parse, which the div
+ * threw away - so the template's own page width, padding and direction finally
+ * apply, and the PDF matches what the printer produces.
+ *
+ * @returns {Promise<{frame: HTMLIFrameElement, body: HTMLElement}>} the caller
+ *   owns the frame and must remove it.
+ */
+const renderOffscreen = async (htmlContent) => {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  // A4 at 96dpi. Real width matters: html2canvas measures the window it is
+  // rendering in, and a default 300px iframe would reflow the sheet to a
+  // column before photographing it.
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;border:0;width:794px;height:1123px';
+  document.body.appendChild(frame);
+
+  const doc = frame.contentDocument;
+  doc.open();
+  doc.write(htmlContent);
+  doc.close();
+
+  // A caller that hands over a body fragment rather than a whole document has
+  // no <html> for the parser to take the direction from.
+  const declaredDir = declaredDirection(htmlContent);
+  if (declaredDir && !doc.documentElement.getAttribute('dir')) {
+    doc.documentElement.setAttribute('dir', declaredDir);
+  }
+
+  // Give the layout, the webfonts and any embedded image a moment to settle;
+  // html2canvas photographs whatever is there when it is called.
+  await new Promise((resolve) => setTimeout(resolve, 150));
+
+  // Grow the frame to the whole sheet. html2canvas clips to the viewport of
+  // the document it is rendering, so a tall sheet in a one-page-high frame
+  // came out with its bottom half missing.
+  const body = doc.body;
+  const height = Math.max(body.scrollHeight, doc.documentElement.scrollHeight, 1123);
+  frame.style.height = `${height}px`;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  return { frame, body };
+};
+
+/**
  * The fallback: photograph the page and slice it into A4 pieces.
  *
  * Kept for the browser build, where main is not there to do it properly. It is
@@ -327,26 +337,10 @@ const renderPDFInMain = async (htmlContent, options = {}) => {
  * choice anywhere main is available.
  */
 const generatePDFFromCanvas = async (htmlContent, _filename = 'document.pdf') => {
-  // Create a temporary container
-  const container = document.createElement('div');
-  container.innerHTML = htmlContent;
-
-  const declaredDir = declaredDirection(htmlContent);
-  if (declaredDir) container.setAttribute('dir', declaredDir);
-
-  container.style.cssText = `
-    position: absolute;
-    left: -9999px;
-    width: 794px;
-    padding: 40px;
-    background: white;
-    font-family: 'Segoe UI', Arial, sans-serif;
-  `;
-  document.body.appendChild(container);
+  const { frame, body } = await renderOffscreen(htmlContent);
 
   try {
-    // Convert to canvas
-    const canvas = await html2canvas(container, {
+    const canvas = await html2canvas(body, {
       scale: 2,
       useCORS: true,
       logging: false,
@@ -398,11 +392,9 @@ const generatePDFFromCanvas = async (htmlContent, _filename = 'document.pdf') =>
       heightLeft -= pageHeight;
     }
 
-    document.body.removeChild(container);
     return pdf.output('blob');
-  } catch (error) {
-    document.body.removeChild(container);
-    throw error;
+  } finally {
+    if (frame.parentNode) frame.parentNode.removeChild(frame);
   }
 };
 
@@ -449,3 +441,7 @@ export const savePDFAndShare = async (htmlContent, filename, shareMessage) => {
 
   return true;
 };
+
+// Saving moved to ./saveFile; re-exported so callers already reaching for it
+// here keep working.
+export { saveBlob };

@@ -108,7 +108,10 @@ function PatientLabRequests({ patientId, patientName }) {
   // patient's record the same work order could not be sent to the lab at all.
   const withPatient = (request) => ({ ...request, patient_name: patientName });
 
-  const handlePrint = (request) => printLabRequest(withPatient(request), clinicInfo);
+  const handlePrint = (request) =>
+    printLabRequest(withPatient(request), clinicInfo).catch((error) => {
+      console.error('Failed to print lab request:', error);
+    });
   const handleDownloadPDF = (request) => downloadLabRequestPDF(withPatient(request), clinicInfo);
   const handleWhatsApp = (request) => shareLabRequestToWhatsApp(withPatient(request), clinicInfo);
 

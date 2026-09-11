@@ -1,7 +1,7 @@
 import { format, parseISO, isValid } from 'date-fns';
 import { downloadPDF, shareToWhatsApp } from '../../utils/pdfUtils';
 import { toWhatsAppNumber } from '../../utils/appointmentMessages';
-import { escapeHtml } from '../../utils/printHtml';
+import { escapeHtml, printHtml } from '../../utils/printHtml';
 import { documentName, pdfFileName } from '../../utils/documentName';
 import { TOOTH_PATHS, TOOTH_LABEL_POSITIONS } from '../PatientDetail/toothPathData';
 
@@ -132,7 +132,7 @@ const renderLabels = (teeth, marked, y) =>
       const pos = labelPosFor(fdi);
       if (!pos) return '';
       const on = marked.has(String(fdi));
-      return `<text x="${pos.x}" y="${y}" text-anchor="middle" font-size="5.5" font-family="Segoe UI, Arial, sans-serif" font-weight="${
+      return `<text x="${pos.x}" y="${y}" text-anchor="middle" font-size="6.8" font-family="Segoe UI, Arial, sans-serif" font-weight="${
         on ? 800 : 600
       }" fill="${on ? INK : '#64748B'}">${fdi}</text>`;
     })
@@ -192,10 +192,10 @@ const buildShadeTable = (shadeMap) => {
     .map(
       ([tooth, zones]) => `
         <tr>
-          <td class="shade-tooth">${tooth}</td>
-          <td>${zones.cervical || '—'}</td>
-          <td>${zones.middle || '—'}</td>
-          <td>${zones.incisal || '—'}</td>
+          <td class="shade-tooth">${escapeHtml(tooth)}</td>
+          <td>${escapeHtml(zones.cervical || '—')}</td>
+          <td>${escapeHtml(zones.middle || '—')}</td>
+          <td>${escapeHtml(zones.incisal || '—')}</td>
         </tr>`
     )
     .join('');
@@ -229,29 +229,46 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
   const teeth = parseTeeth(request.teeth);
   const shadeMap = parseShadeMap(request.shade_map);
 
-  return `
-    <!DOCTYPE html>
-    <html>
+  const e = escapeHtml;
+  const title = documentName('Lab Request', request.patient_name);
+
+  // No indentation before the doctype. Anything at all in front of it - even a
+  // newline - drops the browser into quirks mode, where the box model changes
+  // under the whole sheet and the careful page-height budget below stops
+  // meaning anything.
+  return `<!DOCTYPE html>
+    <html lang="en">
     <head>
-      <title>${documentName('Lab Request', request.patient_name)}</title>
+      <meta charset="utf-8" />
+      <title>${title}</title>
       <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        /* A work order is one page. The lab reads it off a bench, and a second
+           sheet carrying the signature line - or worse, three shade rows - is
+           the half that gets lost. The margins live here rather than in the
+           body padding so that Chromium applies them per page: padding on the
+           body is content, and content is what overflows onto page two. */
+        @page { size: A4; margin: 10mm; }
+
         body {
           font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-          padding: 24px;
+          padding: 12px;
           max-width: 760px;
           margin: 0 auto;
           color: #1E293B;
           font-size: 13px;
           line-height: 1.5;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
         }
         .header {
           display: flex;
           justify-content: space-between;
           align-items: flex-start;
           border-bottom: 2px solid #1E293B;
-          padding-bottom: 12px;
-          margin-bottom: 20px;
+          padding-bottom: 10px;
+          margin-bottom: 14px;
         }
         .clinic-name { font-size: 20px; font-weight: 700; }
         .clinic-info { font-size: 11px; color: #64748B; margin-top: 2px; }
@@ -259,19 +276,19 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
                      letter-spacing: 1px; text-align: right; }
         .doc-meta { font-size: 11px; color: #64748B; text-align: right; margin-top: 4px; }
 
-        .section { margin-bottom: 18px; }
+        .section { margin-bottom: 12px; }
         .section-title {
           font-size: 10px; font-weight: 700; text-transform: uppercase;
           letter-spacing: 0.6px; color: #64748B;
-          border-bottom: 1px solid #E2E8F0; padding-bottom: 3px; margin-bottom: 8px;
+          border-bottom: 1px solid #E2E8F0; padding-bottom: 2px; margin-bottom: 6px;
         }
         .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         .work-banner {
           display: flex; justify-content: space-between; align-items: flex-end;
           border: 1px solid #1E293B; border-radius: 6px;
-          padding: 12px 16px; margin-bottom: 18px;
+          padding: 10px 16px; margin-bottom: 12px;
         }
-        .work-type { font-size: 24px; font-weight: 700; line-height: 1.15; }
+        .work-type { font-size: 21px; font-weight: 700; line-height: 1.15; }
         .work-sub { font-size: 12px; color: #475569; margin-top: 2px; }
         .due { text-align: right; }
         .due-date { font-size: 16px; font-weight: 700; }
@@ -287,7 +304,7 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
           -webkit-print-color-adjust: exact; print-color-adjust: exact;
         }
         .chart-svg {
-          width: 100%; max-height: 250px; display: block;
+          width: 100%; max-height: 185px; display: block;
           -webkit-print-color-adjust: exact; print-color-adjust: exact;
         }
         .chart-key { text-align: center; font-size: 10px; color: #64748B; margin-top: 2px; }
@@ -302,7 +319,7 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
 
         .shade-table, .spec-table { width: 100%; border-collapse: collapse; }
         .shade-table th, .shade-table td, .spec-table td {
-          border: 1px solid #E2E8F0; padding: 6px 8px; text-align: left; font-size: 12px;
+          border: 1px solid #E2E8F0; padding: 4px 8px; text-align: left; font-size: 12px;
         }
         .shade-table th {
           background: #F8FAFC; font-size: 10px; text-transform: uppercase;
@@ -312,21 +329,33 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
         .shade-tooth { font-weight: 700; width: 70px; }
 
         .instructions-box {
-          border: 1px solid #E2E8F0; border-radius: 6px; padding: 10px; min-height: 60px;
+          border: 1px solid #E2E8F0; border-radius: 6px; padding: 10px; min-height: 46px;
         }
         /* One block per typed line - see instructionLines. */
         .instructions-box div { min-height: 1em; }
         .signature-section {
-          margin-top: 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px;
+          margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px;
         }
         .signature-line { border-top: 1px solid #1E293B; padding-top: 6px; text-align: center; }
         .signature-label { font-size: 10px; color: #64748B; }
         .footer {
-          margin-top: 24px; text-align: center; font-size: 10px; color: #64748B;
-          border-top: 1px solid #E2E8F0; padding-top: 10px;
+          margin-top: 14px; text-align: center; font-size: 10px; color: #64748B;
+          border-top: 1px solid #E2E8F0; padding-top: 8px;
         }
+
+        /* An order with a dozen shaded teeth genuinely does run to a
+           second page. When it does it should break between rows, not through
+           the middle of the arch or halfway down the signature line - and a
+           heading should never be the last thing on a page. */
+        .work-banner, .chart-wrap, .signature-section, .footer, tr {
+          break-inside: avoid; page-break-inside: avoid;
+        }
+        .section-title { break-after: avoid; page-break-after: avoid; }
+
         @media print {
-          body { padding: 0; }
+          /* The page margin is @page's job now; body padding on top of it is
+             what pushed the footer over the edge. */
+          body { padding: 0; max-width: none; }
           .no-print { display: none; }
         }
       </style>
@@ -334,17 +363,17 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
     <body>
       <div class="header">
         <div>
-          <div class="clinic-name">${clinicInfo.name || clinicInfo.clinicName || 'Dental Clinic'}</div>
+          <div class="clinic-name">${e(clinicInfo.name || clinicInfo.clinicName || 'Dental Clinic')}</div>
           <div class="clinic-info">
-            ${clinicInfo.address ? `${clinicInfo.address} · ` : ''}
-            ${clinicInfo.phone ? `${clinicInfo.phone}` : ''}
-            ${clinicInfo.email ? ` · ${clinicInfo.email}` : ''}
+            ${clinicInfo.address ? `${e(clinicInfo.address)} · ` : ''}
+            ${clinicInfo.phone ? `${e(clinicInfo.phone)}` : ''}
+            ${clinicInfo.email ? ` · ${e(clinicInfo.email)}` : ''}
           </div>
         </div>
         <div>
           <div class="doc-title">Laboratory Work Order</div>
           <div class="doc-meta">
-            No. ${request.id || '—'} · ${format(new Date(), 'd MMM yyyy')}
+            No. ${e(request.id || '—')} · ${format(new Date(), 'd MMM yyyy')}
           </div>
         </div>
       </div>
@@ -352,23 +381,23 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
       <div class="section cols">
         <div>
           <div class="section-title">Patient</div>
-          <div class="field-value headline">${request.patient_name || '—'}</div>
+          <div class="field-value headline" dir="auto">${e(request.patient_name || '—')}</div>
           ${request.dob ? `<div class="clinic-info">DOB ${formatDate(request.dob)}</div>` : ''}
         </div>
         <div>
           <div class="section-title">Laboratory</div>
-          <div class="field-value headline">${request.lab_name || '—'}</div>
-          ${request.lab_phone ? `<div class="clinic-info">${request.lab_phone}</div>` : ''}
+          <div class="field-value headline" dir="auto">${e(request.lab_name || '—')}</div>
+          ${request.lab_phone ? `<div class="clinic-info"><bdi>${e(request.lab_phone)}</bdi></div>` : ''}
         </div>
       </div>
 
       <div class="work-banner">
         <div>
           <div class="field-label">The work</div>
-          <div class="work-type">${request.request_type || '—'}</div>
-          <div class="work-sub">
-            ${request.material || 'Material not specified'}${
-              request.shade ? ` · shade ${request.shade}` : ''
+          <div class="work-type" dir="auto">${e(request.request_type || '—')}</div>
+          <div class="work-sub" dir="auto">
+            ${e(request.material || 'Material not specified')}${
+              request.shade ? ` · shade ${e(request.shade)}` : ''
             }
           </div>
         </div>
@@ -384,7 +413,7 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
       <div class="section">
         <div class="section-title">Teeth</div>
         ${buildToothChart(teeth)}
-        <div class="teeth-list"><strong>${teeth.join(', ')}</strong></div>
+        <div class="teeth-list"><strong>${e(teeth.join(', '))}</strong></div>
       </div>`
           : ''
       }
@@ -404,7 +433,7 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
             <div class="signature-label">Dentist</div>
           </div>
           <div style="text-align:center; margin-top:6px; font-size:11px;">
-            ${clinicInfo.doctorName || ''}
+            ${e(clinicInfo.doctorName || '')}
           </div>
         </div>
         <div>
@@ -423,39 +452,26 @@ export const generateLabRequestHTML = (request, clinicInfo = {}) => {
   `;
 };
 
-// Print lab request using hidden iframe (avoids popup blockers)
-export const printLabRequest = (request, clinicInfo = {}) => {
-  const previousFocus = document.activeElement;
-  const html = generateLabRequestHTML(request, clinicInfo);
-
-  // Create hidden iframe for printing
-  const printFrame = document.createElement('iframe');
-  printFrame.style.cssText = 'position:absolute;width:0;height:0;border:none;left:-9999px';
-  document.body.appendChild(printFrame);
-
-  const doc = printFrame.contentWindow.document;
-  doc.open();
-  doc.write(html);
-  doc.close();
-
-  setTimeout(() => {
-    try {
-      printFrame.contentWindow.focus();
-      printFrame.contentWindow.print();
-    } catch (e) {
-      console.error('Print failed:', e);
-    }
-    setTimeout(() => {
-      if (document.body.contains(printFrame)) {
-        document.body.removeChild(printFrame);
-      }
-      // Restore focus after printing
-      if (previousFocus && previousFocus.focus) {
-        previousFocus.focus();
-      }
-    }, 1000);
-  }, 300);
-};
+/**
+ * Print a lab request.
+ *
+ * This used to build its own hidden iframe and call print() on it. Two things
+ * were wrong with that. In the packaged desktop app the renderer is not
+ * allowed to drive a print job at all, which is why main grew a print handler
+ * that every other document in the app already goes through. And in the
+ * browser build on a tablet, Chromium takes the filename it offers under "Save
+ * as PDF" from the *top* document's title, not the frame's - so the sheet
+ * saved as "DentCare - Clinic System", or on iOS as nothing at all.
+ *
+ * printHtml handles both: main prints it on the desktop, and in the browser it
+ * prints from a frame with the document's own name in front of the dialog.
+ *
+ * @returns {Promise<{success: boolean, failureReason?: string}>}
+ */
+export const printLabRequest = (request, clinicInfo = {}) =>
+  printHtml(generateLabRequestHTML(request, clinicInfo), {
+    filename: documentName('Lab Request', request.patient_name),
+  });
 
 // Download lab request as PDF
 export const downloadLabRequestPDF = async (request, clinicInfo = {}) => {
