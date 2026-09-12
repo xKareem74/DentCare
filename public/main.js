@@ -500,10 +500,6 @@ function handleWrite(channel, handler) {
 const NETWORK_PORT = 3000;
 let networkServerRunning = false;
 let networkServerError = null;
-// Whether the network server got a certificate, and which one. Reported to the
-// Settings screen so it can say what staff will actually see.
-let networkSecure = false;
-let networkFingerprint = null;
 
 function lanAddresses() {
   const interfaces = require('os').networkInterfaces();
@@ -524,12 +520,6 @@ ipcMain.handle('get-network-info', () => ({
   error: networkServerError,
   port: NETWORK_PORT,
   addresses: lanAddresses(),
-  // Whether the connection is encrypted, and the fingerprint a browser will
-  // show for it. The Settings screen needs both: one to say what staff are
-  // getting, the other so they can check the machine they are accepting really
-  // is this one.
-  secure: networkSecure,
-  fingerprint: networkFingerprint,
 }));
 
 // Read counterpart to handleWrite; every db-* read is registered through it.
@@ -2397,22 +2387,13 @@ app.whenReady().then(() => {
         }
       };
 
-      // The clinic's own certificate, issued on first run and reissued if the
-      // router hands this machine a new address. Null means one could not be
-      // made, and the server falls back to plain HTTP rather than to nothing.
-      const { ensureCertificate } = require('./certificate.js');
-      const tls = ensureCertificate(app.getPath('userData'), log);
-      networkFingerprint = tls ? tls.fingerprint : null;
-
-      const result = startServer(dbModule, NETWORK_PORT, onWrite, log, tls);
+      const result = startServer(dbModule, NETWORK_PORT, onWrite, log);
       broadcast = result.broadcast;
       networkServerRunning = true;
-      networkSecure = result.secure;
 
       // Log the LAN URL for the user
-      const scheme = result.secure ? 'https' : 'http';
       for (const { address } of lanAddresses()) {
-        log('info', `Network server started at ${scheme}://${address}:${NETWORK_PORT}`);
+        log('info', `Network server started at http://${address}:${NETWORK_PORT}`);
       }
     } catch (err) {
       networkServerError = err.message;

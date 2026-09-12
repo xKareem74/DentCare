@@ -6,20 +6,21 @@
  * the IPC path via db-permissions.js, so both transports enforce the same
  * rules.
  *
- * Transport: HTTPS, using a certificate DentCare issues for itself — see
- * certificate.js. There is no certificate authority on a clinic LAN to ask for
- * a real one, so the connection is encrypted but the machine's identity cannot
- * be vouched for: each device shows a warning once, and whoever accepts it
- * checks the fingerprint shown in Settings.
+ * Transport note: this speaks plain HTTP, deliberately. Sign-in details and
+ * patient records are readable by anything able to watch the network, so it
+ * belongs on a clinic's own private LAN and nowhere else. The Settings screen
+ * says so plainly, where the feature is switched on.
  *
- * It falls back to plain HTTP only if a certificate cannot be produced at all.
- * A clinic with no network is worse than one with an unencrypted network it has
- * been told about — and the Settings screen says which it got.
+ * Self-signed TLS was built and then removed. It did encrypt the traffic, but
+ * a certificate the machine signs for itself cannot prove who it is, so every
+ * device met a full-page "your connection is not private" warning that staff
+ * had to click through — which teaches precisely the wrong habit in a clinic.
+ * A certificate that avoids that needs a domain name and an authority, neither
+ * of which exists on a LAN.
  */
 
 const express = require('express');
 const http = require('http');
-const https = require('https');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
@@ -52,7 +53,7 @@ const DEFAULT_SESSION_MINUTES = 30;
  * @param {function} log - Optional logger (level, message)
  * @returns {object} { server, broadcast }
  */
-function startServer(dbModule, port = 3000, onWrite, log = () => {}, tls = null) {
+function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
   const app = express();
 
   // ----- sessions ---------------------------------------------------------
@@ -491,36 +492,21 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}, tls = null)
     res.sendFile(path.join(__dirname, 'index.html'));
   });
 
-  // Encrypted where possible, plain where not.
+  // Plain HTTP, on every interface.
   //
-  // The clinic LAN has no certificate authority to ask, so DentCare signs its
-  // own (see certificate.js). That protects the traffic, which is the whole
-  // point — sign-in details and patient records were crossing the network in
-  // the open. It cannot prove identity to a browser, so each device shows a
-  // warning once and someone accepts it against the fingerprint in Settings.
+  // This served HTTPS for one release, with a certificate the app signed for
+  // itself. It broke every device in the clinic: staff reach this from
+  // bookmarks and QR codes that say http://, and a plain request to a TLS
+  // socket does not fall back — it simply fails to connect. Nobody could get
+  // in, and the address on screen looked exactly as it always had.
   //
-  // If a certificate cannot be produced at all, the server still starts on
-  // plain HTTP: a clinic with no network access is a worse outcome than one
-  // with an unencrypted network it has been told about. `secure` travels back
-  // to the caller so the Settings screen can say which it got.
-  let server;
-  let secure = false;
-
-  if (tls && tls.cert && tls.key) {
-    try {
-      server = https.createServer({ cert: tls.cert, key: tls.key }, app);
-      secure = true;
-    } catch (err) {
-      log('error', `[Server] Certificate rejected, falling back to plain HTTP: ${err.message}`);
-      server = http.createServer(app);
-    }
-  } else {
-    log('warn', '[Server] No certificate available — serving plain HTTP');
-    server = http.createServer(app);
-  }
+  // Encryption on a LAN with no domain and no certificate authority costs more
+  // than it buys. The Settings screen says the connection is unencrypted so
+  // the trade-off is visible to whoever chooses the network.
+  const server = http.createServer(app);
 
   server.listen(port, '0.0.0.0', () => {
-    log('info', `[Server] Listening on port ${port} over ${secure ? 'https' : 'http'}`);
+    log('info', `[Server] Listening on port ${port}`);
   });
 
   // Without a listener here, a busy port raises an unhandled error in the main
@@ -539,7 +525,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}, tls = null)
     }
   });
 
-  return { server, broadcast, secure };
+  return { server, broadcast };
 }
 
 module.exports = { startServer };
