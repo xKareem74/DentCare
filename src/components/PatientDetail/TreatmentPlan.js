@@ -88,6 +88,22 @@ const statusConfig = {
 // Status order for auto-sorting (in_progress first, then pending, then completed/cancelled)
 const statusOrder = { in_progress: 0, pending: 1, completed: 2, cancelled: 3 };
 
+/**
+ * The date to print against a plan step.
+ *
+ * Work that has been done is dated by when it was done; work still to come is
+ * dated by when it is planned for. The printed plan used to show the planned
+ * date on every row, so a sheet handed to a patient said a crown was due in
+ * January when it had been fitted in March.
+ */
+export function planRowDate(step) {
+  const done = step.status === 'completed' || step.status === 'in_progress';
+  const value = (done && step.date_performed) || step.planned_date;
+  if (!value) return '-';
+  const parsed = parseISO(value);
+  return isValid(parsed) ? format(parsed, 'dd/MM/yyyy') : value;
+}
+
 // Per-tooth completion selector sub-component
 function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
   const [checkedTeeth, setCheckedTeeth] = React.useState(new Set());
@@ -165,7 +181,6 @@ function SortableStepItem({
   onComplete,
   onCancel,
   onAddNote,
-  formatDate,
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: step.id,
@@ -336,10 +351,12 @@ function SortableStepItem({
               sx={{ bgcolor: 'success.soft', color: 'success.dark', fontSize: 11, height: 22 }}
             />
           )}
-          {step.planned_date && (
+          {planRowDate(step) !== '-' && (
             <Chip
               icon={<EventIcon sx={{ fontSize: 12 }} />}
-              label={formatDate(step.planned_date)}
+              // Done on, or planned for — the same rule the printed plan uses,
+              // so the card and the sheet never disagree about a date.
+              label={planRowDate(step)}
               size="small"
               sx={{ fontSize: 11, height: 22 }}
               variant="outlined"
@@ -656,8 +673,24 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       return;
     }
 
-    // Single tooth or no teeth - complete normally
-    updateTreatmentPlan(step.id, { ...step, status: 'completed' });
+    // Single tooth or no teeth - complete normally.
+    //
+    // Pressing Complete is the moment the work was done, so that is the date
+    // it gets. Nothing used to set one: a planned step carries a planned_date
+    // and no date_performed, and completing it left that empty. The step then
+    // fell back to created_at — the day it was added to the plan — so a crown
+    // planned in January and fitted in March counted as January's production,
+    // and its charge reached billing with no service date at all.
+    //
+    // A date already on the step wins: work logged for a specific day, or a
+    // date corrected by hand, is not overwritten by when the button was
+    // pressed.
+    const performedOn = step.date_performed || format(new Date(), 'yyyy-MM-dd');
+    updateTreatmentPlan(step.id, {
+      ...step,
+      status: 'completed',
+      date_performed: performedOn,
+    });
 
     // Has this step already been charged for?
     //
@@ -676,7 +709,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'}${step.teeth ? ` (Teeth: ${step.teeth})` : ''}`,
         amount: step.cost,
         treatment_plan_id: step.id,
-        service_date: step.date_performed || null,
+        service_date: performedOn,
       });
     }
 
@@ -726,6 +759,13 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     const unitCost = teethList.length > 0 ? (parseFloat(step.cost) || 0) / teethList.length : 0;
     const billingAmount = unitCost * teethToComplete.length;
 
+    // The day these teeth were done. Same reasoning as completing a step
+    // outright, with one difference: a step done over several visits keeps the
+    // first date, because that is when the step started and each visit's charge
+    // is dated separately below.
+    const performedOn = step.date_performed || format(new Date(), 'yyyy-MM-dd');
+    const chargedOn = format(new Date(), 'yyyy-MM-dd');
+
     // Add billing for completed teeth.
     //
     // Several charges against one step is correct here, unlike completing a
@@ -736,7 +776,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'} (Teeth: ${teethToComplete.join(', ')})`,
         amount: billingAmount,
         treatment_plan_id: step.id,
-        service_date: step.date_performed || null,
+        service_date: chargedOn,
       });
     }
 
@@ -753,6 +793,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       ...step,
       teeth_status: JSON.stringify(newStatus),
       status: allDone ? 'completed' : 'in_progress',
+      date_performed: performedOn,
     });
 
     setTeethCompleteDialog({ open: false, step: null });
@@ -873,7 +914,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               <th>Procedure</th>
               <th>Teeth</th>
               <th>Status</th>
-              <th>Planned Date</th>
+              <th>Date</th>
               <th style="text-align: right;">Cost</th>
             </tr>
           </thead>
@@ -893,7 +934,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                     ${statusConfig[step.status]?.label || step.status}
                   </span>
                 </td>
-                <td>${step.planned_date ? format(parseISO(step.planned_date), 'dd/MM/yyyy') : '-'}</td>
+                <td>${planRowDate(step)}</td>
                 <td style="text-align: right;">${step.cost ? currencySymbol() + parseFloat(step.cost).toFixed(2) : '-'}</td>
               </tr>
             `
@@ -1126,7 +1167,6 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                           loadData();
                         }}
                         onAddNote={onAddNote}
-                        formatDate={formatDate}
                       />
                     );
                   })}
