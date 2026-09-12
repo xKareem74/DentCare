@@ -1,7 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { formatCurrency } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
-import { outstanding as outstandingFor } from '../../../public/billing-math';
+import {
+  outstanding as outstandingFor,
+  totalBilled as sumBilled,
+  totalCollected as sumCollected,
+  totalOutstanding as sumOutstanding,
+  totalInsurerCollected as sumInsurerCollected,
+  totalInsurerOutstanding as sumInsurerOutstanding,
+  round2,
+} from '../../../public/billing-math';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Box,
@@ -430,23 +438,38 @@ function YearlySummary({ months }) {
   const totalBilled = months.reduce((s, m) => s + m.billed, 0);
   const totalCollected = months.reduce((s, m) => s + m.collected, 0);
   const totalOutstanding = months.reduce((s, m) => s + m.outstanding, 0);
+  const insurerOwes = months.reduce((s, m) => s + m.insurerOutstanding, 0);
   const overallRate = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : 0;
 
   const stats = [
-    { label: 'Total Billed (12mo)', value: fmtAmt(totalBilled), color: '#4F46E5' },
-    { label: 'Total Collected', value: fmtAmt(totalCollected), color: '#059669' },
-    { label: 'Total Outstanding', value: fmtAmt(totalOutstanding), color: '#dc2626' },
+    { label: 'Total Billed (12mo)', value: fmtAmt(totalBilled), color: 'primary.main' },
+    { label: 'Total Collected', value: fmtAmt(totalCollected), color: 'success.main' },
+    { label: 'Patients Owe', value: fmtAmt(totalOutstanding), color: 'warning.dark' },
+    // Money an insurer owes is chased in a completely different way from money
+    // a patient owes — a claim to follow up rather than a person to ring — so
+    // it gets its own figure. It had none here at all: this screen added the
+    // two debts together under "Outstanding", which is how reception ends up
+    // chasing a patient for the insurer's share.
+    //
+    // Shown only when there is one, so a clinic that takes no insurance is not
+    // given a permanent zero to read past.
+    ...(insurerOwes > 0
+      ? [{ label: 'Insurers Owe', value: fmtAmt(insurerOwes), color: 'primary.main' }]
+      : []),
     {
       label: 'Collection Rate',
       value: `${overallRate}%`,
-      color: overallRate >= 80 ? '#059669' : overallRate >= 50 ? '#d97706' : '#dc2626',
+      color: overallRate >= 80 ? 'success.main' : overallRate >= 50 ? 'warning.dark' : 'error.main',
     },
   ];
 
   return (
     <Grid container spacing={2} sx={{ mb: 3 }}>
       {stats.map((s) => (
-        <Grid key={s.label} size={{ xs: 6, sm: 3 }}>
+        <Grid
+          key={s.label}
+          size={{ xs: 6, sm: stats.length > 4 ? 4 : 3, md: stats.length > 4 ? 2.4 : 3 }}
+        >
           <Card sx={{ borderRadius: 2 }}>
             <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
               <Typography
@@ -489,14 +512,22 @@ function MonthlyBreakdown({ items }) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const monthItems = map[key] || [];
-      const billed = monthItems.reduce((s, r) => s + parseFloat(r.amount || 0), 0);
-      const collected = monthItems.reduce((s, r) => s + parseFloat(r.paid_amount || 0), 0);
-      const outstanding = monthItems
-        .filter((r) => r.status !== 'paid')
-        .reduce(
-          (s, r) => s + Math.max(0, parseFloat(r.amount || 0) - parseFloat(r.paid_amount || 0)),
-          0
-        );
+      // The shared rules, not a seventh copy of the arithmetic.
+      //
+      // This screen worked the figures out itself and got three things wrong.
+      // `billed` summed the raw amount, so a discount was never taken off.
+      // `collected` summed paid_amount, which is the patient's money alone —
+      // so every penny an insurer paid was missing from the collection rate
+      // and from the bars. And `outstanding` subtracted the two, which counted
+      // the insurer's share as money the patient still owed.
+      //
+      // On an insured clinic that made this screen read low on takings and
+      // high on debt, every month, with no sign anything was wrong.
+      const billed = sumBilled(monthItems);
+      const fromPatients = sumCollected(monthItems);
+      const fromInsurers = sumInsurerCollected(monthItems);
+      const outstanding = sumOutstanding(monthItems);
+      const insurerOutstanding = sumInsurerOutstanding(monthItems);
 
       result.push({
         key,
@@ -504,8 +535,12 @@ function MonthlyBreakdown({ items }) {
         shortLabel: format(d, 'MMM yy'),
         items: monthItems,
         billed,
-        collected,
+        // Everything actually received, whoever it came from.
+        collected: round2(fromPatients + fromInsurers),
+        fromPatients,
+        fromInsurers,
         outstanding,
+        insurerOutstanding,
       });
     }
 

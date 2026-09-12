@@ -1658,6 +1658,21 @@ function Reports() {
                       <Typography variant="h5" fontWeight={700} color="error.main">
                         {formatCurrency(data.billingStats.totalOutstanding)}
                       </Typography>
+                      {/* What the insurers still owe, said out loud.
+                          The figure was computed and then shown only on the
+                          Monthly Summary tab, so on the screen most people read
+                          the only insurance number was "collected from
+                          insurance" — which reads zero until a claim is
+                          settled, and so looks like nothing is tracked at all.
+                          Kept out of the total above: that is what patients
+                          owe, and adding a claim to it is how reception ends up
+                          chasing the wrong person. */}
+                      {data.billingStats.insuranceOutstanding > 0 && (
+                        <Typography variant="caption" color="text.secondary">
+                          plus {formatCurrency(data.billingStats.insuranceOutstanding)} owed by
+                          insurers
+                        </Typography>
+                      )}
                     </Card>
                   </Grid>
                   <Grid size={{ xs: 6, md: 3 }}>
