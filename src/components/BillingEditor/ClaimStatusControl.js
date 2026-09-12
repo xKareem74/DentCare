@@ -17,7 +17,7 @@ import {
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import { format, parseISO, isValid } from 'date-fns';
 import { useStatusStyles } from '../../theme/statusTokens';
-import { currencySymbol } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
 import { updateClaimStatusAsync } from '../../services/database';
 
 /**
@@ -112,7 +112,7 @@ function ClaimStatusControl({ item, onChanged, disabled = false }) {
           size="small"
           icon={<HealthAndSafetyIcon />}
           label={`${labelFor(current)}${
-            !settled && outstanding > 0 ? ` · ${currencySymbol()}${outstanding.toFixed(2)}` : ''
+            !settled && outstanding > 0 ? ` · ${formatCurrency(outstanding)}` : ''
           }`}
           onClick={disabled ? undefined : openDialog}
           sx={{
@@ -133,8 +133,7 @@ function ClaimStatusControl({ item, onChanged, disabled = false }) {
             Insurance claim
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            {item.description} · insurer share {currencySymbol()}
-            {(item.insurance_portion || 0).toFixed(2)}
+            {item.description} · insurer share {formatCurrency(item.insurance_portion || 0)}
           </Typography>
         </DialogTitle>
 
@@ -179,7 +178,7 @@ function ClaimStatusControl({ item, onChanged, disabled = false }) {
                 }}
                 helperText={
                   status === 'paid'
-                    ? `Leave blank to record the full ${currencySymbol()}${(item.insurance_portion || 0).toFixed(2)}`
+                    ? `Leave blank to record the full ${formatCurrency(item.insurance_portion || 0)}`
                     : 'Fill in once the money arrives'
                 }
               />

@@ -2,16 +2,25 @@ import { openExternal } from './printHtml';
 import { saveBlob } from './saveFile';
 import { pdfFileName, patientFullName } from './documentName';
 import { currencySymbol } from './currency';
+import { invoiceTotals, netAmount } from '../../public/billing-math';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 
 /**
  * Generate a professional invoice PDF using jsPDF's text API.
+ *
+ * Totals come from the shared billing rules, not from arithmetic done here.
+ * This file used to work them out itself — summing the raw `amount` column and
+ * reading `paid_amount`, which is the patient's money alone — so a discounted
+ * or insured charge printed a balance that was wrong, and wrong by a different
+ * amount than the printed HTML invoice got for the same bill.
+ *
  * @param {object} patient
  * @param {Array}  billingItems
  * @param {object} clinicInfo
+ * @param {string} [invoiceNumber] the stored reference, when one was allocated
  */
-export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
+export const generateInvoicePDF = (patient, billingItems, clinicInfo, invoiceNumber = null) => {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = 210;
   const margin = 20;
@@ -37,6 +46,12 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
   doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
   doc.text('INVOICE', pageW - margin, 28, { align: 'right' });
+
+  if (invoiceNumber) {
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.text(invoiceNumber, pageW - margin, 33.5, { align: 'right' });
+  }
 
   // ── Invoice meta & Patient info ──────────────────────────
   doc.setTextColor(50, 50, 50);
@@ -98,20 +113,19 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
   // ── Table rows ───────────────────────────────────────────────
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(50, 50, 50);
-  let subtotal = 0;
-  let totalPaid = 0;
 
   billingItems.forEach((item, i) => {
     if (i % 2 === 0) {
       doc.setFillColor(250, 250, 255);
       doc.rect(margin, y - 3, contentW, 7, 'F');
     }
-    const amount = parseFloat(item.amount) || 0;
-    const paid = parseFloat(item.paid_amount) || (item.status === 'paid' ? amount : 0);
-    subtotal += amount;
-    totalPaid += paid;
+    // What the line is actually worth after any discount, so the rows add up
+    // to the Charges figure printed below them.
+    const amount = netAmount(item);
 
-    const dateStr = item.created_at ? item.created_at.split('T')[0] : '-';
+    // The day the work was done. `created_at` is when the row was typed in,
+    // which is a different date whenever a charge is entered late.
+    const dateStr = item.service_date || (item.created_at || '').split('T')[0] || '-';
     const statusLabel =
       item.status === 'paid' ? 'Paid' : item.status === 'partial' ? 'Partial' : 'Unpaid';
 
@@ -142,12 +156,19 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
   doc.line(pageW / 2, y, pageW - margin, y);
   y += 6;
 
-  const outstanding = subtotal - totalPaid;
+  const t = invoiceTotals(billingItems);
+  const hasSplit = t.discount > 0 || t.insurance > 0;
+
+  // Lines that do not apply are left off rather than printed as zero: a
+  // patient with no insurance should not be shown an insurance row.
   const totals = [
-    { label: 'Subtotal', value: subtotal },
-    { label: 'Paid', value: totalPaid },
-    { label: 'Balance Due', value: outstanding, bold: true },
-  ];
+    { label: 'Charges', value: t.charges },
+    t.discount > 0 && { label: 'Discount', value: -t.discount },
+    t.insurance > 0 && { label: 'Insurance covers', value: -t.insurance },
+    hasSplit && { label: 'Your share', value: t.patientShare },
+    t.paidByPatient > 0 && { label: 'Paid', value: -t.paidByPatient },
+    { label: 'Balance Due', value: t.due, bold: true },
+  ].filter(Boolean);
 
   totals.forEach(({ label, value, bold }) => {
     doc.setFont('helvetica', bold ? 'bold' : 'normal');
@@ -155,9 +176,26 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
     if (bold) doc.setTextColor(99, 102, 241);
     else doc.setTextColor(80, 80, 100);
     doc.text(label, pageW / 2 + 10, y);
-    doc.text(`${currencySymbol()}${value.toFixed(2)}`, pageW - margin, y, { align: 'right' });
+    const shown = `${value < 0 ? '- ' : ''}${currencySymbol()}${Math.abs(value).toFixed(2)}`;
+    doc.text(shown, pageW - margin, y, { align: 'right' });
     y += 7;
   });
+
+  // What the insurer still owes is stated separately and never added to the
+  // patient's balance — it is not theirs to pay.
+  if (t.insurerDue > 0) {
+    y += 2;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(120, 120, 140);
+    doc.text(
+      `${currencySymbol()}${t.insurerDue.toFixed(2)} is being claimed from your insurer and is not included above.`,
+      pageW - margin,
+      y,
+      { align: 'right' }
+    );
+    y += 6;
+  }
 
   // ── Footer ─────────────────────────────────────────────────
   doc.setFillColor(243, 244, 246);
@@ -175,9 +213,18 @@ export const generateInvoicePDF = (patient, billingItems, clinicInfo) => {
 
 /**
  * Download an invoice PDF for a patient.
+ *
+ * `invoiceNumber` is passed in rather than allocated here so that downloading
+ * and printing the same invoice produce the same reference — the caller asks
+ * for the number once and hands it to whichever format the user chose.
  */
-export const downloadInvoicePDF = async (patient, billingItems, clinicInfo) => {
-  const doc = generateInvoicePDF(patient, billingItems, clinicInfo);
+export const downloadInvoicePDF = async (
+  patient,
+  billingItems,
+  clinicInfo,
+  invoiceNumber = null
+) => {
+  const doc = generateInvoicePDF(patient, billingItems, clinicInfo, invoiceNumber);
   // Was named after the patient's database row and a UTC date, which is how
   // invoices ended up as a word and two numbers nobody could match to anyone.
   const filename = pdfFileName('Invoice', patientFullName(patient));

@@ -259,7 +259,7 @@ function PaymentPlanEditor({
   };
 
   const formatCurrency = (amount) => {
-    return `${currencySymbol()}${parseFloat(amount || 0).toFixed(2)}`;
+    return `${formatCurrency(parseFloat(amount || 0))}`;
   };
 
   const formatDate = (dateStr) => {
@@ -572,7 +572,7 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
     }
   };
 
-  const formatCurrency = (amount) => `${currencySymbol()}${parseFloat(amount || 0).toFixed(2)}`;
+  const formatCurrency = (amount) => `${formatCurrency(parseFloat(amount || 0))}`;
 
   const paidInstallments = installments.filter((i) => i.status === 'paid').length;
   const progress = plan.installments > 0 ? (paidInstallments / plan.installments) * 100 : 0;

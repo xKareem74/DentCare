@@ -20,6 +20,7 @@ import {
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import DateField from '../Common/DateField';
+import { validateAmount, validateDate } from '../../utils/validation';
 
 const CATEGORIES = [
   'Examination',
@@ -150,8 +151,52 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
     }));
   };
 
+  /**
+   * What is wrong with the figures, if anything.
+   *
+   * The only check before this was that the description was not blank and the
+   * amount was not empty. A negative charge saved. So did a 1,000 discount on a
+   * 100 charge — and because the shared rules floor a line at zero, that became
+   * a 0 charge that looked entirely deliberate, with nothing on screen having
+   * objected. Meanwhile validateAmount() sat in utils/validation.js with
+   * passing tests and no callers at all.
+   */
+  const errors = (() => {
+    const found = {};
+    const amountError = validateAmount(form.amount, {
+      required: true,
+      min: 0,
+      fieldName: 'Amount',
+    });
+    if (amountError) found.amount = amountError;
+
+    const net = parseFloat(form.amount || 0);
+    const discountError = validateAmount(form.discount, {
+      min: 0,
+      // Capped at the charge: a bigger discount cannot make the clinic owe the
+      // patient money, so it is a typo every time.
+      max: Number.isFinite(net) && net > 0 ? net : undefined,
+      fieldName: 'Discount',
+    });
+    if (discountError) found.discount = discountError;
+
+    const insuranceError = validateAmount(form.insurance_portion, {
+      min: 0,
+      max: Number.isFinite(netAmount) && netAmount > 0 ? netAmount : undefined,
+      fieldName: 'Insurance portion',
+    });
+    if (insuranceError) found.insurance_portion = insuranceError;
+
+    const dateError = validateDate(form.service_date, { fieldName: 'Date' });
+    if (dateError) found.service_date = dateError;
+
+    return found;
+  })();
+
+  const hasErrors = Object.keys(errors).length > 0;
+
   const handleSubmit = () => {
-    if (!form.description.trim() || !form.amount) return;
+    if (!form.description.trim() || hasErrors) return;
     onSave({
       ...form,
       amount: parseFloat(form.amount),
@@ -198,6 +243,8 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 type="number"
                 value={form.amount}
                 onChange={(e) => handleAmountChange(e.target.value)}
+                error={Boolean(errors.amount)}
+                helperText={errors.amount}
                 fullWidth
                 required
                 InputProps={{
@@ -233,7 +280,8 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 onChange={(e) => setForm({ ...form, service_date: e.target.value })}
                 fullWidth
                 InputLabelProps={{ shrink: true }}
-                helperText="The day the work was done"
+                error={Boolean(errors.service_date)}
+                helperText={errors.service_date || 'The day the work was done'}
               />
             </Grid>
             <Grid size={6}>
@@ -242,6 +290,8 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                 type="number"
                 value={form.discount}
                 onChange={(e) => handleDiscountChange(e.target.value)}
+                error={Boolean(errors.discount)}
+                helperText={errors.discount}
                 fullWidth
                 InputProps={{
                   startAdornment: (
@@ -314,6 +364,8 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
                   type="number"
                   value={form.insurance_portion}
                   onChange={(e) => handleInsuranceChange(e.target.value)}
+                  error={Boolean(errors.insurance_portion)}
+                  helperText={errors.insurance_portion}
                   fullWidth
                   InputProps={{
                     startAdornment: (
@@ -354,7 +406,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
         <Button
           variant="contained"
           onClick={handleSubmit}
-          disabled={!form.description.trim() || !form.amount}
+          disabled={!form.description.trim() || hasErrors}
         >
           {isEdit ? 'Save Changes' : 'Add Charge'}
         </Button>

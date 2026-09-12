@@ -1,13 +1,46 @@
-import { printHtml } from '../../utils/printHtml';
+import { printHtml, escapeHtml } from '../../utils/printHtml';
 import { documentName, patientFullName } from '../../utils/documentName';
 import { currencySymbol } from '../../utils/currency';
-import { format } from 'date-fns';
+import { issueDocumentNumberAsync } from '../../services/database';
+import { invoiceTotals, netAmount } from '../../../public/billing-math';
+import { format, parseISO, isValid } from 'date-fns';
 
 const defaultClinicInfo = {
   name: 'DentCare Clinic',
   address: '123 Main Street',
   phone: '555-0100',
   email: 'info@dentcare.com',
+};
+
+const money = (value) => `${currencySymbol()}${parseFloat(value || 0).toFixed(2)}`;
+
+/**
+ * The day the work was done, which is the date that belongs on an invoice
+ * line. This used to print `created_at` — the moment the row was typed in —
+ * so a charge entered a week late was invoiced against the wrong day.
+ */
+const lineDate = (item) => {
+  const raw = item.service_date || (item.created_at || '').split('T')[0];
+  if (!raw) return '—';
+  const parsed = parseISO(raw);
+  return isValid(parsed) ? format(parsed, 'd MMM yyyy') : raw;
+};
+
+/**
+ * One row of the totals block, or nothing when it does not apply.
+ *
+ * A patient with no insurance should not be shown a zero line for it, and a
+ * bill with no discount should not imply one was considered.
+ */
+const totalsRow = (label, value, options = {}) => {
+  if (options.omitWhenZero && Math.abs(value) < 0.005) return '';
+  const classes = ['totals-row', options.className].filter(Boolean).join(' ');
+  const sign = options.negative ? '− ' : '';
+  return `
+        <div class="${classes}">
+          <span>${escapeHtml(label)}</span>
+          <span>${sign}${money(value)}</span>
+        </div>`;
 };
 
 export const generateInvoiceHTML = (
@@ -18,13 +51,14 @@ export const generateInvoiceHTML = (
 ) => {
   const clinic = { ...defaultClinicInfo, ...clinicInfo };
   const today = format(new Date(), 'd MMMM yyyy');
-  const invNumber = invoiceNumber || `INV-${Date.now().toString().slice(-8)}`;
+  // No fallback number. A made-up one was worse than none: it looked like a
+  // reference the clinic could look up, and it could not.
+  const invNumber = invoiceNumber || null;
 
-  const total = billingItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
-  const paid = billingItems
-    .filter((item) => item.status === 'paid')
-    .reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
-  const due = total - paid;
+  // The same arithmetic the Billing screen uses. All of it used to live here,
+  // and disagreed with the screen on discounts, on insurance, and on any bill
+  // that was part paid — see invoiceTotals() for what that cost.
+  const t = invoiceTotals(billingItems);
 
   return `
     <!DOCTYPE html>
@@ -138,7 +172,10 @@ export const generateInvoiceHTML = (
           background: #ECFDF5;
           color: #059669;
         }
-        .status-pending {
+        .status-pending,
+        /* The app's own word for an untouched bill is "unpaid"; only
+           "pending" was styled, so every unpaid line printed unstyled. */
+        .status-unpaid {
           background: #FEF2F2;
           color: #dc2626;
         }
@@ -166,6 +203,15 @@ export const generateInvoiceHTML = (
         }
         .totals-row.due {
           color: #dc2626;
+        }
+        .claim-note {
+          clear: both;
+          margin-top: 16px;
+          padding: 12px 16px;
+          background: #EFF6FF;
+          border-left: 3px solid #4F46E5;
+          font-size: 13px;
+          color: #334155;
         }
         .footer {
           margin-top: 60px;
@@ -202,14 +248,14 @@ export const generateInvoiceHTML = (
     <body>
       <div class="header">
         <div class="clinic-info">
-          <h1>${clinic.name}</h1>
-          <p>${clinic.address}</p>
-          <p>Phone: ${clinic.phone}</p>
-          <p>Email: ${clinic.email}</p>
+          <h1>${escapeHtml(clinic.name)}</h1>
+          <p>${escapeHtml(clinic.address)}</p>
+          <p>Phone: ${escapeHtml(clinic.phone)}</p>
+          <p>Email: ${escapeHtml(clinic.email)}</p>
         </div>
         <div class="invoice-info">
           <h2>INVOICE</h2>
-          <p class="invoice-number">${invNumber}</p>
+          ${invNumber ? `<p class="invoice-number">${escapeHtml(invNumber)}</p>` : ''}
           <p>Date: ${today}</p>
         </div>
       </div>
@@ -217,14 +263,14 @@ export const generateInvoiceHTML = (
       <div class="parties">
         <div class="party">
           <h3>Bill To</h3>
-          <p><strong>${patient.first_name} ${patient.last_name}</strong></p>
-          ${patient.address ? `<p>${patient.address}</p>` : ''}
-          ${patient.phone ? `<p>Phone: ${patient.phone}</p>` : ''}
-          ${patient.email ? `<p>Email: ${patient.email}</p>` : ''}
+          <p><strong>${escapeHtml(patientFullName(patient))}</strong></p>
+          ${patient.address ? `<p>${escapeHtml(patient.address)}</p>` : ''}
+          ${patient.phone ? `<p>Phone: ${escapeHtml(patient.phone)}</p>` : ''}
+          ${patient.email ? `<p>Email: ${escapeHtml(patient.email)}</p>` : ''}
         </div>
         <div class="party">
           <h3>Patient ID</h3>
-          <p>#${patient.id}</p>
+          <p>${escapeHtml(patient.patient_code || `#${patient.id}`)}</p>
         </div>
       </div>
 
@@ -242,10 +288,10 @@ export const generateInvoiceHTML = (
             .map(
               (item) => `
             <tr>
-              <td>${item.description || 'Service'}</td>
-              <td>${item.created_at ? format(new Date(item.created_at), 'd MMM yyyy') : '-'}</td>
-              <td><span class="status-badge status-${item.status}">${item.status}</span></td>
-              <td>${currencySymbol()}${parseFloat(item.amount).toFixed(2)}</td>
+              <td>${escapeHtml(item.description || 'Service')}</td>
+              <td>${lineDate(item)}</td>
+              <td><span class="status-badge status-${escapeHtml(item.status || 'unpaid')}">${escapeHtml(item.status || 'unpaid')}</span></td>
+              <td>${money(netAmount(item))}</td>
             </tr>
           `
             )
@@ -254,38 +300,61 @@ export const generateInvoiceHTML = (
       </table>
 
       <div class="totals">
-        <div class="totals-row">
-          <span>Subtotal</span>
-          <span>${currencySymbol()}${total.toFixed(2)}</span>
-        </div>
-        <div class="totals-row">
-          <span>Paid</span>
-          <span>${currencySymbol()}${paid.toFixed(2)}</span>
-        </div>
-        <div class="totals-row total ${due > 0 ? 'due' : ''}">
-          <span>Amount Due</span>
-          <span>${currencySymbol()}${due.toFixed(2)}</span>
-        </div>
+        ${totalsRow('Charges', t.charges)}
+        ${totalsRow('Discount', t.discount, { omitWhenZero: true, negative: true })}
+        ${totalsRow('Insurance covers', t.insurance, { omitWhenZero: true, negative: true })}
+        ${totalsRow('Your share', t.patientShare, { omitWhenZero: t.insurance === 0 && t.discount === 0 })}
+        ${totalsRow('Paid', t.paidByPatient, { omitWhenZero: true, negative: true })}
+        ${totalsRow('Amount Due', t.due, { className: `total ${t.due > 0 ? 'due' : ''}` })}
       </div>
+
+      ${
+        t.insurerDue > 0
+          ? `<p class="claim-note">${money(t.insurerDue)} is being claimed from your insurer.
+             It is not included in the amount above and is not for you to pay.</p>`
+          : ''
+      }
 
       <div class="payment-info">
         <h4>Payment Information</h4>
-        <p>Please make payment at your next visit or contact us for payment options.</p>
-        <p>Thank you for choosing ${clinic.name}!</p>
+        <p>${
+          t.due > 0
+            ? 'Please make payment at your next visit or contact us for payment options.'
+            : 'This invoice is settled in full. No payment is due.'
+        }</p>
+        <p>Thank you for choosing ${escapeHtml(clinic.name)}!</p>
       </div>
 
       <div class="footer">
         <p>This invoice was generated on ${today}</p>
-        <p>${clinic.name} • ${clinic.phone} • ${clinic.email}</p>
+        <p>${escapeHtml(clinic.name)} • ${escapeHtml(clinic.phone)} • ${escapeHtml(clinic.email)}</p>
       </div>
     </body>
     </html>
   `;
 };
 
-export const printInvoice = (patient, billingItems, clinicInfo = null) => {
-  const html = generateInvoiceHTML(patient, billingItems, null, clinicInfo);
+/**
+ * The stored number for this exact invoice, allocating one on first issue.
+ *
+ * Shared by the printed and the downloaded invoice so the two carry the same
+ * reference — they are the same document in two formats, and a patient holding
+ * one while the clinic looks at the other has to be able to match them up.
+ */
+export const invoiceNumberFor = async (patient, billingItems) => {
+  const issued = await issueDocumentNumberAsync({
+    kind: 'invoice',
+    patientId: patient?.id,
+    billingIds: (billingItems || []).map((item) => item.id),
+    total: invoiceTotals(billingItems).due,
+  });
+  return issued?.number || null;
+};
+
+export const printInvoice = async (patient, billingItems, clinicInfo = null) => {
+  const number = await invoiceNumberFor(patient, billingItems);
+  const html = generateInvoiceHTML(patient, billingItems, number, clinicInfo);
   return printHtml(html, { filename: documentName('Invoice', patientFullName(patient)) });
 };
 
-export default { generateInvoiceHTML, printInvoice };
+export default { generateInvoiceHTML, printInvoice, invoiceNumberFor };

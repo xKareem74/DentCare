@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   totalBilled as sumBilled,
@@ -69,7 +69,8 @@ import PaymentPlanEditor, { PaymentPlanCard } from '../BillingEditor/PaymentPlan
 import ClaimStatusControl from '../BillingEditor/ClaimStatusControl';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
-import { printInvoice } from '../Invoice/InvoiceTemplate';
+import { printInvoice, invoiceNumberFor } from '../Invoice/InvoiceTemplate';
+import { printReceipt } from '../Invoice/ReceiptTemplate';
 import { downloadInvoicePDF } from '../../utils/pdfUtils';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import DateField from '../Common/DateField';
@@ -126,29 +127,29 @@ function SummaryBar({ items }) {
   const stats = [
     {
       label: 'Total Billed',
-      value: `${currencySymbol()}${totalBilled.toFixed(2)}`,
+      value: `${formatCurrency(totalBilled)}`,
       color: 'text.primary',
     },
     {
       label: 'Collected',
-      value: `${currencySymbol()}${totalCollected.toFixed(2)}`,
-      color: '#059669',
+      value: `${formatCurrency(totalCollected)}`,
+      color: 'success.main',
     },
     {
       label: 'Patient Owes',
-      value: `${currencySymbol()}${outstanding.toFixed(2)}`,
-      color: '#B45309',
+      value: `${formatCurrency(outstanding)}`,
+      color: 'warning.dark',
     },
     insurerOwes > 0
       ? {
           label: 'Insurer Owes',
-          value: `${currencySymbol()}${insurerOwes.toFixed(2)}`,
-          color: '#4F46E5',
+          value: `${formatCurrency(insurerOwes)}`,
+          color: 'primary.main',
         }
       : {
           label: 'Overdue Items',
           value: overdueCount,
-          color: overdueCount > 0 ? '#DC2626' : 'text.disabled',
+          color: overdueCount > 0 ? 'error.main' : 'text.disabled',
         },
   ];
 
@@ -426,7 +427,19 @@ function Billing({ patientId }) {
 
   const handlePrint = async (item) => {
     const patient = await getPatientByIdAsync(patientId);
-    printInvoice(patient, [item], clinicInfo);
+    await printInvoice(patient, [item], clinicInfo);
+  };
+
+  /**
+   * Print proof that this money changed hands.
+   *
+   * The charge goes along with the payment so the receipt can say what it was
+   * for and what, if anything, is still owed on it — the two things a patient
+   * asks about while the paper is still in their hand.
+   */
+  const handlePrintReceipt = async (payment, item) => {
+    const patient = await getPatientByIdAsync(patientId);
+    await printReceipt(patient, payment, item, clinicInfo);
   };
 
   return (
@@ -459,7 +472,7 @@ function Billing({ patientId }) {
                   justifyContent: 'center',
                 }}
               >
-                <PaymentIcon sx={{ color: '#64748B', fontSize: 20 }} />
+                <PaymentIcon sx={{ color: 'text.secondary', fontSize: 20 }} />
               </Box>
               <Typography variant="subtitle1" fontWeight={700}>
                 Billing — {items.length} item{items.length !== 1 ? 's' : ''}
@@ -474,7 +487,10 @@ function Billing({ patientId }) {
                     size="small"
                     onClick={async () => {
                       const p = await getPatientByIdAsync(patientId);
-                      downloadInvoicePDF(p, items, clinicInfo);
+                      // The same reference the printed copy carries: one
+                      // invoice, two formats, not two invoices.
+                      const number = await invoiceNumberFor(p, items);
+                      downloadInvoicePDF(p, items, clinicInfo, number);
                     }}
                   >
                     Download PDF
@@ -556,7 +572,8 @@ function Billing({ patientId }) {
                   borderRadius: 3,
                   transition: 'all 0.2s',
                   '&:hover': { boxShadow: 3 },
-                  borderLeft: overdue ? '4px solid #DC2626' : undefined,
+                  borderLeft: overdue ? '4px solid' : undefined,
+                  borderLeftColor: overdue ? 'error.main' : undefined,
                 }}
               >
                 <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
@@ -595,7 +612,7 @@ function Billing({ patientId }) {
                             <Divider orientation="vertical" flexItem />
                             <Typography
                               variant="caption"
-                              sx={{ color: '#DC2626', fontWeight: 600 }}
+                              sx={{ color: 'error.main', fontWeight: 600 }}
                             >
                               Overdue
                             </Typography>
@@ -609,10 +626,9 @@ function Billing({ patientId }) {
                                 variant="caption"
                                 sx={{ color: 'primary.main', fontWeight: 600 }}
                               >
-                                Billed &mdash; Ins: {currencySymbol()}
-                                {parseFloat(item.insurance_portion || 0).toFixed(2)} | Pat:{' '}
-                                {currencySymbol()}
-                                {parseFloat(item.patient_portion || 0).toFixed(2)}
+                                Billed &mdash; Ins:{' '}
+                                {formatCurrency(parseFloat(item.insurance_portion || 0))} | Pat:{' '}
+                                {formatCurrency(parseFloat(item.patient_portion || 0))}
                               </Typography>
                             </Tooltip>
                             <ClaimStatusControl item={item} onChanged={loadItems} />
@@ -622,8 +638,7 @@ function Billing({ patientId }) {
                           <>
                             <Divider orientation="vertical" flexItem />
                             <Typography variant="caption" sx={{ color: 'success.dark' }}>
-                              Discount: {currencySymbol()}
-                              {parseFloat(item.discount).toFixed(2)}
+                              Discount: {formatCurrency(parseFloat(item.discount))}
                             </Typography>
                           </>
                         )}
@@ -651,16 +666,14 @@ function Billing({ patientId }) {
                             variant="caption"
                             sx={{ color: 'success.dark', fontWeight: 600 }}
                           >
-                            Patient paid {currencySymbol()}
-                            {paidByPatient.toFixed(2)}
+                            Patient paid {formatCurrency(paidByPatient)}
                           </Typography>
                           {item.insurance_portion > 0 && (
                             <Typography
                               variant="caption"
                               sx={{ color: 'primary.main', fontWeight: 600 }}
                             >
-                              Insurance paid {currencySymbol()}
-                              {paidByInsurance.toFixed(2)}
+                              Insurance paid {formatCurrency(paidByInsurance)}
                             </Typography>
                           )}
                           {remaining > 0 && (
@@ -668,8 +681,7 @@ function Billing({ patientId }) {
                               variant="caption"
                               sx={{ color: 'warning.dark', fontWeight: 600 }}
                             >
-                              {currencySymbol()}
-                              {remaining.toFixed(2)} still from patient
+                              {formatCurrency(remaining)} still from patient
                             </Typography>
                           )}
                           {insurerRemaining > 0 && (
@@ -677,8 +689,7 @@ function Billing({ patientId }) {
                               variant="caption"
                               sx={{ color: 'warning.dark', fontWeight: 600 }}
                             >
-                              {currencySymbol()}
-                              {insurerRemaining.toFixed(2)} still from insurance
+                              {formatCurrency(insurerRemaining)} still from insurance
                             </Typography>
                           )}
                         </Stack>
@@ -689,13 +700,12 @@ function Billing({ patientId }) {
                     <Stack direction="row" spacing={2} alignItems="center" flexShrink={0}>
                       <Box sx={{ textAlign: 'right' }}>
                         <Typography variant="h6" fontWeight={700} sx={{ color: 'text.primary' }}>
-                          {currencySymbol()}
-                          {parseFloat(item.amount).toFixed(2)}
+                          {formatCurrency(parseFloat(item.amount))}
                         </Typography>
                         {item.discount > 0 && (
                           <Typography variant="caption" color="text.secondary">
-                            Net: {currencySymbol()}
-                            {(parseFloat(item.amount) - parseFloat(item.discount)).toFixed(2)}
+                            Net:{' '}
+                            {formatCurrency(parseFloat(item.amount) - parseFloat(item.discount))}
                           </Typography>
                         )}
                       </Box>
@@ -773,8 +783,7 @@ function Billing({ patientId }) {
                               }}
                             >
                               {p.kind === 'refund' ? '− ' : ''}
-                              {currencySymbol()}
-                              {parseFloat(p.amount || 0).toFixed(2)}
+                              {formatCurrency(parseFloat(p.amount || 0))}
                             </Typography>
                             {p.kind === 'refund' && (
                               <Chip
@@ -833,11 +842,32 @@ function Billing({ patientId }) {
                             <Tooltip
                               title={
                                 p.kind === 'refund'
+                                  ? 'Print a refund receipt'
+                                  : 'Print a receipt for this payment'
+                              }
+                            >
+                              <IconButton
+                                size="small"
+                                aria-label={
+                                  p.kind === 'refund'
+                                    ? 'Print refund receipt'
+                                    : 'Print receipt for this payment'
+                                }
+                                onClick={() => handlePrintReceipt(p, item)}
+                                sx={{ color: 'success.dark' }}
+                              >
+                                <ReceiptIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                            </Tooltip>
+                            <Tooltip
+                              title={
+                                p.kind === 'refund'
                                   ? 'Remove this refund — it was never given'
                                   : 'Remove — this payment was never taken'
                               }
                             >
                               <IconButton
+                                aria-label="Remove this payment"
                                 size="small"
                                 onClick={() => setRemoveDialog({ open: true, payment: p })}
                                 sx={{ color: 'error.main' }}
@@ -970,8 +1000,7 @@ function Billing({ patientId }) {
                   Total
                 </Typography>
                 <Typography variant="h6" fontWeight={600}>
-                  {currencySymbol()}
-                  {parseFloat(selectedItem?.amount || 0).toFixed(2)}
+                  {formatCurrency(parseFloat(selectedItem?.amount || 0))}
                 </Typography>
               </Box>
               {parseFloat(selectedItem?.paid_amount || 0) > 0 && (
@@ -979,9 +1008,8 @@ function Billing({ patientId }) {
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                     Already Paid
                   </Typography>
-                  <Typography variant="h6" fontWeight={600} color="#059669">
-                    {currencySymbol()}
-                    {parseFloat(selectedItem?.paid_amount || 0).toFixed(2)}
+                  <Typography variant="h6" fontWeight={600} color="success.main">
+                    {formatCurrency(parseFloat(selectedItem?.paid_amount || 0))}
                   </Typography>
                 </Box>
               )}
@@ -992,18 +1020,16 @@ function Billing({ patientId }) {
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                     Insurance
                   </Typography>
-                  <Typography variant="h6" fontWeight={600} color="#4F46E5">
-                    {currencySymbol()}
-                    {parseFloat(selectedItem.insurance_portion).toFixed(2)}
+                  <Typography variant="h6" fontWeight={600} color="primary.main">
+                    {formatCurrency(parseFloat(selectedItem.insurance_portion))}
                   </Typography>
                 </Box>
                 <Box sx={{ p: 2, bgcolor: 'success.soft', borderRadius: 2, flex: 1 }}>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                     Patient
                   </Typography>
-                  <Typography variant="h6" fontWeight={600} color="#059669">
-                    {currencySymbol()}
-                    {parseFloat(selectedItem.patient_portion || 0).toFixed(2)}
+                  <Typography variant="h6" fontWeight={600} color="success.main">
+                    {formatCurrency(parseFloat(selectedItem.patient_portion || 0))}
                   </Typography>
                 </Box>
               </Stack>
@@ -1016,9 +1042,8 @@ function Billing({ patientId }) {
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                   Patient still owes
                 </Typography>
-                <Typography variant="h5" fontWeight={700} color="#b45309">
-                  {currencySymbol()}
-                  {previewSplit(selectedItem, paymentCoverage).patientOwes.toFixed(2)}
+                <Typography variant="h5" fontWeight={700} color="warning.dark">
+                  {formatCurrency(previewSplit(selectedItem, paymentCoverage).patientOwes)}
                 </Typography>
               </Box>
               {previewSplit(selectedItem, paymentCoverage).insurerOwes > 0 && (
@@ -1026,9 +1051,8 @@ function Billing({ patientId }) {
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                     Insurer still owes
                   </Typography>
-                  <Typography variant="h5" fontWeight={700} color="#4F46E5">
-                    {currencySymbol()}
-                    {previewSplit(selectedItem, paymentCoverage).insurerOwes.toFixed(2)}
+                  <Typography variant="h5" fontWeight={700} color="primary.main">
+                    {formatCurrency(previewSplit(selectedItem, paymentCoverage).insurerOwes)}
                   </Typography>
                 </Box>
               )}
@@ -1144,9 +1168,7 @@ function Billing({ patientId }) {
         title="Remove this payment?"
         message={
           removeDialog.payment
-            ? `Remove the ${currencySymbol()}${parseFloat(removeDialog.payment.amount || 0).toFixed(
-                2
-              )} payment taken on ${formatDate(
+            ? `Remove the ${formatCurrency(removeDialog.payment.amount)} payment taken on ${formatDate(
                 removeDialog.payment.paid_at
               )}? The charge goes back to owing that amount. Use this to correct a mistake, not to record a refund.`
             : ''
@@ -1220,14 +1242,12 @@ function Billing({ patientId }) {
         <DialogTitle sx={{ fontWeight: 700 }}>Cancel this charge?</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {voidTarget?.description} — {currencySymbol()}
-            {parseFloat(voidTarget?.amount || 0).toFixed(2)}
+            {voidTarget?.description} — {formatCurrency(parseFloat(voidTarget?.amount || 0))}
           </Typography>
           {voidTarget?._held > 0 && (
             <Alert severity="warning" sx={{ mb: 2 }}>
-              {currencySymbol()}
-              {parseFloat(voidTarget._held).toFixed(2)} has been paid against this charge. Cancel
-              and give it back, or deal with the money first.
+              {formatCurrency(voidTarget._held)} has been paid against this charge. Cancel and give
+              it back, or deal with the money first.
             </Alert>
           )}
           <TextField
