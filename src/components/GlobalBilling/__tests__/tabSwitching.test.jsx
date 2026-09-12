@@ -70,9 +70,23 @@ const isVisible = (element) => {
   return true;
 };
 
+/** Billing opens on Today; these tests are about the transactions ledger. */
+const openAllTransactions = async (user) => {
+  await user.click(await screen.findByRole('tab', { name: /all transactions/i }));
+};
+
 describe('switching between Billing tabs', () => {
-  it('shows the transactions table on first load', async () => {
+  it('opens on Today', async () => {
     renderBilling();
+    // The desk's landing view: what has come in and gone out so far today.
+    const today = await screen.findByRole('tab', { name: /^today$/i });
+    await waitFor(() => expect(today).toHaveAttribute('aria-selected', 'true'));
+  });
+
+  it('shows the transactions table when asked for it', async () => {
+    const user = userEvent.setup();
+    renderBilling();
+    await openAllTransactions(user);
     // waitFor, not a single assertion: itemOnMount starts at opacity 0 and
     // animates to 1, so checking one instant can catch it mid-fade. What
     // matters is that it *becomes* visible — the bug was that it never did.
@@ -83,7 +97,8 @@ describe('switching between Billing tabs', () => {
   it('still shows it after visiting Monthly Breakdown and coming back', async () => {
     const user = userEvent.setup();
     renderBilling();
-    await screen.findByText('Crown');
+    await openAllTransactions(user);
+    await screen.findByText('Crown', {}, { timeout: 5000 });
 
     const monthly = screen.getByRole('tab', { name: /monthly/i });
     await user.click(monthly);
@@ -91,7 +106,7 @@ describe('switching between Billing tabs', () => {
     // nothing here — the tab's own selected state does.
     await waitFor(() => expect(monthly).toHaveAttribute('aria-selected', 'true'));
 
-    await user.click(screen.getByRole('tab', { name: /transaction/i }));
+    await openAllTransactions(user);
 
     // Present is not enough: the blank page had every row in the DOM.
     const row = await screen.findByText('Crown', {}, { timeout: 5000 });
@@ -101,10 +116,11 @@ describe('switching between Billing tabs', () => {
   it('brings the filters back visible too', async () => {
     const user = userEvent.setup();
     renderBilling();
-    await screen.findByText('Crown');
+    await openAllTransactions(user);
+    await screen.findByText('Crown', {}, { timeout: 5000 });
 
     await user.click(screen.getByRole('tab', { name: /monthly/i }));
-    await user.click(screen.getByRole('tab', { name: /transaction/i }));
+    await openAllTransactions(user);
 
     const search = await screen.findByPlaceholderText(/search/i, {}, { timeout: 5000 });
     await waitFor(() => expect(isVisible(search)).toBe(true));

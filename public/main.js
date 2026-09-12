@@ -802,6 +802,11 @@ handleRead('db-get-lapsed-patients', (event, months) => {
   return dbModule.getLapsedPatients(months);
 });
 
+handleRead('db-get-payments-in-range', (event, range) => {
+  if (!dbModule) return [];
+  return dbModule.getPaymentsInRange(range);
+});
+
 handleRead('db-get-recent-activity', (event, limit) => {
   if (!dbModule) return { appointments: [], payments: [], patients: [] };
   return dbModule.getRecentActivity(limit);

@@ -1832,6 +1832,58 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     check('the window is respected', db.getLapsedPatients(120).length >= 0, true);
   }
 
+  console.log('\n--- the day sheet: what arrived, and when ---');
+  {
+    // The totals existed; nothing listed the payments themselves, so "what did
+    // we take today, and from whom" could not be answered on screen.
+    const who = db.addPatient({ first_name: 'Till', last_name: 'Count' });
+    const bill = db.addBillingItem(who, { description: 'Crown', amount: 500, service_date: '2029-04-10' });
+
+    db.recordPayment(bill, { amount: 200, paid_at: '2029-04-10', method: 'cash' });
+    db.recordPayment(bill, { amount: 100, paid_at: '2029-04-11', method: 'card' });
+
+    const day = db.getPaymentsInRange({ start: '2029-04-10', end: '2029-04-10' });
+    check('only the payments from that day', day.length, 1);
+    check('  ...at the amount taken', day[0].amount, 200);
+    check('  ...carrying the patient name', day[0].patient_name, 'Till Count');
+    check('  ...and what it was for', day[0].billing_description, 'Crown');
+    check('  ...and how it was taken', day[0].method, 'cash');
+
+    const both = db.getPaymentsInRange({ start: '2029-04-10', end: '2029-04-11' });
+    check('a wider range picks up both', both.length, 2);
+    check('  ...newest first', both[0].paid_at, '2029-04-11');
+
+    // A refund has to reduce the day it was given, or the sheet will not
+    // reconcile against the drawer.
+    const taken = db.getPayments(bill).find((p) => p.amount === 200);
+    db.refundPayment(taken.id, { amount: 50, paid_at: '2029-04-12' });
+    const refundDay = db.getPaymentsInRange({ start: '2029-04-12', end: '2029-04-12' });
+    check('a refund is listed on the day it was given', refundDay.length, 1);
+    check('  ...marked as a refund', refundDay[0].kind, 'refund');
+    check('  ...and signed negative so a total cannot overstate the day',
+      refundDay[0].signed_amount, -50);
+    check('  ...while its own amount stays positive', refundDay[0].amount, 50);
+
+    // Insurer money is the clinic's money too, and is told apart.
+    //
+    // On its own charge: recordPayment clamps an insurer's payment to what the
+    // insurer actually owes, and the crown above has no insurer share — so
+    // paying against it is correctly accepted as nothing.
+    const insured = db.addBillingItem(who, {
+      description: 'Bridge', amount: 400, insurance_portion: 300, service_date: '2029-04-13'
+    });
+    const insurerPaid = db.recordPayment(insured, {
+      amount: 150, paid_at: '2029-04-13', payer: 'insurer'
+    });
+    check('the insurer payment was accepted', insurerPaid.accepted, 150);
+    const insurerDay = db.getPaymentsInRange({ start: '2029-04-13', end: '2029-04-13' });
+    check('an insurer payment is listed', insurerDay.length, 1);
+    check('  ...and marked as the insurer', insurerDay[0].payer, 'insurer');
+
+    check('a day with nothing in it returns nothing',
+      db.getPaymentsInRange({ start: '2029-04-20', end: '2029-04-20' }).length, 0);
+  }
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

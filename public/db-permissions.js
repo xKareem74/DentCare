@@ -170,6 +170,9 @@ const DB_METHODS = {
   // signed-in user; taking or removing money needs manage_billing.
   getPayments: R,
   getPaymentsByPatient: R,
+  // The day sheet: what arrived today, and from whom. Open like the other
+  // billing reads — whoever is on the desk counting the till needs it.
+  getPaymentsInRange: R,
   getRevenueByDate: R,
   getRevenueTotal: R,
   // The takings broken down by method and by payer, across the whole

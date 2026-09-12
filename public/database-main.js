@@ -2480,6 +2480,59 @@ function getRevenueByDate(range = {}) {
  * the data for and could not answer. Refunds count against their own bucket,
  * so a refunded card payment does not leave phantom takings behind.
  */
+/**
+ * Every payment that arrived in a date range, as rows.
+ *
+ * The totals already existed — getRevenueByDate by day, getPaymentBreakdown by
+ * method — but nothing listed the payments themselves, so "what did we take
+ * today, and from whom" could not be answered on screen. That is the question
+ * a front desk asks while counting the till at six o'clock.
+ *
+ * Refunds are included rather than filtered out, carrying their `kind`. A
+ * refund given today reduces what the clinic took today, and a day sheet that
+ * silently omits it will not reconcile against the drawer. The caller shows
+ * them as negative; `signed_amount` is the same fact in SQL so a total cannot
+ * disagree with the rows above it.
+ *
+ * Dated by `paid_at` — when the money moved — not by when the charge was
+ * raised. Those are different days and this is the one that matters here.
+ *
+ * @param {{start?: string, end?: string}} [range] inclusive YYYY-MM-DD bounds
+ */
+function getPaymentsInRange(range = {}) {
+  const where = [];
+  const params = [];
+  if (range.start) {
+    where.push('payments.paid_at >= ?');
+    params.push(range.start);
+  }
+  if (range.end) {
+    where.push('payments.paid_at <= ?');
+    params.push(range.end);
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+  return db
+    .prepare(
+      `SELECT payments.id, payments.billing_id, payments.patient_id, payments.amount,
+              payments.paid_at, payments.method, payments.reference, payments.payer,
+              payments.kind, payments.notes,
+              CASE WHEN payments.kind = 'refund' THEN -payments.amount ELSE payments.amount END
+                AS signed_amount,
+              billing.description AS billing_description,
+              (patients.first_name || ' ' || patients.last_name) AS patient_name,
+              patients.patient_code,
+              COALESCE(users.name, users.username) AS taken_by
+       FROM payments
+       LEFT JOIN billing   ON billing.id = payments.billing_id
+       LEFT JOIN patients  ON patients.id = payments.patient_id
+       LEFT JOIN users     ON users.id = payments.created_by
+       ${clause}
+       ORDER BY payments.paid_at DESC, payments.id DESC`
+    )
+    .all(...params);
+}
+
 function getPaymentBreakdown(range = {}) {
   const { start, end } = range;
   const where = [];
@@ -5502,6 +5555,7 @@ module.exports = {
   getPaymentBreakdown,
   deletePayment,
   getPaymentsByPatient,
+  getPaymentsInRange,
   getPayments,
   recordPayment,
   issueDocumentNumber,

@@ -59,9 +59,12 @@ import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import TodayIcon from '@mui/icons-material/Today';
+import DateRangeIcon from '@mui/icons-material/DateRange';
 import { format, parseISO, isValid } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import MonthlyBreakdown from './MonthlyBreakdown';
+import PeriodBilling, { localDay, currentMonthRange } from './PeriodBilling';
 import { motion } from 'framer-motion';
 import { gradients, animations, colors } from '../../theme';
 import {
@@ -76,14 +79,29 @@ import EmptyState from '../Common/EmptyState';
 import DateField from '../Common/DateField';
 import PatientAvatar from '../Common/PatientAvatar';
 
+/**
+ * The tabs, by name.
+ *
+ * Bare indices are what made inserting a tab in Reports a hunt for every
+ * `activeTab === 3` that had shifted, and they are how a conditional block ends
+ * up rendering under the wrong heading. Named from the start here.
+ */
+const TAB = {
+  TODAY: 0,
+  THIS_MONTH: 1,
+  ALL: 2,
+  MONTHLY: 3,
+};
+
 const containerVariants = animations.container;
 const itemVariants = animations.item;
 // Panels revealed by a tab click mount after the page's entrance animation
 // has run, so they must animate themselves in. See theme.js.
 const itemOnMount = animations.itemOnMount;
 
-const _d = new Date();
-const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
+// No module-level 'today'. It was computed once when the module loaded, so a
+// clinic that leaves DentCare open overnight exported a file named for
+// yesterday. localDay() is read at the moment it is needed.
 
 function fmtDate(s) {
   if (!s) return '—';
@@ -154,7 +172,7 @@ function exportCSV(rows) {
     r.status || '',
   ]);
 
-  downloadCsv(`billing-export-${today}.csv`, headers, lines);
+  downloadCsv(`billing-export-${localDay()}.csv`, headers, lines);
 }
 
 function SummaryCards({ items, claimSummary = { count: 0, outstanding: 0 } }) {
@@ -259,7 +277,14 @@ function GlobalBilling() {
   const { hasPermission } = useAuth();
   const canManageBilling = hasPermission('manage_billing');
 
-  const [tab, setTab] = useState(0);
+  // Today first, because that is what the desk is looking at most of the time.
+  const [tab, setTab] = useState(TAB.TODAY);
+  // Computed once per mount rather than per render, so the range cannot shift
+  // underneath a comparison mid-render. A clinic open past midnight sees the
+  // day roll over on its next visit to the screen, which is the same behaviour
+  // as every other date on the dashboard.
+  const today = useMemo(() => localDay(), []);
+  const thisMonth = useMemo(() => currentMonthRange(), []);
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -489,6 +514,18 @@ function GlobalBilling() {
             sx={{ px: 2, borderBottom: '1px solid', borderColor: 'divider', minHeight: 48 }}
           >
             <Tab
+              icon={<TodayIcon sx={{ fontSize: 18 }} />}
+              label="Today"
+              iconPosition="start"
+              sx={{ minHeight: 48, fontSize: 13 }}
+            />
+            <Tab
+              icon={<DateRangeIcon sx={{ fontSize: 18 }} />}
+              label="This Month"
+              iconPosition="start"
+              sx={{ minHeight: 48, fontSize: 13 }}
+            />
+            <Tab
               icon={<ReceiptLongIcon sx={{ fontSize: 18 }} />}
               label="All Transactions"
               iconPosition="start"
@@ -504,8 +541,34 @@ function GlobalBilling() {
         </Card>
       </motion.div>
 
+      {/* Today, and this month. Same view, different range — see
+          PeriodBilling for why they are one component. */}
+      {tab === TAB.TODAY && (
+        <motion.div {...itemOnMount}>
+          <PeriodBilling
+            items={items}
+            start={today}
+            end={today}
+            label="Today"
+            emptyHint="No money has come in and nothing has been charged yet today. It will appear here as the day goes on."
+          />
+        </motion.div>
+      )}
+
+      {tab === TAB.THIS_MONTH && (
+        <motion.div {...itemOnMount}>
+          <PeriodBilling
+            items={items}
+            start={thisMonth.start}
+            end={thisMonth.end}
+            label="This month"
+            emptyHint="Nothing has been charged or received so far this month."
+          />
+        </motion.div>
+      )}
+
       {/* Monthly breakdown tab */}
-      {tab === 1 && (
+      {tab === TAB.MONTHLY && (
         <motion.div {...itemOnMount}>
           <MonthlyBreakdown items={items} />
         </motion.div>
@@ -513,7 +576,7 @@ function GlobalBilling() {
 
       {/* All transactions tab */}
       {
-        tab === 0 && (
+        tab === TAB.ALL && (
           <>
             {/* Summary cards */}
             <motion.div {...itemOnMount}>
@@ -1157,7 +1220,7 @@ function GlobalBilling() {
               variant="warning"
             />
           </>
-        ) /* end tab === 0 */
+        ) /* end tab === TAB.ALL */
       }
     </motion.div>
   );

@@ -221,6 +221,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getBillingForTreatment: (treatmentPlanId) =>
       ipcRenderer.invoke('db-get-billing-for-treatment', treatmentPlanId),
     getRecentActivity: (limit) => ipcRenderer.invoke('db-get-recent-activity', limit),
+    getPaymentsInRange: (range) => ipcRenderer.invoke('db-get-payments-in-range', range),
     getLapsedPatients: (months) => ipcRenderer.invoke('db-get-lapsed-patients', months),
     getMonthlyFinancials: (range) => ipcRenderer.invoke('db-get-monthly-financials', range),
     getLabExpenseOverlap: (range) => ipcRenderer.invoke('db-get-lab-expense-overlap', range),

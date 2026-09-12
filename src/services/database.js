@@ -857,6 +857,22 @@ export const getLapsedPatientsAsync = async (months = 12) => {
   }
 };
 
+/**
+ * Payments that arrived in a date range, as rows rather than a total.
+ *
+ * Refunds come back too, carrying `kind` and a negative `signed_amount`: a day
+ * sheet that quietly omits a refund will not reconcile against the drawer.
+ */
+export const getPaymentsInRangeAsync = async (range = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return (await window.electronAPI.database.getPaymentsInRange(range)) || [];
+  } catch (e) {
+    reportReadFailure('getPaymentsInRange', e);
+    return [];
+  }
+};
+
 export const getRecentActivityAsync = async (limit = 10) => {
   const empty = { appointments: [], payments: [], patients: [] };
   if (!hasIPC || ipcDbAvailable === false) return empty;
