@@ -6,13 +6,20 @@
  * the IPC path via db-permissions.js, so both transports enforce the same
  * rules.
  *
- * Transport note: this speaks plain HTTP. Sign-in credentials and patient data
- * are readable by anyone able to observe the network, so it belongs on a
- * trusted clinic LAN (WPA2/3, no guest access). Adding TLS is the next step if
- * the network is shared.
+ * Transport: HTTPS, using a certificate DentCare issues for itself — see
+ * certificate.js. There is no certificate authority on a clinic LAN to ask for
+ * a real one, so the connection is encrypted but the machine's identity cannot
+ * be vouched for: each device shows a warning once, and whoever accepts it
+ * checks the fingerprint shown in Settings.
+ *
+ * It falls back to plain HTTP only if a certificate cannot be produced at all.
+ * A clinic with no network is worse than one with an unencrypted network it has
+ * been told about — and the Settings screen says which it got.
  */
 
 const express = require('express');
+const http = require('http');
+const https = require('https');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
@@ -45,7 +52,7 @@ const DEFAULT_SESSION_MINUTES = 30;
  * @param {function} log - Optional logger (level, message)
  * @returns {object} { server, broadcast }
  */
-function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
+function startServer(dbModule, port = 3000, onWrite, log = () => {}, tls = null) {
   const app = express();
 
   // ----- sessions ---------------------------------------------------------
@@ -68,6 +75,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
   function createSession(user, { remembered = false } = {}) {
     const token = crypto.randomBytes(32).toString('hex');
     const ttl = idleTimeoutMs();
+    const expiresAt = remembered || !ttl ? Infinity : Date.now() + ttl;
     sessions.set(token, {
       userId: user.id,
       role: user.role,
@@ -75,8 +83,18 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
       remembered,
       // A device told to stay signed in does not expire on idle; that is the
       // whole point of the option.
-      expiresAt: remembered || !ttl ? Infinity : Date.now() + ttl
+      expiresAt
     });
+    // Also written down, so closing the desktop app the server runs inside no
+    // longer signs out every tablet in the building. Only a hash is stored.
+    // A remembered device already has its own row and does not need a second.
+    if (!remembered) {
+      try {
+        dbModule.saveServerSession(token, { userId: user.id, expiresAt });
+      } catch (err) {
+        log('warn', `[Server] could not persist session: ${err.message}`);
+      }
+    }
     return token;
   }
 
@@ -94,26 +112,57 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     // tablet. A remembered device is looked up in the database instead.
     if (!session) {
       const device = dbModule.findRememberedDevice(token);
-      if (!device) return null;
+      if (device) {
+        session = {
+          userId: device.userId,
+          role: device.role,
+          username: device.username,
+          remembered: true,
+          expiresAt: Infinity
+        };
+        sessions.set(token, session);
+        log('info', `[Server] Restored remembered device for ${device.username}`);
+        return session;
+      }
+
+      // An ordinary session, written down when it was created. Restoring it is
+      // what stops a restart of the desktop app signing out every tablet.
+      // Expiry is enforced on the stored row, so a session that timed out while
+      // the app was closed does not come back to life.
+      const stored = dbModule.findServerSession(token);
+      if (!stored) return null;
       session = {
-        userId: device.userId,
-        role: device.role,
-        username: device.username,
-        remembered: true,
-        expiresAt: Infinity
+        userId: stored.userId,
+        role: stored.role,
+        username: stored.username,
+        remembered: false,
+        expiresAt: Date.now() + (idleTimeoutMs() || 0)
       };
+      if (!idleTimeoutMs()) session.expiresAt = Infinity;
       sessions.set(token, session);
-      log('info', `[Server] Restored remembered device for ${device.username}`);
+      log('info', `[Server] Restored session for ${stored.username}`);
       return session;
     }
 
     if (Date.now() > session.expiresAt) {
       sessions.delete(token);
+      try {
+        dbModule.deleteServerSession(token);
+      } catch {
+        /* the sweep below will get it */
+      }
       return null;
     }
     if (!session.remembered) {
       const ttl = idleTimeoutMs();
       session.expiresAt = ttl ? Date.now() + ttl : Infinity;
+      // Slid on the stored row too, or a client that is plainly in use would
+      // still be signed out by the expiry written when it first connected.
+      try {
+        dbModule.touchServerSession(token, session.expiresAt);
+      } catch {
+        /* in-memory expiry still applies */
+      }
     }
     return session;
   }
@@ -125,6 +174,13 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     }
     for (const [addr, record] of attempts) {
       if (record.lockedUntil && now > record.lockedUntil) attempts.delete(addr);
+    }
+    // Stored sessions are swept too, so an abandoned one does not sit in the
+    // database as a usable key long after it stopped being a session.
+    try {
+      dbModule.purgeExpiredServerSessions();
+    } catch {
+      /* expiry is still enforced on read */
     }
   }, 60_000).unref();
 
@@ -283,8 +339,11 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     if (header.startsWith('Bearer ')) {
       const token = header.slice(7);
       sessions.delete(token);
-      // Signing out means signing out: the device is no longer remembered.
+      // Signing out means signing out: the device is no longer remembered, and
+      // the stored session goes with it. Leaving that row behind would make the
+      // token work again after the next restart — a sign-out that did not.
       dbModule.forgetDevice(token);
+      dbModule.deleteServerSession(token);
     }
     return res.json({ ok: true });
   });
@@ -347,6 +406,37 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     }
   }
 
+  // Methods that record who performed the action, and the argument position
+  // and field the acting user belongs in.
+  //
+  // The Electron transport stamps these from its own session in main.js, so a
+  // payment taken at the desk knows who took it. The HTTP transport did not
+  // stamp anything, so the same payment taken on a tablet over the LAN came
+  // back with no name against it — and a receipt that cannot say who took the
+  // money is most of the way to not being a receipt. Taking it from the session
+  // rather than the request body is also the only version that can be trusted:
+  // a client should not be able to sign an action as somebody else.
+  const ACTOR_STAMPS = {
+    recordPayment: { arg: 1, field: 'created_by' },
+    refundPayment: { arg: 1, field: 'created_by' },
+    issueDocumentNumber: { arg: 0, field: 'issuedBy' }
+  };
+
+  function stampActor(method, args, session) {
+    const stamp = ACTOR_STAMPS[method];
+    if (!stamp || !session) return args;
+    const stamped = args.slice();
+    const payload = stamped[stamp.arg];
+    // Only ever added to an object payload; a caller passing something else is
+    // left alone rather than having its argument replaced.
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      stamped[stamp.arg] = { ...payload, [stamp.field]: session.userId };
+    } else if (payload === undefined || payload === null) {
+      stamped[stamp.arg] = { [stamp.field]: session.userId };
+    }
+    return stamped;
+  }
+
   app.post('/api/db/:method', (req, res) => {
     const method = req.params.method;
     const args = Array.isArray(req.body && req.body.args) ? req.body.args : [];
@@ -372,7 +462,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     }
 
     try {
-      const result = dbModule[method](...args);
+      const result = dbModule[method](...stampActor(method, args, sessionFor(req)));
       Promise.resolve(result)
         .then((value) => {
           res.json({ result: value === undefined ? null : value });
@@ -401,8 +491,36 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     res.sendFile(path.join(__dirname, 'index.html'));
   });
 
-  const server = app.listen(port, '0.0.0.0', () => {
-    log('info', `[Server] Listening on port ${port}`);
+  // Encrypted where possible, plain where not.
+  //
+  // The clinic LAN has no certificate authority to ask, so DentCare signs its
+  // own (see certificate.js). That protects the traffic, which is the whole
+  // point — sign-in details and patient records were crossing the network in
+  // the open. It cannot prove identity to a browser, so each device shows a
+  // warning once and someone accepts it against the fingerprint in Settings.
+  //
+  // If a certificate cannot be produced at all, the server still starts on
+  // plain HTTP: a clinic with no network access is a worse outcome than one
+  // with an unencrypted network it has been told about. `secure` travels back
+  // to the caller so the Settings screen can say which it got.
+  let server;
+  let secure = false;
+
+  if (tls && tls.cert && tls.key) {
+    try {
+      server = https.createServer({ cert: tls.cert, key: tls.key }, app);
+      secure = true;
+    } catch (err) {
+      log('error', `[Server] Certificate rejected, falling back to plain HTTP: ${err.message}`);
+      server = http.createServer(app);
+    }
+  } else {
+    log('warn', '[Server] No certificate available — serving plain HTTP');
+    server = http.createServer(app);
+  }
+
+  server.listen(port, '0.0.0.0', () => {
+    log('info', `[Server] Listening on port ${port} over ${secure ? 'https' : 'http'}`);
   });
 
   // Without a listener here, a busy port raises an unhandled error in the main
@@ -421,7 +539,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     }
   });
 
-  return { server, broadcast };
+  return { server, broadcast, secure };
 }
 
 module.exports = { startServer };

@@ -500,6 +500,10 @@ function handleWrite(channel, handler) {
 const NETWORK_PORT = 3000;
 let networkServerRunning = false;
 let networkServerError = null;
+// Whether the network server got a certificate, and which one. Reported to the
+// Settings screen so it can say what staff will actually see.
+let networkSecure = false;
+let networkFingerprint = null;
 
 function lanAddresses() {
   const interfaces = require('os').networkInterfaces();
@@ -520,6 +524,12 @@ ipcMain.handle('get-network-info', () => ({
   error: networkServerError,
   port: NETWORK_PORT,
   addresses: lanAddresses(),
+  // Whether the connection is encrypted, and the fingerprint a browser will
+  // show for it. The Settings screen needs both: one to say what staff are
+  // getting, the other so they can check the machine they are accepting really
+  // is this one.
+  secure: networkSecure,
+  fingerprint: networkFingerprint,
 }));
 
 // Read counterpart to handleWrite; every db-* read is registered through it.
@@ -758,6 +768,53 @@ handleWrite('db-record-payment', (event, billingId, payment) => {
 handleWrite('db-delete-payment', (event, id) => {
   if (!dbModule) return null;
   return dbModule.deletePayment(id);
+});
+
+handleWrite('db-issue-document-number', (event, doc) => {
+  if (!dbModule) return null;
+  // Who issued it comes from the session, like recordPayment above: the
+  // renderer should not be able to sign a document as somebody else.
+  return dbModule.issueDocumentNumber({ ...doc, issuedBy: currentSessionUserId });
+});
+
+handleRead('db-get-issued-documents', (event, patientId) => {
+  if (!dbModule) return [];
+  return dbModule.getIssuedDocuments(patientId);
+});
+
+handleRead('db-get-production-by-procedure', (event, range) => {
+  if (!dbModule) return [];
+  return dbModule.getProductionByProcedure(range);
+});
+
+handleRead('db-get-unbilled-treatments', (event, range) => {
+  if (!dbModule) return [];
+  return dbModule.getUnbilledTreatments(range);
+});
+
+handleRead('db-get-billing-for-treatment', (event, treatmentPlanId) => {
+  if (!dbModule) return [];
+  return dbModule.getBillingForTreatment(treatmentPlanId);
+});
+
+handleRead('db-get-lapsed-patients', (event, months) => {
+  if (!dbModule) return [];
+  return dbModule.getLapsedPatients(months);
+});
+
+handleRead('db-get-recent-activity', (event, limit) => {
+  if (!dbModule) return { appointments: [], payments: [], patients: [] };
+  return dbModule.getRecentActivity(limit);
+});
+
+handleRead('db-get-monthly-financials', (event, range) => {
+  if (!dbModule) return [];
+  return dbModule.getMonthlyFinancials(range);
+});
+
+handleRead('db-get-lab-expense-overlap', (event, range) => {
+  if (!dbModule) return { count: 0, total: 0 };
+  return dbModule.getLabExpenseOverlap(range);
 });
 
 handleWrite('db-add-billing-item', (event, patientId, item) => {
@@ -2335,13 +2392,22 @@ app.whenReady().then(() => {
         }
       };
 
-      const result = startServer(dbModule, NETWORK_PORT, onWrite, log);
+      // The clinic's own certificate, issued on first run and reissued if the
+      // router hands this machine a new address. Null means one could not be
+      // made, and the server falls back to plain HTTP rather than to nothing.
+      const { ensureCertificate } = require('./certificate.js');
+      const tls = ensureCertificate(app.getPath('userData'), log);
+      networkFingerprint = tls ? tls.fingerprint : null;
+
+      const result = startServer(dbModule, NETWORK_PORT, onWrite, log, tls);
       broadcast = result.broadcast;
       networkServerRunning = true;
+      networkSecure = result.secure;
 
       // Log the LAN URL for the user
+      const scheme = result.secure ? 'https' : 'http';
       for (const { address } of lanAddresses()) {
-        log('info', `Network server started at http://${address}:${NETWORK_PORT}`);
+        log('info', `Network server started at ${scheme}://${address}:${NETWORK_PORT}`);
       }
     } catch (err) {
       networkServerError = err.message;

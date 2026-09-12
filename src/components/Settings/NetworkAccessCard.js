@@ -17,6 +17,8 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import WifiIcon from '@mui/icons-material/Wifi';
+import LockOpenIcon from '@mui/icons-material/LockOpen';
+import LockIcon from '@mui/icons-material/Lock';
 import QRCode from 'qrcode';
 
 /**
@@ -44,7 +46,7 @@ function NetworkAccessCard() {
       setInfo(result || null);
       const codes = {};
       for (const { address } of result?.addresses || []) {
-        const url = `http://${address}:${result.port}`;
+        const url = `${result.secure ? 'https' : 'http'}://${address}:${result.port}`;
         try {
           codes[address] = await QRCode.toDataURL(url, { width: 220, margin: 1 });
         } catch {
@@ -128,6 +130,80 @@ function NetworkAccessCard() {
         </Alert>
       )}
 
+      {/* What staff are actually getting, said where the feature lives rather
+          than in a comment in the source. */}
+      {info?.running && info?.secure && (
+        <Alert severity="success" icon={<LockIcon />} sx={{ borderRadius: 2 }}>
+          <Typography variant="body2" fontWeight={700} gutterBottom>
+            The connection is encrypted
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            DentCare issues its own security certificate, so sign-in details and patient records are
+            scrambled as they cross the network. Because the certificate is DentCare&apos;s own
+            rather than one bought from an outside company, each device will show a warning the
+            first time it connects — <strong>&ldquo;Your connection is not private&rdquo;</strong>.
+            Choose <strong>Advanced</strong>, then <strong>Proceed</strong>. It is asked once per
+            device.
+          </Typography>
+          {info.fingerprint && (
+            <Box sx={{ mt: 1.5 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                Before accepting, check the browser shows this fingerprint. If it shows something
+                else, the device is talking to a different machine — stop and ask for help.
+              </Typography>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontFamily: 'monospace',
+                    wordBreak: 'break-all',
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                    px: 1,
+                    py: 0.5,
+                    flex: 1,
+                  }}
+                >
+                  {info.fingerprint}
+                </Typography>
+                <Tooltip title="Copy fingerprint">
+                  <IconButton
+                    size="small"
+                    aria-label="Copy certificate fingerprint"
+                    onClick={() => copy(info.fingerprint)}
+                  >
+                    {copied === info.fingerprint ? (
+                      <CheckIcon fontSize="small" />
+                    ) : (
+                      <ContentCopyIcon fontSize="small" />
+                    )}
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            </Box>
+          )}
+        </Alert>
+      )}
+
+      {/* The fallback, and the reason it has to say so loudly: a clinic that
+          thinks it is encrypted and is not is worse off than one that knows. */}
+      {info?.running && !info?.secure && (
+        <Alert severity="warning" icon={<LockOpenIcon />} sx={{ borderRadius: 2 }}>
+          <Typography variant="body2" fontWeight={700} gutterBottom>
+            This connection is not encrypted
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            DentCare could not create a security certificate on this computer, so it is falling back
+            to an unprotected connection. Anyone able to watch traffic on the same network could
+            read sign-in details and patient records as they pass. Use it only on the clinic&apos;s
+            own private network — never on a shared building network or open guest WiFi — and ask
+            for help getting the certificate working.
+          </Typography>
+        </Alert>
+      )}
+
       {info?.running && addresses.length === 0 && (
         <Alert severity="warning" sx={{ borderRadius: 2 }}>
           This computer is not connected to a network, so there is no address to share. Connect it
@@ -136,7 +212,7 @@ function NetworkAccessCard() {
       )}
 
       {addresses.map(({ address, adapter }) => {
-        const url = `http://${address}:${info.port}`;
+        const url = `${info.secure ? 'https' : 'http'}://${address}:${info.port}`;
         return (
           <Card key={address} variant="outlined" sx={{ borderRadius: 2 }}>
             <CardContent>

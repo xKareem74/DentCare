@@ -42,5 +42,15 @@ Thumbs.db
 .env
 .env.local
 
+# TLS material. The clinic's certificate and private key are generated per
+# machine and live in userData, never here — but a stray copy in the project
+# folder must never be committed. A private key in version control is a key
+# handed to everyone who can read the repository.
+certs/
+*.key
+*.crt
+*.pem
+*.pfx
+
 # Stray output from print-to-PDF during testing
 print.pdf
