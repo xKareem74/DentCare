@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
+import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Alert,
   Autocomplete,
@@ -62,6 +63,7 @@ import {
   updateTreatmentPlan,
   deleteTreatmentPlan,
   addBillingItemAsync,
+  getBillingForTreatmentAsync,
   getDentalChartAsync,
   getProcedureTemplatesAsync,
   getPatientByIdAsync,
@@ -77,11 +79,15 @@ import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import DateField from '../Common/DateField';
 import { pdfFileName } from '../../utils/documentName';
 
+// What each status is called. The colours used to live here too, as literal
+// hexes — a fourth copy of a status palette, which stayed light-mode blue and
+// green whatever theme the rest of the screen was in. They come from
+// statusTokens now; only the words are local.
 const statusConfig = {
-  pending: { label: 'Pending', color: 'text.secondary', bg: 'action.hover' },
-  in_progress: { label: 'In Progress', color: '#2563eb', bg: '#dbeafe' },
-  completed: { label: 'Completed', color: '#16a34a', bg: '#dcfce7' },
-  cancelled: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' },
+  pending: { label: 'Pending' },
+  in_progress: { label: 'In Progress' },
+  completed: { label: 'Completed' },
+  cancelled: { label: 'Cancelled' },
 };
 
 // Status order for auto-sorting (in_progress first, then pending, then completed/cancelled)
@@ -117,13 +123,13 @@ function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
             sx={{
               cursor: 'pointer',
               fontWeight: 600,
-              bgcolor: checkedTeeth.has(tooth) ? '#059669' : 'action.hover',
-              color: checkedTeeth.has(tooth) ? 'white' : '#1E293B',
+              bgcolor: checkedTeeth.has(tooth) ? 'success.main' : 'action.hover',
+              color: checkedTeeth.has(tooth) ? 'success.contrastText' : 'text.primary',
               border: '1px solid',
-              borderColor: checkedTeeth.has(tooth) ? '#059669' : 'divider',
+              borderColor: checkedTeeth.has(tooth) ? 'success.main' : 'divider',
               transition: 'all 0.15s',
               '&:hover': {
-                bgcolor: checkedTeeth.has(tooth) ? '#059669' : 'divider',
+                bgcolor: checkedTeeth.has(tooth) ? 'success.dark' : 'divider',
               },
             }}
           />
@@ -186,8 +192,15 @@ function SortableStepItem({
         p: 2,
         borderRadius: 2,
         border: '1px solid',
-        borderColor: isCompleted ? '#bbf7d0' : isInProgress ? '#bfdbfe' : 'divider',
-        bgcolor: isCompleted ? '#f0fdf4' : isInProgress ? '#eff6ff' : 'action.hover',
+        // Tinted by state through the palette, so a completed step reads green
+        // on a white page and on a dark one. These were fixed pastel hexes,
+        // which is a pale card glowing out of a dark screen.
+        borderColor: isCompleted
+          ? 'success.softBorder'
+          : isInProgress
+            ? 'info.softBorder'
+            : 'divider',
+        bgcolor: isCompleted ? 'success.soft' : isInProgress ? 'info.soft' : 'action.hover',
         position: 'relative',
         transition: 'all 0.2s ease',
       }}
@@ -220,7 +233,7 @@ function SortableStepItem({
           width: 24,
           height: 24,
           borderRadius: '50%',
-          bgcolor: isCompleted ? '#22c55e' : isInProgress ? '#3b82f6' : 'text.disabled',
+          bgcolor: isCompleted ? 'success.main' : isInProgress ? 'info.main' : 'text.disabled',
           color: 'white',
           display: 'flex',
           alignItems: 'center',
@@ -323,7 +336,7 @@ function SortableStepItem({
           />
           {step.cost && (
             <Chip
-              label={`${currencySymbol()}${step.cost}`}
+              label={`${formatCurrency(step.cost)}`}
               size="small"
               sx={{ bgcolor: 'success.soft', color: 'success.dark', fontSize: 11, height: 22 }}
             />
@@ -369,14 +382,14 @@ function SortableStepItem({
                     height: 22,
                     fontSize: 11,
                     bgcolor: isDone
-                      ? '#ECFDF5'
+                      ? 'success.soft'
                       : t.condition !== 'healthy'
-                        ? '#FFFBEB'
+                        ? 'warning.soft'
                         : 'action.hover',
                     color: isDone
-                      ? '#059669'
+                      ? 'success.dark'
                       : t.condition !== 'healthy'
-                        ? '#b45309'
+                        ? 'warning.dark'
                         : 'text.primary',
                   }}
                 />
@@ -406,8 +419,8 @@ function SortableStepItem({
                     height: 22,
                     fontSize: 10,
                     fontWeight: 700,
-                    bgcolor: doneCount === teethList.length ? '#dcfce7' : '#dbeafe',
-                    color: doneCount === teethList.length ? '#16a34a' : '#2563eb',
+                    bgcolor: doneCount === teethList.length ? 'success.soft' : 'info.soft',
+                    color: doneCount === teethList.length ? 'success.dark' : 'info.dark',
                   }}
                 />
               );
@@ -427,6 +440,8 @@ function SortableStepItem({
 }
 
 function TreatmentPlan({ patientId, patientName, onAddNote }) {
+  // One shared definition — see src/theme/statusTokens.js.
+  const getTreatmentStyles = useStatusStyles().treatment;
   const { clinicInfo } = useClinicInfoContext();
   const [planSteps, setPlanSteps] = useState([]);
   const [procedureHistory, setProcedureHistory] = useState([]);
@@ -678,14 +693,18 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       status: 'completed',
     };
 
-    addTreatmentPlan(patientId, procData);
+    // Awaited for its id: the charge below records which procedure it came
+    // from, which is what lets Reports total production from what was actually
+    // billed instead of from the estimate written here.
+    const treatmentPlanId = await addTreatmentPlan(patientId, procData);
 
     // Also add to billing
     if (procedureForm.cost) {
       await addBillingItemAsync(patientId, {
         description: `${procedureForm.procedure_code} - ${procedureForm.procedure_name}${procedureForm.teeth ? ` (Teeth: ${procedureForm.teeth})` : ''}`,
         amount: procedureForm.cost,
-        status: 'pending',
+        treatment_plan_id: treatmentPlanId || null,
+        service_date: procedureForm.date_performed || null,
       });
     }
 
@@ -722,11 +741,24 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     // Single tooth or no teeth - complete normally
     updateTreatmentPlan(step.id, { ...step, status: 'completed' });
 
+    // Has this step already been charged for?
+    //
+    // Nothing used to ask. Completing a step raised a charge every time, so a
+    // step completed twice — reopened to correct a note, marked done again —
+    // billed the patient twice for one crown, with nothing on screen saying
+    // why. An empty list can also mean the database was unreachable, so this
+    // only ever suppresses a charge on a positive answer.
+    let alreadyBilled = [];
     if (step.cost) {
+      alreadyBilled = await getBillingForTreatmentAsync(step.id);
+    }
+
+    if (step.cost && alreadyBilled.length === 0) {
       await addBillingItemAsync(patientId, {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'}${step.teeth ? ` (Teeth: ${step.teeth})` : ''}`,
         amount: step.cost,
-        status: 'pending',
+        treatment_plan_id: step.id,
+        service_date: step.date_performed || null,
       });
     }
 
@@ -739,7 +771,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
     setSnackbar({
       open: true,
-      message: 'Step completed and added to billing',
+      message: !step.cost
+        ? 'Step completed'
+        : alreadyBilled.length > 0
+          ? 'Step completed — it was already charged for, so no new charge was added'
+          : 'Step completed and added to billing',
       severity: 'success',
     });
     loadData();
@@ -772,12 +808,17 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     const unitCost = teethList.length > 0 ? (parseFloat(step.cost) || 0) / teethList.length : 0;
     const billingAmount = unitCost * teethToComplete.length;
 
-    // Add billing for completed teeth
+    // Add billing for completed teeth.
+    //
+    // Several charges against one step is correct here, unlike completing a
+    // step outright: each covers a different tooth. They all carry the step's
+    // id, so production still adds up to the work it came from.
     if (billingAmount > 0) {
       await addBillingItemAsync(patientId, {
         description: `${step.procedure_code || ''} - ${step.procedure_name || 'Treatment'} (Teeth: ${teethToComplete.join(', ')})`,
         amount: billingAmount,
-        status: 'pending',
+        treatment_plan_id: step.id,
+        service_date: step.date_performed || null,
       });
     }
 
@@ -902,7 +943,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
             <div class="label">Pending</div>
           </div>
           <div class="summary-item">
-            <div class="value">${currencySymbol()}${totalCost.toFixed(2)}</div>
+            <div class="value">${formatCurrency(totalCost)}</div>
             <div class="label">Total Cost</div>
           </div>
         </div>
@@ -942,7 +983,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               .join('')}
             <tr class="total-row">
               <td colspan="5" style="text-align: right;"><strong>Total Estimated Cost:</strong></td>
-              <td style="text-align: right;"><strong>${currencySymbol()}${totalCost.toFixed(2)}</strong></td>
+              <td style="text-align: right;"><strong>${formatCurrency(totalCost)}</strong></td>
             </tr>
           </tbody>
         </table>
@@ -1011,8 +1052,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 Treatment Plan
               </Typography>
               <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                {totalSteps} steps • {completedSteps} completed • {currencySymbol()}
-                {totalCost.toLocaleString()} estimated
+                {totalSteps} steps • {completedSteps} completed • {formatCurrency(totalCost)}{' '}
+                estimated
               </Typography>
             </Box>
             <Stack direction="row" spacing={1}>
@@ -1138,7 +1179,10 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               >
                 <Stack spacing={2}>
                   {planSteps.map((step, index) => {
-                    const status = statusConfig[step.status] || statusConfig.pending;
+                    const status = {
+                      ...(statusConfig[step.status] || statusConfig.pending),
+                      ...getTreatmentStyles(step.status),
+                    };
                     const teeth = getTeethWithConditions(step.teeth);
                     const isCompleted = step.status === 'completed';
                     const isInProgress = step.status === 'in_progress';
@@ -1194,7 +1238,12 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               </Typography>
               <Chip label={procedureHistory.length} size="small" />
             </Stack>
-            <IconButton size="small" onClick={() => setShowHistory(!showHistory)}>
+            <IconButton
+              size="small"
+              onClick={() => setShowHistory(!showHistory)}
+              aria-label={showHistory ? 'Hide procedure history' : 'Show procedure history'}
+              aria-expanded={showHistory}
+            >
               {showHistory ? <ExpandLessIcon /> : <ExpandMoreIcon />}
             </IconButton>
           </Stack>
@@ -1266,6 +1315,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                         )}
                       </Box>
                       <IconButton
+                        aria-label="Delete step"
                         size="small"
                         color="error"
                         onClick={() =>

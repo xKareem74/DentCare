@@ -49,7 +49,7 @@ import DateField from '../Common/DateField';
 const RECALL_OPTIONS = [3, 4, 6, 9, 12, 18, 24];
 
 // Patient tags - managed in Settings
-const InfoItem = ({ icon: Icon, label, value, color = '#4F46E5' }) => (
+const InfoItem = ({ icon: Icon, label, value, color = 'primary.main' }) => (
   <Box>
     <Stack direction="row" spacing={1.5} alignItems="flex-start">
       <Box
@@ -211,7 +211,7 @@ function PatientInfo({ patient, onUpdated }) {
                     justifyContent: 'center',
                   }}
                 >
-                  <PersonIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                  <PersonIcon sx={{ color: 'text.secondary', fontSize: 18 }} />
                 </Box>
                 <Typography variant="subtitle1" fontWeight={700}>
                   Patient Details
@@ -236,27 +236,47 @@ function PatientInfo({ patient, onUpdated }) {
                   icon={BadgeIcon}
                   label="Patient Code"
                   value={patient.patient_code}
-                  color="#4F46E5"
+                  color="primary.main"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={PhoneIcon} label="Phone" value={patient.phone} color="#4F46E5" />
+                <InfoItem
+                  icon={PhoneIcon}
+                  label="Phone"
+                  value={patient.phone}
+                  color="primary.main"
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={EmailIcon} label="Email" value={patient.email} color="#4F46E5" />
+                <InfoItem
+                  icon={EmailIcon}
+                  label="Email"
+                  value={patient.email}
+                  color="primary.main"
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={CakeIcon} label="Age" value={getAge(patient.dob)} color="#B45309" />
+                <InfoItem
+                  icon={CakeIcon}
+                  label="Age"
+                  value={getAge(patient.dob)}
+                  color="warning.dark"
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <InfoItem icon={HomeIcon} label="Address" value={patient.address} color="#059669" />
+                <InfoItem
+                  icon={HomeIcon}
+                  label="Address"
+                  value={patient.address}
+                  color="success.main"
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <InfoItem
                   icon={EventRepeatIcon}
                   label="Check-up every"
                   value={recallSummary}
-                  color="#4F46E5"
+                  color="primary.main"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
@@ -340,7 +360,7 @@ function PatientInfo({ patient, onUpdated }) {
                   icon={LocalHospitalIcon}
                   label="Medical History"
                   value={patient.medical_history}
-                  color="#DC2626"
+                  color="error.main"
                 />
               </Grid>
               {(patient.insurer_name || patient.policy_number) && (
@@ -366,7 +386,7 @@ function PatientInfo({ patient, onUpdated }) {
                           icon={HealthAndSafetyIcon}
                           label="Insurer"
                           value={patient.insurer_name}
-                          color="#4F46E5"
+                          color="primary.main"
                         />
                       </Grid>
                     )}
@@ -376,7 +396,7 @@ function PatientInfo({ patient, onUpdated }) {
                           icon={BadgeIcon}
                           label="Policy Number"
                           value={patient.policy_number}
-                          color="#4F46E5"
+                          color="primary.main"
                         />
                       </Grid>
                     )}
@@ -386,7 +406,7 @@ function PatientInfo({ patient, onUpdated }) {
                           icon={PercentIcon}
                           label="Coverage"
                           value={`${patient.coverage_percent}%`}
-                          color="#059669"
+                          color="success.main"
                         />
                       </Grid>
                     )}

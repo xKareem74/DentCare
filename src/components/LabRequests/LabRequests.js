@@ -71,9 +71,12 @@ import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
  */
 const statusConfig = {
   pending: { label: 'Not sent', color: 'text.secondary', bg: 'action.hover' },
-  sent: { label: 'At the lab', color: '#3b82f6', bg: '#dbeafe' },
-  received: { label: 'Received', color: '#10b981', bg: '#d1fae5' },
-  delivered: { label: 'Delivered', color: '#059669', bg: '#a7f3d0' },
+  // Palette entries rather than hexes: this was a sixth hand-written status
+  // map, and like the others it stayed light-mode blue and green whatever
+  // theme the screen was in.
+  sent: { label: 'At the lab', color: 'info.dark', bg: 'info.soft' },
+  received: { label: 'Received', color: 'success.main', bg: 'success.soft' },
+  delivered: { label: 'Delivered', color: 'success.dark', bg: 'success.softBorder' },
 };
 
 // What to offer next, given where a request has got to. One button, the obvious
@@ -237,7 +240,7 @@ function LabRequests() {
             p: 3,
             mb: 3,
             borderRadius: 4,
-            background: '#4F46E5',
+            bgcolor: 'primary.main',
             color: 'white',
             position: 'relative',
             overflow: 'hidden',
@@ -383,7 +386,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: '#4F46E5',
+              bgcolor: 'primary.main',
             }}
           >
             <CardContent sx={{ py: 2 }}>
@@ -400,7 +403,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: '#B45309',
+              bgcolor: 'warning.dark',
             }}
           >
             <CardContent sx={{ py: 2 }}>
@@ -417,7 +420,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: '#059669',
+              bgcolor: 'success.main',
             }}
           >
             <CardContent sx={{ py: 2 }}>
@@ -434,7 +437,7 @@ function LabRequests() {
           <Card
             sx={{
               borderRadius: 3,
-              background: '#4F46E5',
+              bgcolor: 'primary.main',
             }}
           >
             <CardContent sx={{ py: 2 }}>
@@ -630,7 +633,12 @@ function LabRequests() {
                       <IconButton size="small" onClick={() => handleEdit(request)}>
                         <EditIcon fontSize="small" />
                       </IconButton>
-                      <IconButton size="small" color="error" onClick={() => handleDelete(request)}>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => handleDelete(request)}
+                        aria-label="Delete request"
+                      >
                         <DeleteIcon fontSize="small" />
                       </IconButton>
                     </TableCell>

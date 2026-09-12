@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { loadPatientTags } from '../../hooks/usePatientTags';
-import { currencySymbol } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
 import {
   Alert,
   Box,
@@ -299,10 +299,15 @@ function PriceListManagement() {
                           </Typography>
                         </Box>
                         <Stack direction="row" spacing={0.5}>
-                          <IconButton size="small" onClick={() => handleOpen(list)}>
+                          <IconButton
+                            size="small"
+                            onClick={() => handleOpen(list)}
+                            aria-label="Edit price list"
+                          >
                             <EditIcon fontSize="small" />
                           </IconButton>
                           <IconButton
+                            aria-label="Delete price list"
                             size="small"
                             color="error"
                             onClick={() => handleDelete(list.id)}
@@ -397,10 +402,13 @@ function PriceListManagement() {
                       </Box>
                       <Stack direction="row" spacing={1} alignItems="center">
                         <Typography variant="body2" fontWeight={700} color="primary">
-                          {currencySymbol()}
-                          {parseFloat(o.price).toFixed(2)}
+                          {formatCurrency(parseFloat(o.price))}
                         </Typography>
-                        <IconButton size="small" onClick={() => handleRemoveOverride(o.code)}>
+                        <IconButton
+                          size="small"
+                          onClick={() => handleRemoveOverride(o.code)}
+                          aria-label="Remove price"
+                        >
                           <DeleteIcon fontSize="small" />
                         </IconButton>
                       </Stack>

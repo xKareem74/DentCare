@@ -57,6 +57,17 @@ const PAYMENT_PLAN_TONES = {
   defaulted: 'error',
 };
 
+// A treatment step's progress. TreatmentPlan.js carried its own map of these,
+// written as literal hexes — a fourth copy of the arithmetic this file exists
+// to hold once, and one that stayed light-mode blue and green whatever theme
+// the rest of the screen was in.
+const TREATMENT_TONES = {
+  pending: 'neutral',
+  in_progress: 'info',
+  completed: 'success',
+  cancelled: 'error',
+};
+
 // An insurance claim's journey. 'none' has no tone on purpose — a bill with
 // no claim raised falls through to neutral rather than shouting.
 const CLAIM_TONES = {
@@ -75,6 +86,9 @@ const neutral = (theme) => ({
 
 const lookup = (map, theme) => (status) => {
   const key = map[String(status || '').toLowerCase()];
+  // 'neutral' is a deliberate entry, not a missing one: a step that has not
+  // been started should not shout in any colour.
+  if (key === 'neutral') return neutral(theme);
   return key ? tone(theme, key) : neutral(theme);
 };
 
@@ -93,6 +107,7 @@ export function useStatusStyles() {
       // pass it separately.
       billing: (status, overdue) => lookup(BILLING_TONES, theme)(overdue ? 'overdue' : status),
       paymentPlan: lookup(PAYMENT_PLAN_TONES, theme),
+      treatment: lookup(TREATMENT_TONES, theme),
       claim: lookup(CLAIM_TONES, theme),
     }),
     [theme]

@@ -1,5 +1,5 @@
 import React from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { formatCurrency } from '../../utils/currency';
 import { Box, Card, CardContent, Stack, Typography } from '@mui/material';
 
 const defaultColors = [
@@ -59,11 +59,7 @@ function ExpenseChart({ data = [] }) {
                     {item.category}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {currencySymbol()}
-                    {item.total?.toLocaleString(undefined, {
-                      minimumFractionDigits: 0,
-                      maximumFractionDigits: 0,
-                    })}
+                    {formatCurrency(item.total)}
                   </Typography>
                 </Stack>
                 <Box

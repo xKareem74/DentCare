@@ -416,10 +416,15 @@ function Inventory() {
                         </Box>
                         {canManageInventory && (
                           <Stack direction="row" spacing={0.5}>
-                            <IconButton size="small" onClick={() => handleEdit(item)}>
+                            <IconButton
+                              size="small"
+                              onClick={() => handleEdit(item)}
+                              aria-label="Edit item"
+                            >
                               <EditIcon fontSize="small" />
                             </IconButton>
                             <IconButton
+                              aria-label="Delete item"
                               size="small"
                               color="error"
                               onClick={() => handleDelete(item)}

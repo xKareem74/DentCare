@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { formatCurrency } from '../../utils/currency';
 import {
   Box,
   Button,
@@ -325,11 +325,7 @@ function Expenses() {
                 </Typography>
               </Stack>
               <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
-                {currencySymbol()}
-                {totalExpenses.toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
+                {formatCurrency(totalExpenses)}
               </Typography>
               <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)' }}>
                 {datePresets.find((p) => p.value === datePreset)?.label}
@@ -488,14 +484,23 @@ function Expenses() {
                   </TableCell>
                   <TableCell align="right">
                     <Typography variant="body2" fontWeight={600}>
-                      ${expense.amount?.toFixed(2)}
+                      {formatCurrency(expense.amount)}
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    <IconButton size="small" onClick={() => handleEdit(expense)}>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleEdit(expense)}
+                      aria-label="Edit expense"
+                    >
                       <EditIcon fontSize="small" />
                     </IconButton>
-                    <IconButton size="small" color="error" onClick={() => handleDelete(expense)}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={() => handleDelete(expense)}
+                      aria-label="Delete expense"
+                    >
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </TableCell>
@@ -522,7 +527,7 @@ function Expenses() {
       <ConfirmDialog
         open={deleteDialog.open}
         title="Delete Expense"
-        message={`Are you sure you want to delete this expense of ${currencySymbol()}${deleteDialog.expense?.amount?.toFixed(2)}? This action cannot be undone.`}
+        message={`Are you sure you want to delete this expense of ${formatCurrency(deleteDialog.expense?.amount)}? This action cannot be undone.`}
         confirmText="Delete"
         confirmColor="error"
         onConfirm={confirmDelete}

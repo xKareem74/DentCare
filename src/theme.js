@@ -159,67 +159,123 @@ const shadows = {
   elevated: '0 1px 2px 0 rgb(15 23 42 / 0.04)',
 };
 
+/**
+ * The sizes this app actually sets by hand.
+ *
+ * There are 444 inline `fontSize` values across the components — about 150 of
+ * them sizing icons, which is how MUI icons work and is fine, and the rest
+ * choosing a text size per call site. So there is a type scale, and the app
+ * does not use it: two screens showing the same kind of thing end up a pixel
+ * apart because each picked its own number.
+ *
+ * These are the sizes in use, named. New code should reach for one of these
+ * rather than inventing a figure, and a value that is not on this list is
+ * worth a second look. Sizes in px because that is how every existing call
+ * site writes them; the Typography variants above stay in rem.
+ */
+const typeScale = {
+  /** 10px — chip text, badge counts. The smallest thing that stays legible. */
+  micro: 10,
+  /** 11px — uppercase section labels, dense table captions. */
+  tiny: 11,
+  /** 12px — captions, helper text. */
+  small: 12,
+  /** 13px — dense body text, list rows. */
+  compact: 13,
+  /** 14px — default body. */
+  base: 14,
+  /** 16px — emphasised body, dialog labels. */
+  medium: 16,
+  /** 18px — card titles set inline rather than as a variant. */
+  large: 18,
+  /** 20px — the largest inline size; anything bigger belongs to a variant. */
+  xlarge: 20,
+};
+
+/**
+ * One palette, generated for both modes.
+ *
+ * The two palettes were written out separately — the light one here, a second
+ * literal copy 700 lines below for dark. Nothing kept them in step, so
+ * adjusting the warning amber in one mode and forgetting the other was a
+ * single edit away, and the two modes would then disagree about what "warning"
+ * means. That is exactly the drift statusTokens.js was written to end, and it
+ * had been reintroduced one level up.
+ *
+ * A dark palette is not an inverted light one. Each role names which step of
+ * its ramp to use in each mode: on a dark ground the saturated mid-tones go
+ * muddy, so dark mode steps one lighter and derives its soft fills from alpha
+ * rather than from the 50/100 tints, which would glow.
+ */
+const SEMANTIC_ROLES = ['primary', 'secondary', 'success', 'warning', 'error', 'info'];
+
+// Where dark mode has no ramp step light enough, it names one. These are the
+// only per-mode literals left, and they sit together rather than scattered.
+const DARK_HIGHLIGHT = {
+  primary: colors.primary[300],
+  secondary: colors.secondary[300],
+  success: '#6EE7B7',
+  warning: '#FCD34D',
+  error: '#FCA5A5',
+  info: '#93C5FD',
+};
+
+function semanticColor(role, mode) {
+  const ramp = colors[role];
+  if (mode === 'dark') {
+    return {
+      main: ramp.light,
+      light: DARK_HIGHLIGHT[role],
+      dark: ramp.main,
+      contrastText: '#ffffff',
+      // Derived from the accent at low opacity so a soft fill sits *on* the
+      // dark ground rather than punching a pale hole in it.
+      soft: alpha(ramp.light, 0.16),
+      softBorder: alpha(ramp.light, 0.32),
+    };
+  }
+  return {
+    main: ramp.main,
+    light: ramp.light,
+    dark: ramp.dark,
+    contrastText: '#ffffff',
+    soft: ramp[50],
+    softBorder: ramp[100],
+  };
+}
+
+/** The whole palette for a mode, semantic roles and surfaces alike. */
+function buildPalette(mode) {
+  const isDark = mode === 'dark';
+  const accent = isDark ? colors.primary.light : colors.primary.main;
+
+  const palette = { mode };
+  SEMANTIC_ROLES.forEach((role) => {
+    palette[role] = semanticColor(role, mode);
+  });
+
+  palette.background = {
+    default: isDark ? colors.neutral[900] : colors.neutral[50],
+    paper: isDark ? colors.neutral[800] : '#ffffff',
+  };
+  palette.text = {
+    primary: isDark ? colors.neutral[100] : colors.neutral[800],
+    secondary: isDark ? colors.neutral[400] : colors.neutral[500],
+  };
+  palette.divider = isDark ? colors.neutral[700] : colors.neutral[200];
+  palette.action = {
+    // A touch stronger in dark mode: the same 4% over a dark ground is
+    // invisible, so a row would give no sign it was hoverable.
+    hover: alpha(accent, isDark ? 0.08 : 0.04),
+    selected: alpha(accent, isDark ? 0.16 : 0.08),
+    focus: alpha(accent, isDark ? 0.16 : 0.12),
+  };
+
+  return palette;
+}
+
 const theme = createTheme({
-  palette: {
-    primary: {
-      main: colors.primary.main,
-      light: colors.primary.light,
-      dark: colors.primary.dark,
-      contrastText: '#ffffff',
-      soft: colors.primary[50],
-      softBorder: colors.primary[100],
-    },
-    secondary: {
-      main: colors.secondary.main,
-      light: colors.secondary.light,
-      dark: colors.secondary.dark,
-      contrastText: '#ffffff',
-      soft: colors.secondary[50],
-      softBorder: colors.secondary[100],
-    },
-    success: {
-      main: colors.success.main,
-      light: colors.success.light,
-      dark: colors.success.dark,
-      soft: colors.success[50],
-      softBorder: colors.success[100],
-    },
-    warning: {
-      main: colors.warning.main,
-      light: colors.warning.light,
-      dark: colors.warning.dark,
-      soft: colors.warning[50],
-      softBorder: colors.warning[100],
-    },
-    error: {
-      main: colors.error.main,
-      light: colors.error.light,
-      dark: colors.error.dark,
-      soft: colors.error[50],
-      softBorder: colors.error[100],
-    },
-    info: {
-      main: colors.info.main,
-      light: colors.info.light,
-      dark: colors.info.dark,
-      soft: colors.info[50],
-      softBorder: colors.info[100],
-    },
-    background: {
-      default: colors.neutral[50],
-      paper: '#ffffff',
-    },
-    text: {
-      primary: colors.neutral[800],
-      secondary: colors.neutral[500],
-    },
-    divider: colors.neutral[200],
-    action: {
-      hover: alpha(colors.primary.main, 0.04),
-      selected: alpha(colors.primary.main, 0.08),
-      focus: alpha(colors.primary.main, 0.12),
-    },
-  },
+  palette: buildPalette('light'),
   spacing: 8,
   // One radius for the whole app. Eight different values were in use, which
   // is why nothing looked like it belonged to the same family.
@@ -249,9 +305,20 @@ const theme = createTheme({
       'Arial',
       'sans-serif',
     ].join(','),
-    h1: { fontSize: '6rem', fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.167 },
-    h2: { fontSize: '3.75rem', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.2 },
-    h3: { fontSize: '3rem', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.167 },
+    // The top of the scale was MUI's web defaults — h1 at 6rem, h2 at 3.75rem,
+    // h3 at 3rem. Poster sizes, in a desktop clinic app that renders none of
+    // them: h1, h2 and h3 have zero uses across the whole codebase, while h4,
+    // h5 and h6 carry every real heading. Left as they were, the scale was a
+    // ladder with nothing on the top three rungs and no step small enough for
+    // the labels the app actually writes, which is why four hundred call sites
+    // type a number instead.
+    //
+    // Re-pitched for this app: h3 is now the largest figure anyone would put on
+    // a dashboard tile, and the sizes below it are unchanged, because those are
+    // in use and look right.
+    h1: { fontSize: '2.75rem', fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.15 },
+    h2: { fontSize: '2.25rem', fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.2 },
+    h3: { fontSize: '1.875rem', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.25 },
     h4: { fontSize: '2.125rem', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.235 },
     h5: { fontSize: '1.5rem', fontWeight: 600, lineHeight: 1.334 },
     h6: { fontSize: '1.25rem', fontWeight: 600, lineHeight: 1.6 },
@@ -855,67 +922,7 @@ const theme = createTheme({
 // Create dark theme variant
 const darkTheme = createTheme({
   ...theme,
-  palette: {
-    mode: 'dark',
-    primary: {
-      main: colors.primary.light,
-      light: colors.primary[300],
-      dark: colors.primary.main,
-      contrastText: '#ffffff',
-      soft: alpha(colors.primary.light, 0.16),
-      softBorder: alpha(colors.primary.light, 0.32),
-    },
-    secondary: {
-      main: colors.secondary.light,
-      light: colors.secondary[300],
-      dark: colors.secondary.main,
-      contrastText: '#ffffff',
-      soft: alpha(colors.secondary.light, 0.16),
-      softBorder: alpha(colors.secondary.light, 0.32),
-    },
-    success: {
-      main: colors.success.light,
-      light: '#6EE7B7',
-      dark: colors.success.main,
-      soft: alpha(colors.success.light, 0.16),
-      softBorder: alpha(colors.success.light, 0.32),
-    },
-    warning: {
-      main: colors.warning.light,
-      light: '#FCD34D',
-      dark: colors.warning.main,
-      soft: alpha(colors.warning.light, 0.16),
-      softBorder: alpha(colors.warning.light, 0.32),
-    },
-    error: {
-      main: colors.error.light,
-      light: '#FCA5A5',
-      dark: colors.error.main,
-      soft: alpha(colors.error.light, 0.16),
-      softBorder: alpha(colors.error.light, 0.32),
-    },
-    info: {
-      main: colors.info.light,
-      light: '#93C5FD',
-      dark: colors.info.main,
-      soft: alpha(colors.info.light, 0.16),
-      softBorder: alpha(colors.info.light, 0.32),
-    },
-    background: {
-      default: colors.neutral[900],
-      paper: colors.neutral[800],
-    },
-    text: {
-      primary: '#F1F5F9',
-      secondary: '#94A3B8',
-    },
-    divider: colors.neutral[700],
-    action: {
-      hover: alpha(colors.primary.light, 0.08),
-      selected: alpha(colors.primary.light, 0.16),
-      focus: alpha(colors.primary.light, 0.16),
-    },
-  },
+  palette: buildPalette('dark'),
   components: {
     ...theme.components,
     MuiCssBaseline: {
@@ -1394,5 +1401,5 @@ const animations = {
 };
 
 // Export for use in components
-export { gradients, colors, shadows, darkTheme, getTheme, animations };
+export { gradients, colors, shadows, typeScale, darkTheme, getTheme, animations };
 export default theme;

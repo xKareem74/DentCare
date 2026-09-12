@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { formatCurrency } from '../../utils/currency';
 import { Box, Card, Chip, CircularProgress, Stack, Typography } from '@mui/material';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, parseISO, isValid } from 'date-fns';
@@ -243,8 +243,7 @@ function TimelineEventCard({ event, isLast }) {
 
           {event.amount !== undefined && (
             <Typography variant="body2" fontWeight={600} color={config.color} sx={{ mt: 1 }}>
-              {currencySymbol()}
-              {parseFloat(event.amount).toFixed(2)}
+              {formatCurrency(parseFloat(event.amount))}
               {event.paidAmount > 0 && event.paidAmount < event.amount && (
                 <Typography
                   component="span"
@@ -252,8 +251,7 @@ function TimelineEventCard({ event, isLast }) {
                   color="text.secondary"
                   sx={{ ml: 1 }}
                 >
-                  ({currencySymbol()}
-                  {parseFloat(event.paidAmount).toFixed(2)} paid)
+                  ({formatCurrency(parseFloat(event.paidAmount))} paid)
                 </Typography>
               )}
             </Typography>

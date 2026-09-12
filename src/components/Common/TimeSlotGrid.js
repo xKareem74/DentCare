@@ -179,7 +179,8 @@ function TimeSlotGrid({
                   fontWeight: 700,
                   bgcolor: 'primary.soft',
                   color: 'primary.dark',
-                  border: '1px solid #E0E7FF',
+                  border: '1px solid',
+                  borderColor: 'primary.softBorder',
                 }}
               />
             )}
@@ -202,9 +203,10 @@ function TimeSlotGrid({
                     height: 22,
                     fontSize: 11,
                     fontWeight: 700,
-                    bgcolor: '#EEF2FF',
-                    color: '#4F46E5',
-                    border: '1px solid #E0E7FF',
+                    bgcolor: 'primary.soft',
+                    color: 'primary.dark',
+                    border: '1px solid',
+                    borderColor: 'primary.softBorder',
                   }}
                 />
                 <Chip
@@ -216,7 +218,8 @@ function TimeSlotGrid({
                     fontWeight: 700,
                     bgcolor: 'success.soft',
                     color: 'success.dark',
-                    border: '1px solid #a7f3d0',
+                    border: '1px solid',
+                    borderColor: 'success.softBorder',
                   }}
                 />
               </>
@@ -254,16 +257,16 @@ function TimeSlotGrid({
                   fontSize: 11,
                   fontWeight: duration === preset ? 700 : 500,
                   cursor: 'pointer',
-                  bgcolor: duration === preset ? '#4F46E5' : 'action.hover',
-                  color: duration === preset ? 'white' : 'text.secondary',
+                  bgcolor: duration === preset ? 'primary.main' : 'action.hover',
+                  color: duration === preset ? 'primary.contrastText' : 'text.secondary',
                   border: '1px solid',
-                  borderColor: duration === preset ? '#4F46E5' : 'divider',
+                  borderColor: duration === preset ? 'primary.main' : 'divider',
                   transition: 'all 0.15s',
                   '&:hover':
                     duration !== preset
                       ? {
                           bgcolor: 'primary.soft',
-                          borderColor: '#E0E7FF',
+                          borderColor: 'primary.softBorder',
                           color: 'primary.dark',
                         }
                       : {},
@@ -327,37 +330,42 @@ function TimeSlotGrid({
                         fontWeight: isSelected || inRange ? 700 : 500,
                         cursor: 'pointer',
                         border: '1px solid',
+                        // Every state through the palette. An unselected slot
+                        // was literally 'white' and a booked one a fixed pale
+                        // amber, so the whole grid stayed a bright panel inside
+                        // a dark window — the most visible place dark mode was
+                        // only three-quarters built.
                         borderColor:
                           isSelected || isPending
-                            ? '#4F46E5'
+                            ? 'primary.main'
                             : inRange
-                              ? '#E0E7FF'
+                              ? 'primary.softBorder'
                               : isBooked
-                                ? '#fcd34d'
+                                ? 'warning.softBorder'
                                 : 'divider',
                         bgcolor:
                           isSelected || isPending
-                            ? '#4F46E5'
+                            ? 'primary.main'
                             : inRange
-                              ? '#EEF2FF'
+                              ? 'primary.soft'
                               : isBooked
-                                ? '#fffbeb'
-                                : 'white',
+                                ? 'warning.soft'
+                                : 'background.paper',
                         color:
                           isSelected || isPending
-                            ? 'white'
+                            ? 'primary.contrastText'
                             : inRange
-                              ? '#4338CA'
+                              ? 'primary.dark'
                               : isBooked
-                                ? '#b45309'
-                                : '#374151',
+                                ? 'warning.dark'
+                                : 'text.primary',
                         transition: 'all 0.15s',
                         userSelect: 'none',
                         '&:hover': !isSelected
                           ? {
-                              borderColor: isBooked ? '#f59e0b' : '#a78bfa',
-                              bgcolor: isBooked ? '#fef3c7' : inRange ? '#ddd6fe' : '#f5f3ff',
-                              color: isBooked ? '#B45309' : 'primary.dark',
+                              borderColor: isBooked ? 'warning.main' : 'primary.light',
+                              bgcolor: isBooked ? 'warning.soft' : 'primary.soft',
+                              color: isBooked ? 'warning.dark' : 'primary.dark',
                             }
                           : {},
                       }}

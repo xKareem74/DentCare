@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { formatCurrency } from '../../utils/currency';
+import { alpha, useTheme } from '@mui/material/styles';
+import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Box,
   Snackbar,
@@ -50,24 +52,46 @@ import bridgeSvg from '../../assets/conditions/bridge.svg';
 // CONSTANTS
 // ============================================================================
 
-const COLORS = {
-  ui: {
-    bg: '#FFFFFF',
-    bgAlt: '#F8FAFC',
-    bgHover: '#E2E8F0',
-    border: '#E2E8F0',
-    borderLight: '#E2E8F0',
-    text: '#1E293B',
-    textSecondary: '#64748B',
-    textMuted: '#64748B',
-    accent: '#4F46E5',
-    accentDark: '#4F46E5',
-    accentLight: '#EEF2FF',
-    accentGlow: 'rgba(99, 102, 241, 0.25)',
-  },
-  incomplete: '#DC2626',
-  completed: '#059669',
-};
+/**
+ * The chart's own surface colours, taken from the theme.
+ *
+ * These were twelve literal hexes — a white background, slate text, indigo
+ * accents — so the whole tooth chart stayed a bright white sheet inside a dark
+ * window, whatever theme the rest of the app was in. It is the largest single
+ * surface in the patient record, so it was also the most obvious place dark
+ * mode was unfinished.
+ *
+ * Returned in the shape the file already used, so the forty-odd call sites
+ * below are unchanged — only where the values come from.
+ *
+ * `incomplete` and `completed` stay semantic rather than surface: they mark
+ * treatment state and follow the same palette entries as every other status in
+ * the app.
+ */
+function useChartColors() {
+  const theme = useTheme();
+  return useMemo(
+    () => ({
+      ui: {
+        bg: theme.palette.background.paper,
+        bgAlt: theme.palette.background.default,
+        bgHover: theme.palette.action.hover,
+        border: theme.palette.divider,
+        borderLight: theme.palette.divider,
+        text: theme.palette.text.primary,
+        textSecondary: theme.palette.text.secondary,
+        textMuted: theme.palette.text.secondary,
+        accent: theme.palette.primary.main,
+        accentDark: theme.palette.primary.dark,
+        accentLight: theme.palette.primary.soft,
+        accentGlow: alpha(theme.palette.primary.main, 0.25),
+      },
+      incomplete: theme.palette.error.main,
+      completed: theme.palette.success.main,
+    }),
+    [theme]
+  );
+}
 
 // Presentation that only this screen needs: the inline SVG and the keyboard
 // shortcut. What the conditions ARE — their ids, labels and colours — comes
@@ -121,6 +145,7 @@ const ToothElement = memo(function ToothElement({
   onToothHover,
   onToothLeave,
 }) {
+  const COLORS = useChartColors();
   const paths = TOOTH_PATHS[fdi] || TOOTH_PATHS[successorOf(fdi)];
   if (!paths) return null;
 
@@ -204,6 +229,7 @@ function ConditionPopover({
   onClearAll,
   onStatusChange,
 }) {
+  const COLORS = useChartColors();
   const conditions = toothData?.conditions || [];
 
   return (
@@ -399,13 +425,17 @@ function ConditionPopover({
 // ============================================================================
 
 function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
+  const COLORS = useChartColors();
+  const treatmentTone = useStatusStyles().treatment;
   if (!fdi) return null;
   const conditions = toothData?.conditions || [];
+  // The fifth copy of a treatment-status palette in this codebase. Taken from
+  // the shared tokens, so it follows the theme like every other status chip.
   const STATUS_COLORS = {
-    pending: '#4F46E5',
-    in_progress: '#B45309',
-    completed: '#059669',
-    cancelled: '#64748B',
+    pending: treatmentTone('pending').color,
+    in_progress: treatmentTone('in_progress').color,
+    completed: treatmentTone('completed').color,
+    cancelled: treatmentTone('cancelled').color,
   };
   const placement = position.placement || 'above';
 
@@ -472,7 +502,7 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
             })}
           </div>
         ) : (
-          <span style={{ fontSize: 11, color: '#059669' }}>Healthy</span>
+          <span style={{ fontSize: 11, color: COLORS.completed }}>Healthy</span>
         )}
         {/* Treatments section */}
         {toothTreatments.length > 0 && (
@@ -531,8 +561,7 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {currencySymbol()}
-                        {Number(t.cost).toLocaleString()}
+                        {formatCurrency(t.cost)}
                       </span>
                     )}
                   </div>
@@ -586,6 +615,7 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
 // ============================================================================
 
 function BridgeRoleMenu({ anchorEl, onClose, onSelect }) {
+  const COLORS = useChartColors();
   return (
     <Popover
       open={Boolean(anchorEl)}
@@ -646,6 +676,7 @@ function BridgeRoleMenu({ anchorEl, onClose, onSelect }) {
 // ============================================================================
 
 function DentalChart({ patientId, patient }) {
+  const COLORS = useChartColors();
   // Which set of teeth this patient has. Charting a five-year-old on a full
   // adult arch was not possible before: the primary teeth simply did not exist
   // in the app, so their treatment had to be recorded against the permanent
@@ -1140,7 +1171,7 @@ function DentalChart({ patientId, patient }) {
             </IconButton>
           </Tooltip>
           <Tooltip title="Reset">
-            <IconButton size="small" onClick={handleReset} sx={{ color: '#DC2626' }}>
+            <IconButton size="small" onClick={handleReset} sx={{ color: 'error.main' }}>
               <RestartAltIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -1171,7 +1202,7 @@ function DentalChart({ patientId, patient }) {
               fontWeight: 600,
               cursor: 'pointer',
               bgcolor: dentition === mode ? COLORS.ui.accent : 'transparent',
-              color: dentition === mode ? '#FFFFFF' : COLORS.ui.textSecondary,
+              color: dentition === mode ? 'primary.contrastText' : COLORS.ui.textSecondary,
             }}
           />
         ))}
@@ -1182,13 +1213,13 @@ function DentalChart({ patientId, patient }) {
         <Chip
           label={`${stats.healthy} Healthy`}
           size="small"
-          sx={{ bgcolor: '#10B98118', color: '#059669', fontWeight: 700 }}
+          sx={{ bgcolor: 'success.soft', color: 'success.dark', fontWeight: 700 }}
         />
         {stats.affected > 0 && (
           <Chip
             label={`${stats.affected} Affected`}
             size="small"
-            sx={{ bgcolor: '#EF444418', color: '#DC2626', fontWeight: 700 }}
+            sx={{ bgcolor: 'error.soft', color: 'error.dark', fontWeight: 700 }}
           />
         )}
         {Object.entries(stats.counts)
@@ -1213,7 +1244,7 @@ function DentalChart({ patientId, patient }) {
             <Box
               key={String(showPermanent)}
               sx={{
-                background: '#FAFBFC',
+                background: COLORS.ui.bgAlt,
                 borderRadius: 3,
                 p: 1,
                 mb: dentition === 'mixed' && showPermanent ? 1.5 : 0,

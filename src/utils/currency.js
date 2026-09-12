@@ -37,9 +37,34 @@ export function currencySymbol() {
   return activeSymbol;
 }
 
-/** Symbol plus an amount fixed to two decimal places. */
+/**
+ * Group digits the way people read them.
+ *
+ * This was the symbol glued to toFixed(2), so a month's takings rendered as
+ * E£1250000.00 — the most-repeated piece of text in the product, and unreadable
+ * at exactly the sizes where a misread decimal place turns into a real mistake.
+ *
+ * Grouping only: the number of decimal places stays fixed at two and the symbol
+ * is still the configured one, so this changes how a figure reads without
+ * changing which figure it is. Intl is built into the runtime, so this costs
+ * nothing.
+ */
+const grouper = new Intl.NumberFormat(undefined, {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * Symbol plus an amount, grouped and fixed to two decimal places.
+ *
+ * A negative amount reads as -E£12.00 rather than E£-12.00: the sign belongs to
+ * the whole figure, not to the digits after the symbol.
+ */
 export function formatCurrency(amount) {
-  return `${activeSymbol}${parseFloat(amount || 0).toFixed(2)}`;
+  const value = parseFloat(amount);
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < 0 ? '-' : '';
+  return `${sign}${activeSymbol}${grouper.format(Math.abs(safe))}`;
 }
 
 // Kept so existing imports keep working. Prefer currencySymbol(), which

@@ -217,6 +217,7 @@ function LabDirectory({ open, onClose, onLabsChange }) {
                                 <EditIcon fontSize="small" />
                               </IconButton>
                               <IconButton
+                                aria-label="Delete lab"
                                 size="small"
                                 color="error"
                                 onClick={() => handleDelete(lab)}
