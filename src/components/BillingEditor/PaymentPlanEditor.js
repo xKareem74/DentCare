@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
 import {
   Alert,
   Box,
@@ -256,10 +256,6 @@ function PaymentPlanEditor({
     } finally {
       setLoading(false);
     }
-  };
-
-  const formatCurrency = (amount) => {
-    return `${formatCurrency(parseFloat(amount || 0))}`;
   };
 
   const formatDate = (dateStr) => {
@@ -571,8 +567,6 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
       return dateStr;
     }
   };
-
-  const formatCurrency = (amount) => `${formatCurrency(parseFloat(amount || 0))}`;
 
   const paidInstallments = installments.filter((i) => i.status === 'paid').length;
   const progress = plan.installments > 0 ? (paidInstallments / plan.installments) * 100 : 0;
