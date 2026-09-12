@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
-import { currencySymbol } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
@@ -843,20 +842,6 @@ function Appointments() {
                                       )}
                                       {apt.procedure_name}
                                     </Typography>
-                                    {apt.procedure_cost > 0 && (
-                                      <Chip
-                                        label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
-                                        size="small"
-                                        sx={{
-                                          height: 18,
-                                          fontSize: 10,
-                                          fontWeight: 700,
-                                          bgcolor: 'success.soft',
-                                          color: 'success.dark',
-                                          flexShrink: 0,
-                                        }}
-                                      />
-                                    )}
                                   </Stack>
                                 </Box>
                               </Box>
@@ -1082,18 +1067,6 @@ function Appointments() {
                                   <Typography variant="body2" color="text.secondary">
                                     {apt.procedure_code} — {apt.procedure_name}
                                   </Typography>
-                                  {apt.procedure_cost > 0 && (
-                                    <Chip
-                                      label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
-                                      size="small"
-                                      sx={{
-                                        height: 20,
-                                        fontSize: 11,
-                                        bgcolor: 'success.soft',
-                                        color: 'success.dark',
-                                      }}
-                                    />
-                                  )}
                                 </Stack>
                               )}
                               {apt.duration && (

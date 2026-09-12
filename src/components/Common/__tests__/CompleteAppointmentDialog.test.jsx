@@ -37,7 +37,6 @@ const appointment = {
   status: 'scheduled',
   procedure_name: 'Composite filling',
   procedure_code: 'D2391',
-  procedure_cost: 800,
 };
 
 const open = (props = {}) =>
@@ -97,16 +96,39 @@ describe('CompleteAppointmentDialog', () => {
     expect(db.addBillingItemAsync).not.toHaveBeenCalled();
   });
 
-  it('raises the charge when it is', async () => {
+  it('starts with no amount, and will not charge until one is typed', async () => {
+    open();
+    await userEvent.click(screen.getByRole('checkbox'));
+
+    // An appointment used to carry an estimated cost that filled this in. It
+    // went stale whenever prices changed, and put a figure nobody had agreed
+    // in front of whoever was completing the appointment.
+    expect(screen.getByLabelText(/amount/i)).toHaveValue(null);
+    expect(screen.getByRole('button', { name: /complete/i })).toBeDisabled();
+  });
+
+  it('raises the charge for the amount that was typed', async () => {
     open();
 
     await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.type(screen.getByLabelText(/amount/i), '650');
     await userEvent.click(screen.getByRole('button', { name: /complete/i }));
 
     await waitFor(() => expect(db.addBillingItemAsync).toHaveBeenCalled());
     const [patientId, item] = db.addBillingItemAsync.mock.calls[0];
     expect(patientId).toBe(7);
-    expect(item).toMatchObject({ amount: 800, status: 'unpaid', service_date: '2026-09-11' });
+    // Straight onto the patient's bills, dated the day of the appointment.
+    expect(item).toMatchObject({ amount: 650, status: 'unpaid', service_date: '2026-09-11' });
+  });
+
+  it('names the charge after the procedure, so the bill says what it was for', async () => {
+    open();
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.type(screen.getByLabelText(/amount/i), '650');
+    await userEvent.click(screen.getByRole('button', { name: /complete/i }));
+
+    await waitFor(() => expect(db.addBillingItemAsync).toHaveBeenCalled());
+    expect(db.addBillingItemAsync.mock.calls[0][1].description).toMatch(/composite filling/i);
   });
 
   it('says so when the write actually fails', async () => {

@@ -37,12 +37,22 @@ import {
  * automatic.
  */
 
-/** The charge an appointment suggests, if any. Shared with the editor. */
+/**
+ * What a charge raised here would be called. Shared with the editor.
+ *
+ * No amount. An appointment used to carry an estimated cost, copied from the
+ * procedure's price when it was booked and shown around the app as "Est. £350"
+ * — a figure that went stale the moment prices changed, and pre-filled this
+ * box with a number nobody had agreed to.
+ *
+ * Charging is billing's job. Completing an appointment offers to raise a
+ * charge for work that has not been billed yet, and whoever raises it types
+ * what is actually owed.
+ */
 export const chargeFromAppointment = (apt = {}) => ({
   description: apt.procedure_name
     ? `${apt.procedure_code ? `${apt.procedure_code} - ` : ''}${apt.procedure_name}`
     : `Appointment - ${apt.type || 'General Visit'}`,
-  amount: Number(apt.procedure_cost) || 0,
 });
 
 function CompleteAppointmentDialog({ open, appointment, patientName, onClose, onCompleted }) {
@@ -58,7 +68,9 @@ function CompleteAppointmentDialog({ open, appointment, patientName, onClose, on
     // Never on by default: a bill is raised deliberately, not as a side effect
     // of finishing an appointment.
     setAddCharge(false);
-    setAmount(suggested.amount ? String(suggested.amount) : '');
+    // Always empty. The amount is what the patient is actually being charged,
+    // and nothing here knows that.
+    setAmount('');
     setError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, appointment?.id]);
@@ -128,7 +140,7 @@ function CompleteAppointmentDialog({ open, appointment, patientName, onClose, on
                 size="small"
               />
             }
-            label={<Typography variant="body2">Add charge for this appointment</Typography>}
+            label={<Typography variant="body2">Also add a charge for this appointment</Typography>}
           />
 
           <Collapse in={addCharge}>
@@ -145,11 +157,7 @@ function CompleteAppointmentDialog({ open, appointment, patientName, onClose, on
                   <InputAdornment position="start">{currencySymbol()}</InputAdornment>
                 ),
               }}
-              helperText={
-                suggested.amount > 0
-                  ? `Suggested from the procedure price. Change it if the bill differs.`
-                  : 'No procedure price on this appointment — enter the amount.'
-              }
+              helperText="This will be added to the patient's bills."
             />
           </Collapse>
 

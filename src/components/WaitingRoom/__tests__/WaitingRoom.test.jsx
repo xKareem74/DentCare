@@ -142,7 +142,7 @@ describe('<WaitingRoom />', () => {
 
   it('raises a charge only when the box is ticked', async () => {
     mockGetWaitingRoom.mockResolvedValue([
-      { ...rows[1], seated_at: minutesAgo(5), procedure_name: 'Cleaning', procedure_cost: 500 },
+      { ...rows[1], seated_at: minutesAgo(5), procedure_name: 'Cleaning' },
     ]);
     renderRoom();
     await waitFor(() => expect(screen.getByText('David Nguyen')).toBeInTheDocument());
@@ -150,13 +150,16 @@ describe('<WaitingRoom />', () => {
     fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
     await waitFor(() => expect(screen.getByText('Complete appointment')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('checkbox'));
+
+    // Typed, not pre-filled: a booking no longer carries an estimated cost.
+    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: /complete and charge/i }));
 
     await waitFor(() => expect(mockAddBilling).toHaveBeenCalled());
     const [patientId, item] = mockAddBilling.mock.calls[0];
     expect(patientId).toBe(12);
-    // Pre-filled from the procedure price, and describing what it is for.
     expect(item.amount).toBe(500);
+    // Still describes what it was for, so the bill is not a bare figure.
     expect(item.description).toContain('Cleaning');
   });
 

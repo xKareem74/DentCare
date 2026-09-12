@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { currencySymbol } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Box,
@@ -296,18 +295,6 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                       {apt.procedure_code && `${apt.procedure_code} - `}
                                       {apt.procedure_name}
                                     </Typography>
-                                    {apt.procedure_cost > 0 && (
-                                      <Chip
-                                        label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
-                                        size="small"
-                                        sx={{
-                                          height: 18,
-                                          fontSize: 10,
-                                          bgcolor: 'success.soft',
-                                          color: 'success.dark',
-                                        }}
-                                      />
-                                    )}
                                   </Stack>
                                 )}
                               </Box>
@@ -418,8 +405,6 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                                     />
                                     {apt.procedure_code && `${apt.procedure_code} - `}
                                     {apt.procedure_name}
-                                    {apt.procedure_cost > 0 &&
-                                      ` (est. ${currencySymbol()}${apt.procedure_cost})`}
                                   </Typography>
                                 )}
                               </Box>

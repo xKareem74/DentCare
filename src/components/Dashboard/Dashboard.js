@@ -900,20 +900,6 @@ function Dashboard() {
                                   )}
                                   {apt.procedure_name}
                                 </Typography>
-                                {apt.procedure_cost > 0 && (
-                                  <Chip
-                                    label={`Est. ${currencySymbol()}${apt.procedure_cost}`}
-                                    size="small"
-                                    sx={{
-                                      height: 18,
-                                      fontSize: 10,
-                                      fontWeight: 700,
-                                      bgcolor: 'success.soft',
-                                      color: 'success.dark',
-                                      flexShrink: 0,
-                                    }}
-                                  />
-                                )}
                               </Stack>
                             </Box>
                           )}

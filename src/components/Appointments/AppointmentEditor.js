@@ -122,7 +122,6 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
     confirmed: 0,
     procedure_code: '',
     procedure_name: '',
-    procedure_cost: 0,
     // Recurring appointment fields
     is_recurring: false,
     recurrence_frequency: 'weekly',
@@ -154,16 +153,12 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         confirmed: appointment.confirmed || 0,
         procedure_code: appointment.procedure_code || '',
         procedure_name: appointment.procedure_name || '',
-        procedure_cost: appointment.procedure_cost || 0,
         is_recurring: false,
         recurrence_frequency: 'weekly',
         recurrence_count: 4,
         recurrence_end_date: '',
       });
       setPreviousStatus(appointment.status);
-      if (appointment.procedure_cost > 0) {
-        setBillingAmount(String(appointment.procedure_cost));
-      }
     } else {
       setForm(getInitialForm());
       setPreviousStatus(null);
@@ -171,9 +166,9 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
     setErrors({});
     setConflictWarning(null);
     setCreateBilling(false);
-    if (!appointment || !appointment.procedure_cost) {
-      setBillingAmount('');
-    }
+    // Always blank. A booking no longer carries an estimated cost, so there is
+    // nothing to pre-fill and nothing that could pre-fill a stale one.
+    setBillingAmount('');
   }, [appointment, initialDate, open]);
 
   // Load booked slots when date changes
@@ -370,7 +365,6 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               status: 'scheduled',
               procedure_code: form.procedure_code,
               procedure_name: form.procedure_name,
-              procedure_cost: form.procedure_cost,
               series_id: seriesId,
               allow_overlap: options.allowOverlap || undefined,
             }))
@@ -477,7 +471,6 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         ...prev,
         procedure_code: newValue.code,
         procedure_name: newValue.name,
-        procedure_cost: newValue.cost,
       }));
       setBillingAmount(String(newValue.cost));
     } else {
@@ -485,7 +478,6 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         ...prev,
         procedure_code: '',
         procedure_name: '',
-        procedure_cost: 0,
       }));
       setBillingAmount('');
     }
@@ -1085,15 +1077,6 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                       inputProps={{ min: 0, step: 0.01 }}
                       sx={{ mt: 1.5, bgcolor: 'background.paper' }}
                     />
-                    {form.procedure_cost > 0 && (
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                        sx={{ mt: 0.5, display: 'block' }}
-                      >
-                        Suggested from the procedure price. Change it if the bill differs.
-                      </Typography>
-                    )}
                   </Collapse>
                 </Box>
               </Box>

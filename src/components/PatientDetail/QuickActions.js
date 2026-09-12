@@ -169,7 +169,6 @@ function QuickActions({ patient, onActionComplete }) {
     duration: 30,
     procedure_code: '',
     procedure_name: '',
-    procedure_cost: 0,
   });
   const [procedureForm, setProcedureForm] = useState({
     procedure_code: '',
@@ -239,7 +238,6 @@ function QuickActions({ patient, onActionComplete }) {
       duration: appointmentForm.duration,
       procedure_code: appointmentForm.procedure_code,
       procedure_name: appointmentForm.procedure_name,
-      procedure_cost: appointmentForm.procedure_cost,
       status: 'scheduled',
     });
     handleClose();
@@ -400,7 +398,6 @@ function QuickActions({ patient, onActionComplete }) {
                     ...prev,
                     procedure_code: newValue.code,
                     procedure_name: newValue.name,
-                    procedure_cost: newValue.cost,
                     type: categoryToType(newValue.category) || prev.type,
                   }));
                 } else {
@@ -408,7 +405,6 @@ function QuickActions({ patient, onActionComplete }) {
                     ...prev,
                     procedure_code: '',
                     procedure_name: '',
-                    procedure_cost: 0,
                   }));
                 }
               }}

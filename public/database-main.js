@@ -848,6 +848,17 @@ function migrateSchema() {
   if (!columnExists('appointments', 'procedure_name')) {
     db.prepare('ALTER TABLE appointments ADD COLUMN procedure_name TEXT').run();
   }
+  // procedure_cost is retired and deliberately not dropped.
+  //
+  // A booking used to carry an estimated cost, copied from the procedure's
+  // price and shown around the app as "Est. £350". It went stale the moment
+  // prices changed, and it pre-filled the charge box on completion with a
+  // figure nobody had agreed. Charging is billing's job; the app no longer
+  // reads or writes this column anywhere.
+  //
+  // The column stays because clinics already have figures in it and dropping
+  // it would destroy them for no gain. Nothing should start using it again —
+  // if that ever looks tempting, the answer is the price list.
   if (!columnExists('appointments', 'procedure_cost')) {
     db.prepare('ALTER TABLE appointments ADD COLUMN procedure_cost REAL DEFAULT 0').run();
   }
