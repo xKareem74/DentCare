@@ -521,7 +521,7 @@ function GlobalBilling() {
             </motion.div>
 
             {/* Filters */}
-            <motion.div variants={itemVariants}>
+            <motion.div {...itemOnMount}>
               <Card sx={{ mb: 2, borderRadius: 3 }}>
                 <CardContent sx={{ py: 2 }}>
                   <Stack spacing={2}>
@@ -690,7 +690,7 @@ function GlobalBilling() {
             </Collapse>
 
             {/* Table */}
-            <motion.div variants={itemVariants}>
+            <motion.div {...itemOnMount}>
               <Card sx={{ borderRadius: 3, overflow: 'hidden' }}>
                 <TableContainer>
                   <Table size="small">

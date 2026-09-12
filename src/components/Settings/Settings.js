@@ -958,7 +958,7 @@ function Settings() {
                   {/* Clinic Information */}
                   <Grid size={{ xs: 12, md: 6 }}>
                     <motion.div
-                      variants={itemVariants}
+                      {...itemOnMount}
                       // Let the card fill its grid cell, so a shorter card in a row does
                       // not leave a gap beneath it.
                       style={{ height: '100%' }}
@@ -1089,7 +1089,7 @@ function Settings() {
                   {/* Data Backup */}
                   <Grid size={{ xs: 12, md: 6 }}>
                     <motion.div
-                      variants={itemVariants}
+                      {...itemOnMount}
                       // Let the card fill its grid cell, so a shorter card in a row does
                       // not leave a gap beneath it.
                       style={{ height: '100%' }}
@@ -1315,7 +1315,7 @@ function Settings() {
                   {/* Recall interval */}
                   <Grid size={{ xs: 12, md: 6 }}>
                     <motion.div
-                      variants={itemVariants}
+                      {...itemOnMount}
                       // Let the card fill its grid cell, so a shorter card in a row does
                       // not leave a gap beneath it.
                       style={{ height: '100%' }}
@@ -1359,7 +1359,7 @@ function Settings() {
                   {/* Appearance */}
                   <Grid size={{ xs: 12, md: 6 }}>
                     <motion.div
-                      variants={itemVariants}
+                      {...itemOnMount}
                       // Let the card fill its grid cell, so a shorter card in a row does
                       // not leave a gap beneath it.
                       style={{ height: '100%' }}
@@ -1458,7 +1458,7 @@ function Settings() {
                   {/* Keyboard Shortcuts */}
                   <Grid size={{ xs: 12, md: 6 }}>
                     <motion.div
-                      variants={itemVariants}
+                      {...itemOnMount}
                       // Let the card fill its grid cell, so a shorter card in a row does
                       // not leave a gap beneath it.
                       style={{ height: '100%' }}
@@ -1556,7 +1556,7 @@ function Settings() {
                   {/* About */}
                   <Grid size={{ xs: 12, md: 6 }}>
                     <motion.div
-                      variants={itemVariants}
+                      {...itemOnMount}
                       // Let the card fill its grid cell, so a shorter card in a row does
                       // not leave a gap beneath it.
                       style={{ height: '100%' }}
@@ -1676,7 +1676,7 @@ function Settings() {
 
                   {/* Patient Tags Management */}
                   <Grid size={{ xs: 12, md: 6 }}>
-                    <motion.div variants={itemVariants}>
+                    <motion.div {...itemOnMount}>
                       <Card sx={{ borderRadius: 3 }}>
                         <CardContent sx={{ p: 0 }}>
                           <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>

@@ -1146,7 +1146,7 @@ function Reports() {
           <Grid container spacing={2.5} sx={{ mb: 3 }}>
             {statCards.map((card) => (
               <Grid key={card.title} size={{ xs: 6, md: 3 }}>
-                <motion.div variants={itemVariants}>
+                <motion.div {...itemOnMount}>
                   <Card
                     sx={{
                       borderRadius: 3,
@@ -1199,7 +1199,7 @@ function Reports() {
           <Grid container spacing={3}>
             {/* Appointment Statistics */}
             <Grid size={{ xs: 12, md: 6 }}>
-              <motion.div variants={itemVariants}>
+              <motion.div {...itemOnMount}>
                 <ChartCard
                   title="Appointment Status"
                   subtitle="Breakdown by completion status"
@@ -1210,7 +1210,7 @@ function Reports() {
 
             {/* Treatment Procedures */}
             <Grid size={{ xs: 12, md: 6 }}>
-              <motion.div variants={itemVariants}>
+              <motion.div {...itemOnMount}>
                 <ChartCard
                   title="Common Procedures"
                   subtitle="Most frequent treatment plans"
@@ -1221,7 +1221,7 @@ function Reports() {
 
             {/* Outstanding Balances */}
             <Grid size={12}>
-              <motion.div variants={itemVariants}>
+              <motion.div {...itemOnMount}>
                 <Card sx={{ borderRadius: 3 }}>
                   <CardContent sx={{ p: 0 }}>
                     <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
