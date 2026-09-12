@@ -215,7 +215,6 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
                   .filter(Boolean)
               )
             : '[]',
-          balance: 0,
         };
         await addPatientAsync(patient);
         imported++;

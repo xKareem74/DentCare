@@ -284,6 +284,7 @@ function PatientLabRequests({ patientId, patientName }) {
                             <EditIcon fontSize="small" />
                           </IconButton>
                           <IconButton
+                            aria-label="Delete request"
                             size="small"
                             color="error"
                             onClick={() => handleDelete(request)}

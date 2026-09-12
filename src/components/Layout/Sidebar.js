@@ -394,6 +394,8 @@ function Sidebar({
       {!isMobile && (
         <Box sx={{ px: collapsed ? 1 : 1.5, pb: 1 }}>
           <IconButton
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
             onClick={toggleCollapse}
             sx={{
               width: '100%',

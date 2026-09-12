@@ -141,7 +141,7 @@ function WaitlistDialog({ open, onClose, patients = [], offeredSlot = null, onBo
               {entries.length} waiting for an earlier slot
             </Typography>
           </Box>
-          <IconButton onClick={onClose} size="small">
+          <IconButton onClick={onClose} size="small" aria-label="Close">
             <CloseIcon />
           </IconButton>
         </Stack>

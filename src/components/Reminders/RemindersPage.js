@@ -677,7 +677,7 @@ export default function RemindersPage() {
             <Typography variant="h6" fontWeight={700}>
               {editingId ? 'Edit Reminder' : 'Add Reminder'}
             </Typography>
-            <IconButton size="small" onClick={() => setDialogOpen(false)}>
+            <IconButton size="small" onClick={() => setDialogOpen(false)} aria-label="Close">
               <CloseIcon />
             </IconButton>
           </Stack>

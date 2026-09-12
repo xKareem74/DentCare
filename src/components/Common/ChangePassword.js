@@ -132,6 +132,7 @@ export default function ChangePassword() {
                 endAdornment: (
                   <InputAdornment position="end">
                     <IconButton
+                      aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
                       onClick={() => setShowCurrent((s) => !s)}
                       edge="end"
                       disabled={loading}
@@ -155,7 +156,12 @@ export default function ChangePassword() {
               InputProps={{
                 endAdornment: (
                   <InputAdornment position="end">
-                    <IconButton onClick={() => setShowNew((s) => !s)} edge="end" disabled={loading}>
+                    <IconButton
+                      onClick={() => setShowNew((s) => !s)}
+                      edge="end"
+                      disabled={loading}
+                      aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                    >
                       {showNew ? <VisibilityOffIcon /> : <VisibilityIcon />}
                     </IconButton>
                   </InputAdornment>

@@ -38,7 +38,7 @@ describe('Login — rendering', () => {
   it('renders username and password fields', () => {
     renderLogin();
     expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
   });
 
   it('renders the Sign In button', () => {
@@ -63,7 +63,7 @@ describe('Login — form submission', () => {
     renderLogin();
 
     await userEvent.type(screen.getByLabelText(/username/i), 'admin');
-    await userEvent.type(screen.getByLabelText(/password/i), 'admin123');
+    await userEvent.type(screen.getByLabelText(/^password$/i), 'admin123');
     fireEvent.submit(screen.getByRole('button', { name: /sign in/i }).closest('form'));
 
     await waitFor(() => {
@@ -77,7 +77,7 @@ describe('Login — form submission', () => {
     renderLogin();
 
     await userEvent.type(screen.getByLabelText(/username/i), 'admin');
-    await userEvent.type(screen.getByLabelText(/password/i), 'admin123');
+    await userEvent.type(screen.getByLabelText(/^password$/i), 'admin123');
     await userEvent.click(screen.getByRole('checkbox'));
     fireEvent.submit(screen.getByRole('button', { name: /sign in/i }).closest('form'));
 
@@ -96,7 +96,7 @@ describe('Login — form submission', () => {
     renderLogin();
 
     await userEvent.type(screen.getByLabelText(/username/i), 'admin');
-    await userEvent.type(screen.getByLabelText(/password/i), 'admin123');
+    await userEvent.type(screen.getByLabelText(/^password$/i), 'admin123');
     fireEvent.submit(screen.getByRole('button', { name: /sign in/i }).closest('form'));
 
     await waitFor(() => {
@@ -108,7 +108,7 @@ describe('Login — form submission', () => {
     renderLogin();
 
     await userEvent.type(screen.getByLabelText(/username/i), 'admin');
-    await userEvent.type(screen.getByLabelText(/password/i), 'wrongpass');
+    await userEvent.type(screen.getByLabelText(/^password$/i), 'wrongpass');
     fireEvent.submit(screen.getByRole('button', { name: /sign in/i }).closest('form'));
 
     await waitFor(() => {
@@ -134,12 +134,12 @@ describe('Login — loading state', () => {
     renderLogin();
 
     await userEvent.type(screen.getByLabelText(/username/i), 'admin');
-    await userEvent.type(screen.getByLabelText(/password/i), 'admin123');
+    await userEvent.type(screen.getByLabelText(/^password$/i), 'admin123');
     fireEvent.submit(screen.getByRole('button', { name: /sign in/i }).closest('form'));
 
     await waitFor(() => {
       expect(screen.getByLabelText(/username/i)).toBeDisabled();
-      expect(screen.getByLabelText(/password/i)).toBeDisabled();
+      expect(screen.getByLabelText(/^password$/i)).toBeDisabled();
     });
   });
 });

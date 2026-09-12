@@ -25,7 +25,7 @@ import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import { format, parseISO, isPast, isToday, isFuture } from 'date-fns';
 import { motion } from 'framer-motion';
 import {
-  getAppointmentsAsync,
+  getAppointmentsByPatientAsync,
   updateAppointmentAsync,
   updatePatient,
 } from '../../services/database';
@@ -50,9 +50,14 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
   const [appointments, setAppointments] = useState([]);
 
   const loadAppointments = useCallback(async () => {
-    const allAppointments = await getAppointmentsAsync();
-    const patientAppointments = allAppointments
-      .filter((apt) => apt.patient_id === patientId)
+    // Asked for by patient, not filtered in the browser.
+    //
+    // This used to load every appointment in the clinic in order to show one
+    // patient's — invisible at a few hundred rows, and seconds of stall on a
+    // practice with five years of history, every time a patient record is
+    // opened. The by-patient query and its index already existed.
+    const patientAppointments = (await getAppointmentsByPatientAsync(patientId))
+      .slice()
       .sort((a, b) => {
         // Sort by date descending (newest first), but upcoming first
         const dateA = parseISO(a.appointment_date);
@@ -89,6 +94,15 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
       console.error('Failed to update status:', e);
     }
   };
+
+  // How often this patient does not turn up. Free: the rows are already here.
+  const attendance = appointments.reduce(
+    (counts, apt) => ({
+      noShows: counts.noShows + (apt.status === 'no-show' ? 1 : 0),
+      cancellations: counts.cancellations + (apt.status === 'cancelled' ? 1 : 0),
+    }),
+    { noShows: 0, cancellations: 0 }
+  );
 
   const upcomingAppointments = appointments.filter((apt) => {
     const date = parseISO(apt.appointment_date);
@@ -129,9 +143,41 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                   <Typography variant="subtitle1" fontWeight={700}>
                     Appointments History
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {appointments.length} total appointments
-                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                    <Typography variant="caption" color="text.secondary">
+                      {appointments.length} total appointments
+                    </Typography>
+                    {/* A pattern of missed appointments was recorded on every
+                        row and summarised nowhere, so the desk had no way to
+                        see it before offering someone a prime Saturday slot.
+                        Counted from the rows already on screen. */}
+                    {attendance.noShows > 0 && (
+                      <Chip
+                        size="small"
+                        label={`${attendance.noShows} no-show${attendance.noShows === 1 ? '' : 's'}`}
+                        sx={{
+                          height: 18,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          bgcolor: 'warning.soft',
+                          color: 'warning.dark',
+                        }}
+                      />
+                    )}
+                    {attendance.cancellations > 0 && (
+                      <Chip
+                        size="small"
+                        label={`${attendance.cancellations} cancelled`}
+                        sx={{
+                          height: 18,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          bgcolor: 'action.hover',
+                          color: 'text.secondary',
+                        }}
+                      />
+                    )}
+                  </Stack>
                 </Box>
               </Stack>
               {onScheduleNew && (

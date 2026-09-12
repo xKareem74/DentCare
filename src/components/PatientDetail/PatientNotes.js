@@ -530,6 +530,7 @@ function PatientNotes({ patientId, noteTrigger }) {
 
                               <Stack direction="row" spacing={0.5}>
                                 <IconButton
+                                  aria-label="Edit note"
                                   size="small"
                                   onClick={() => handleOpenDialog(note)}
                                   sx={{ opacity: 0.6, '&:hover': { opacity: 1 } }}
@@ -537,6 +538,7 @@ function PatientNotes({ patientId, noteTrigger }) {
                                   <EditIcon fontSize="small" />
                                 </IconButton>
                                 <IconButton
+                                  aria-label="Delete note"
                                   size="small"
                                   color="error"
                                   onClick={() => setDeleteDialog({ open: true, id: note.id })}

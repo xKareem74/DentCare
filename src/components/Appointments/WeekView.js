@@ -96,6 +96,7 @@ function WeekView({
       {/* Week Navigation Header */}
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
         <IconButton
+          aria-label="Previous week"
           onClick={() => onWeekChange(subWeeks(currentWeekStart, 1))}
           sx={{ bgcolor: 'background.default', '&:hover': { bgcolor: 'action.hover' } }}
         >
@@ -105,6 +106,7 @@ function WeekView({
           {weekLabel}
         </Typography>
         <IconButton
+          aria-label="Next week"
           onClick={() => onWeekChange(addWeeks(currentWeekStart, 1))}
           sx={{ bgcolor: 'background.default', '&:hover': { bgcolor: 'action.hover' } }}
         >

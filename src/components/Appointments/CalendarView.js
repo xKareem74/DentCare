@@ -54,6 +54,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
       {/* Header with month navigation */}
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2.5 }}>
         <IconButton
+          aria-label="Previous month"
           onClick={() => onMonthChange(subMonths(currentMonth, 1))}
           sx={{
             bgcolor: 'background.default',
@@ -66,6 +67,7 @@ function CalendarView({ currentMonth, appointments, onDateSelect, selectedDate, 
           {format(currentMonth, 'MMMM yyyy')}
         </Typography>
         <IconButton
+          aria-label="Next month"
           onClick={() => onMonthChange(addMonths(currentMonth, 1))}
           sx={{
             bgcolor: 'background.default',

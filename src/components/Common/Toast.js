@@ -106,7 +106,12 @@ function ToastContainer({ toasts, onClose }) {
               severity={toast.severity}
               icon={getIcon(toast.severity)}
               action={
-                <IconButton size="small" color="inherit" onClick={() => onClose(toast.id)}>
+                <IconButton
+                  size="small"
+                  color="inherit"
+                  onClick={() => onClose(toast.id)}
+                  aria-label="Dismiss"
+                >
                   <CloseIcon fontSize="small" />
                 </IconButton>
               }

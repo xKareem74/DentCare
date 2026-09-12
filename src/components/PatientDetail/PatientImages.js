@@ -613,6 +613,7 @@ function PatientImages({ patientId, patientName = '' }) {
       >
         <Box sx={{ position: 'relative' }}>
           <IconButton
+            aria-label="Close image"
             onClick={closeLightbox}
             sx={{
               position: 'absolute',
@@ -629,6 +630,7 @@ function PatientImages({ patientId, patientName = '' }) {
           {filteredImages.length > 1 && (
             <>
               <IconButton
+                aria-label="Previous image"
                 onClick={() => navigateLightbox('prev')}
                 sx={{
                   position: 'absolute',
@@ -643,6 +645,7 @@ function PatientImages({ patientId, patientName = '' }) {
                 <NavigateBeforeIcon />
               </IconButton>
               <IconButton
+                aria-label="Next image"
                 onClick={() => navigateLightbox('next')}
                 sx={{
                   position: 'absolute',

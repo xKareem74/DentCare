@@ -143,6 +143,7 @@ export default function Login() {
                   endAdornment: (
                     <InputAdornment position="end">
                       <IconButton
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                         onClick={() => setShowPassword((s) => !s)}
                         edge="end"
                         disabled={loading}

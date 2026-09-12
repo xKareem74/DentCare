@@ -58,6 +58,7 @@ import {
   archivePatient,
   restorePatient,
   getArchivedPatientsAsync,
+  getLapsedPatientsAsync,
   deletePatientPermanently,
   updatePatient,
   addTreatmentPlan,
@@ -107,7 +108,8 @@ const initialForm = {
   allergies: '',
   medical_alerts: '',
   last_visit: '',
-  balance: 0,
+  // No `balance`. What a patient owes is derived from their charges, and the
+  // stored column it used to be written to has been removed.
   tags: [],
 };
 
@@ -125,6 +127,9 @@ function PatientList() {
   const canDeletePatient = hasPermission('delete_patient');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  // How long counts as gone. A year is the usual answer for a check-up
+  // practice; six months suits one that recalls more often.
+  const [lapsedMonths, setLapsedMonths] = useState(12);
   const [tagFilter, setTagFilter] = useState('');
   const [sortBy, setSortBy] = useState('name_asc');
   const [open, setOpen] = useState(false);
@@ -166,15 +171,23 @@ function PatientList() {
 
   const loadPatients = useCallback(async () => {
     setLoading(true);
-    // The archive is a separate query: archived patients are excluded from
-    // every ordinary list, so viewing them means asking for them.
-    const patientsData =
-      filter === 'archived' ? await getArchivedPatientsAsync() : await getPatientsAsync();
+    // Two filters are their own query rather than a client-side sieve over the
+    // ordinary list. The archive is excluded from every normal view, so seeing
+    // it means asking for it; and "lapsed" depends on appointment history the
+    // patient list does not carry.
+    let patientsData;
+    if (filter === 'archived') {
+      patientsData = await getArchivedPatientsAsync();
+    } else if (filter === 'lapsed') {
+      patientsData = await getLapsedPatientsAsync(lapsedMonths);
+    } else {
+      patientsData = await getPatientsAsync();
+    }
     const proceduresData = await getProcedureTemplatesAsync();
     setPatients(patientsData);
     setProcedures(proceduresData);
     setLoading(false);
-  }, [filter]);
+  }, [filter, lapsedMonths]);
 
   useEffect(() => {
     loadPatients();
@@ -957,9 +970,31 @@ function PatientList() {
               <MenuItem value="with_balance">With Balance</MenuItem>
               <MenuItem value="recent">Recent Visits (30d)</MenuItem>
               <MenuItem value="no_recent">No Recent Visit</MenuItem>
+              <MenuItem value="lapsed">Lapsed &mdash; stopped coming</MenuItem>
               <MenuItem value="archived">Archived</MenuItem>
             </Select>
           </FormControl>
+
+          {/* Only where it means something. A practice that recalls every six
+              months and one that recalls every two years disagree about how
+              long counts as gone. */}
+          {filter === 'lapsed' && (
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel>Not seen for</InputLabel>
+              <Select
+                value={lapsedMonths}
+                label="Not seen for"
+                onChange={(e) => setLapsedMonths(e.target.value)}
+              >
+                <MenuItem value={6}>6 months</MenuItem>
+                <MenuItem value={12}>1 year</MenuItem>
+                <MenuItem value={18}>18 months</MenuItem>
+                <MenuItem value={24}>2 years</MenuItem>
+                <MenuItem value={36}>3 years</MenuItem>
+              </Select>
+            </FormControl>
+          )}
+
           {allTags.length > 0 && (
             <FormControl size="small" sx={{ minWidth: 130 }}>
               <InputLabel>Tag</InputLabel>
@@ -1111,6 +1146,7 @@ function PatientList() {
               </Button>
             )}
             <IconButton
+              aria-label="Close"
               size="small"
               onClick={() => setSelectedIds(new Set())}
               sx={{ color: 'white' }}

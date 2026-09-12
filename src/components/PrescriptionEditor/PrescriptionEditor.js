@@ -548,10 +548,15 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
                         </Box>
                       </Stack>
                       <Stack direction="row" spacing={0.5}>
-                        <IconButton size="small" onClick={() => handleEditMedication(index)}>
+                        <IconButton
+                          size="small"
+                          onClick={() => handleEditMedication(index)}
+                          aria-label="Edit medication"
+                        >
                           <EditIcon fontSize="small" />
                         </IconButton>
                         <IconButton
+                          aria-label="Remove medication"
                           size="small"
                           color="error"
                           onClick={() => handleRemoveMedication(index)}
@@ -840,6 +845,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
                   </Typography>
                 </Box>
                 <IconButton
+                  aria-label="Remove medication"
                   size="small"
                   onClick={(e) => handleDeleteTemplate(e, template.id)}
                   sx={{ ml: 1 }}

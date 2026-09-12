@@ -72,8 +72,9 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import LockResetIcon from '@mui/icons-material/LockReset';
 import TimerIcon from '@mui/icons-material/Timer';
 import { motion } from 'framer-motion';
-import { currencySymbol } from '../../utils/currency';
+import { formatCurrency } from '../../utils/currency';
 import { format, parseISO, differenceInDays } from 'date-fns';
+import { useLocation } from 'react-router-dom';
 import { gradients, colors, animations } from '../../theme';
 import { useThemeMode } from '../../contexts/ThemeContext';
 import {
@@ -123,7 +124,13 @@ function Settings() {
   const { mode, toggleTheme } = useThemeMode();
   const { hasPermission, changePassword, user } = useAuth();
   const { clinicInfo, setClinicInfo, saveClinicInfo } = useClinicInfoContext();
-  const [activeTab, setActiveTab] = useState(0);
+  // A caller can ask for a particular section — the Dashboard setup checklist
+  // sends people straight to the one its step is about, rather than dropping
+  // them on General and leaving them to find "Providers" themselves.
+  const requestedSection = useLocation().state?.section;
+  const [activeTab, setActiveTab] = useState(
+    Number.isInteger(requestedSection) ? requestedSection : 0
+  );
   const [backupStats, setBackupStats] = useState(null);
   const [pendingBackup, setPendingBackup] = useState(null);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
@@ -1931,18 +1938,19 @@ function Settings() {
                                     </TableCell>
                                     <TableCell align="right">
                                       <Typography variant="body2">
-                                        {currencySymbol()}
-                                        {proc.cost || 0}
+                                        {formatCurrency(proc.cost || 0)}
                                       </Typography>
                                     </TableCell>
                                     <TableCell align="right">
                                       <IconButton
+                                        aria-label="Edit procedure"
                                         size="small"
                                         onClick={() => handleOpenProcedureDialog(proc)}
                                       >
                                         <EditIcon fontSize="small" />
                                       </IconButton>
                                       <IconButton
+                                        aria-label="Delete procedure"
                                         size="small"
                                         color="error"
                                         onClick={() => handleDeleteProcedure(proc)}
@@ -2354,6 +2362,7 @@ function Settings() {
                             endAdornment: (
                               <InputAdornment position="end">
                                 <IconButton
+                                  aria-label="Show password"
                                   size="small"
                                   onClick={() => setSecPwdShowCurrent((s) => !s)}
                                   edge="end"
@@ -2382,6 +2391,7 @@ function Settings() {
                             endAdornment: (
                               <InputAdornment position="end">
                                 <IconButton
+                                  aria-label="Show password"
                                   size="small"
                                   onClick={() => setSecPwdShowNew((s) => !s)}
                                   edge="end"

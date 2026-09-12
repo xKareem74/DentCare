@@ -550,6 +550,7 @@ function CommandPalette({ open, onClose }) {
             endAdornment: query && (
               <InputAdornment position="end">
                 <IconButton
+                  aria-label="Close search"
                   size="small"
                   onClick={() => {
                     setQuery('');
