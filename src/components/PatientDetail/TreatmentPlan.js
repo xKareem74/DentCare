@@ -3,7 +3,6 @@ import { currencySymbol, formatCurrency } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Card,
@@ -15,14 +14,11 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  Grid,
   IconButton,
   LinearProgress,
-  MenuItem,
   Paper,
   Snackbar,
   Stack,
-  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -74,9 +70,8 @@ import { getChartCondition } from '../../data/procedures';
 import { downloadPDF } from '../../utils/pdfUtils';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
-import TeethPickerDialog from '../Common/TeethPickerDialog';
+import TreatmentEditor from './TreatmentEditor';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
-import DateField from '../Common/DateField';
 import { pdfFileName } from '../../utils/documentName';
 
 // What each status is called. The colours used to live here too, as literal
@@ -485,13 +480,12 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     [priceLists, patientTags]
   );
 
-  const [stepDialog, setStepDialog] = useState({ open: false, step: null, isEdit: false });
-  const [procedureDialog, setProcedureDialog] = useState({ open: false });
+  // One dialog, opened in whichever mode the button meant.
+  const [editor, setEditor] = useState({ open: false, mode: 'planned', step: null });
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null, type: null });
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [showHistory, setShowHistory] = useState(true);
   const [, setActiveStep] = useState(0);
-  const [teethPicker, setTeethPicker] = useState({ open: false, target: null });
   const [procedures, setProcedures] = useState([]);
 
   // The component already holds every procedure template in state, so looking
@@ -504,30 +498,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  // Step form state
-  const [stepForm, setStepForm] = useState({
-    procedure_code: '',
-    procedure_name: '',
-    teeth: '',
-    planned_date: '',
-    cost: '',
-    unit_cost: '',
-    notes: '',
-    status: 'pending',
-  });
-
   // Per-tooth completion dialog
   const [teethCompleteDialog, setTeethCompleteDialog] = useState({ open: false, step: null });
-
-  // Procedure form state
-  const [procedureForm, setProcedureForm] = useState({
-    procedure_code: '',
-    procedure_name: '',
-    teeth: '',
-    date_performed: format(new Date(), 'yyyy-MM-dd'),
-    cost: '',
-    notes: '',
-  });
 
   const loadData = useCallback(async () => {
     const allPlans = await getTreatmentPlansAsync(patientId);
@@ -601,124 +573,70 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     setSnackbar({ open: true, message: 'Steps sorted by status', severity: 'success' });
   };
 
-  const handleOpenStepDialog = (step = null) => {
-    if (step) {
-      const teethCount = step.teeth ? step.teeth.split(',').filter((t) => t.trim()).length : 1;
-      const totalCostVal = parseFloat(step.cost) || 0;
-      const unitCostVal = teethCount > 1 ? totalCostVal / teethCount : totalCostVal;
-      setStepForm({
-        procedure_code: step.procedure_code || '',
-        procedure_name: step.procedure_name || '',
-        teeth: step.teeth || step.tooth || '',
-        planned_date: step.planned_date || '',
-        cost: step.cost || '',
-        unit_cost: unitCostVal || '',
-        notes: step.notes || '',
-        status: step.status || 'pending',
-      });
-      setStepDialog({ open: true, step, isEdit: true });
-    } else {
-      setStepForm({
-        procedure_code: '',
-        procedure_name: '',
-        teeth: '',
-        planned_date: '',
-        cost: '',
-        unit_cost: '',
-        notes: '',
-        status: 'pending',
-      });
-      setStepDialog({ open: true, step: null, isEdit: false });
-    }
-  };
-
-  // Shared with the quick-action path, and it now also clears a condition when
-  // the last plan needing it is deleted. See services/chartSync.js.
   const syncChartCondition = (condition, teeth) =>
     syncChartConditionShared(patientId, condition, teeth);
 
-  const handleSaveStep = async () => {
-    const stepData = {
-      ...stepForm,
-      type: 'step',
-      step_order: stepDialog.isEdit ? stepDialog.step.step_order : planSteps.length,
+  const openEditor = (mode = 'planned', step = null) => setEditor({ open: true, mode, step });
+
+  /**
+   * Save treatment, planned or already done.
+   *
+   * One handler where there were two, because the difference between them was
+   * never really about saving — it was about what the date means and whether
+   * anything gets charged. Both of those now arrive as arguments.
+   *
+   * The charge is whatever was typed in the dialog, and only if it was asked
+   * for. Logging completed work used to bill automatically, with no tick box
+   * and no confirmation: the first anyone knew of it was a snackbar saying the
+   * patient had been charged.
+   */
+  const handleSaveTreatment = async (data, { addCharge, chargeAmount } = {}) => {
+    const isDone = data.type === 'procedure';
+    const editing = editor.step;
+
+    const record = {
+      ...data,
+      status: isDone ? 'completed' : data.status || 'pending',
+      step_order: editing ? editing.step_order : planSteps.length,
     };
 
-    if (stepDialog.isEdit) {
-      updateTreatmentPlan(stepDialog.step.id, stepData);
-
-      if (stepForm.teeth) {
-        const editTemplate = templateForCode(stepForm.procedure_code);
-        const editCondition = getChartCondition(
-          stepForm.procedure_code,
-          editTemplate?.chart_condition
-        );
-        await syncChartCondition(editCondition, stepForm.teeth);
-      }
-
-      setSnackbar({ open: true, message: 'Step updated', severity: 'success' });
+    let treatmentPlanId = editing?.id || null;
+    if (editing) {
+      updateTreatmentPlan(editing.id, record);
     } else {
-      addTreatmentPlan(patientId, stepData);
-
-      const stepTemplate = templateForCode(stepForm.procedure_code);
-      const chartCondition = getChartCondition(
-        stepForm.procedure_code,
-        stepTemplate?.chart_condition
-      );
-      await syncChartCondition(chartCondition, stepForm.teeth);
-
-      setSnackbar({ open: true, message: 'Step added to treatment plan', severity: 'success' });
+      // Awaited for its id, so the charge below records which treatment it came
+      // from — that link is what lets Reports total production from what was
+      // actually billed rather than from an estimate.
+      treatmentPlanId = await addTreatmentPlan(patientId, record);
     }
 
-    setStepDialog({ open: false, step: null, isEdit: false });
-    loadData();
-  };
-
-  const handleOpenProcedureDialog = () => {
-    setProcedureForm({
-      procedure_code: '',
-      procedure_name: '',
-      teeth: '',
-      date_performed: format(new Date(), 'yyyy-MM-dd'),
-      cost: '',
-      notes: '',
-    });
-    setProcedureDialog({ open: true });
-  };
-
-  const handleSaveProcedure = async () => {
-    const procData = {
-      ...procedureForm,
-      type: 'procedure',
-      status: 'completed',
-    };
-
-    // Awaited for its id: the charge below records which procedure it came
-    // from, which is what lets Reports total production from what was actually
-    // billed instead of from the estimate written here.
-    const treatmentPlanId = await addTreatmentPlan(patientId, procData);
-
-    // Also add to billing
-    if (procedureForm.cost) {
+    if (addCharge && chargeAmount > 0) {
+      const codePart = data.procedure_code ? `${data.procedure_code} - ` : '';
+      const teethPart = data.teeth ? ` (Teeth: ${data.teeth})` : '';
       await addBillingItemAsync(patientId, {
-        description: `${procedureForm.procedure_code} - ${procedureForm.procedure_name}${procedureForm.teeth ? ` (Teeth: ${procedureForm.teeth})` : ''}`,
-        amount: procedureForm.cost,
+        description: `${codePart}${data.procedure_name || 'Treatment'}${teethPart}`,
+        amount: chargeAmount,
         treatment_plan_id: treatmentPlanId || null,
-        service_date: procedureForm.date_performed || null,
+        service_date: data.date_performed || data.planned_date || null,
       });
     }
 
-    const procTemplate = templateForCode(procedureForm.procedure_code);
-    const chartCondition = getChartCondition(
-      procedureForm.procedure_code,
-      procTemplate?.chart_condition
+    const template = templateForCode(data.procedure_code);
+    await syncChartCondition(
+      getChartCondition(data.procedure_code, template?.chart_condition),
+      data.teeth
     );
-    await syncChartCondition(chartCondition, procedureForm.teeth);
 
-    setProcedureDialog({ open: false });
+    setEditor({ open: false, mode: 'planned', step: null });
     setSnackbar({
       open: true,
-      message: 'Procedure recorded and added to billing',
+      message: editing
+        ? 'Treatment updated'
+        : isDone
+          ? addCharge && chargeAmount > 0
+            ? 'Work logged and charged'
+            : 'Work logged'
+          : 'Added to the treatment plan',
       severity: 'success',
     });
     loadData();
@@ -1060,7 +978,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
-                onClick={() => handleOpenStepDialog()}
+                onClick={() => openEditor('planned')}
                 sx={{
                   background: 'rgba(255,255,255,0.2) !important',
                   backdropFilter: 'blur(10px)',
@@ -1079,7 +997,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
               <Button
                 variant="contained"
                 startIcon={<HistoryIcon />}
-                onClick={handleOpenProcedureDialog}
+                onClick={() => openEditor('done')}
                 sx={{
                   background: 'rgba(255,255,255,0.2) !important',
                   backdropFilter: 'blur(10px)',
@@ -1196,7 +1114,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                         teeth={teeth}
                         isCompleted={isCompleted}
                         isInProgress={isInProgress}
-                        onEdit={() => handleOpenStepDialog(step)}
+                        onEdit={() =>
+                          openEditor(step.type === 'procedure' ? 'done' : 'planned', step)
+                        }
                         onDelete={() => setDeleteDialog({ open: true, id: step.id, type: 'step' })}
                         onStart={() => handleStartStep(step)}
                         onComplete={() => handleCompleteStep(step)}
@@ -1221,7 +1141,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
             <EmptyState
               type="treatments"
               actionLabel="Add First Step"
-              onAction={() => handleOpenStepDialog()}
+              onAction={() => openEditor('planned')}
             />
           </CardContent>
         </Card>
@@ -1341,354 +1261,29 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         </CardContent>
       </Card>
 
-      {/* Step Dialog */}
-      <Dialog
-        open={stepDialog.open}
-        onClose={() => setStepDialog({ open: false, step: null, isEdit: false })}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>{stepDialog.isEdit ? 'Edit Step' : 'Add Treatment Step'}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <Autocomplete
-              options={procedures}
-              getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
-              value={procedures.find((p) => p.code === stepForm.procedure_code) || null}
-              onChange={(event, newValue) => {
-                if (newValue) {
-                  const uc = priceFor(newValue);
-                  const teethCount = stepForm.teeth
-                    ? stepForm.teeth.split(',').filter((t) => t.trim()).length
-                    : 1;
-                  setStepForm({
-                    ...stepForm,
-                    procedure_code: newValue.code,
-                    procedure_name: newValue.name,
-                    unit_cost: uc,
-                    cost: teethCount > 1 ? uc * teethCount : uc,
-                  });
-                } else {
-                  setStepForm({
-                    ...stepForm,
-                    procedure_code: '',
-                    procedure_name: '',
-                    unit_cost: '',
-                    cost: '',
-                  });
-                }
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Procedure"
-                  placeholder="Search procedures..."
-                  size="small"
-                />
-              )}
-              renderOption={(props, option) => (
-                <li {...props} key={option.id}>
-                  <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-                    <Typography variant="body2" fontWeight={600}>
-                      {option.code} - {option.name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {option.category} • {currencySymbol()}
-                      {priceFor(option)}
-                      {priceForProcedure(priceLists, option.code, patientTags) !== null && (
-                        <Box component="span" sx={{ ml: 0.5, color: 'primary.main' }}>
-                          (price list)
-                        </Box>
-                      )}
-                    </Typography>
-                  </Box>
-                </li>
-              )}
-              isOptionEqualToValue={(option, value) => option.code === value?.code}
-              fullWidth
-              freeSolo
-              onInputChange={(event, newInputValue, reason) => {
-                if (reason === 'input') {
-                  setStepForm({ ...stepForm, procedure_name: newInputValue });
-                }
-              }}
-            />
-
-            <Grid container spacing={2}>
-              <Grid size={6}>
-                <TextField
-                  label="Procedure Code"
-                  value={stepForm.procedure_code}
-                  fullWidth
-                  size="small"
-                  placeholder="Selected from above"
-                  InputProps={{ readOnly: true }}
-                />
-              </Grid>
-              <Grid size={6}>
-                <TextField
-                  label="Teeth (FDI)"
-                  value={stepForm.teeth}
-                  onChange={(e) => setStepForm({ ...stepForm, teeth: e.target.value })}
-                  placeholder="Click to select teeth"
-                  fullWidth
-                  size="small"
-                  onClick={() => setTeethPicker({ open: true, target: 'step' })}
-                  InputProps={{
-                    readOnly: true,
-                    sx: { cursor: 'pointer' },
-                  }}
-                />
-              </Grid>
-            </Grid>
-
-            <Grid container spacing={2}>
-              <Grid size={6}>
-                <DateField
-                  label="Planned Date"
-                  InputLabelProps={{ shrink: true }}
-                  value={stepForm.planned_date}
-                  onChange={(e) => setStepForm({ ...stepForm, planned_date: e.target.value })}
-                  fullWidth
-                  size="small"
-                />
-              </Grid>
-              <Grid size={6}>
-                <TextField
-                  label="Estimated Cost ($)"
-                  type="number"
-                  value={stepForm.cost}
-                  onChange={(e) => setStepForm({ ...stepForm, cost: e.target.value })}
-                  fullWidth
-                  size="small"
-                />
-                {(() => {
-                  const teethCount = stepForm.teeth
-                    ? stepForm.teeth.split(',').filter((t) => t.trim()).length
-                    : 0;
-                  const uc = parseFloat(stepForm.unit_cost) || 0;
-                  if (teethCount > 1 && uc > 0) {
-                    return (
-                      <Typography
-                        variant="caption"
-                        sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}
-                      >
-                        ${uc} x {teethCount} teeth = ${uc * teethCount}
-                      </Typography>
-                    );
-                  }
-                  return null;
-                })()}
-              </Grid>
-            </Grid>
-
-            {stepDialog.isEdit && (
-              <TextField
-                label="Status"
-                select
-                value={stepForm.status}
-                onChange={(e) => setStepForm({ ...stepForm, status: e.target.value })}
-                fullWidth
-                size="small"
-              >
-                <MenuItem value="pending">Pending</MenuItem>
-                <MenuItem value="in_progress">In Progress</MenuItem>
-                <MenuItem value="completed">Completed</MenuItem>
-              </TextField>
-            )}
-
-            <TextField
-              label="Notes"
-              value={stepForm.notes}
-              onChange={(e) => setStepForm({ ...stepForm, notes: e.target.value })}
-              multiline
-              rows={2}
-              fullWidth
-              size="small"
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setStepDialog({ open: false, step: null, isEdit: false })}>
-            Cancel
-          </Button>
-          <Button variant="contained" onClick={handleSaveStep}>
-            {stepDialog.isEdit ? 'Save Changes' : 'Add Step'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Procedure Dialog */}
-      <Dialog
-        open={procedureDialog.open}
-        onClose={() => setProcedureDialog({ open: false })}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>Record Completed Procedure</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <Alert severity="info" sx={{ fontSize: 13 }}>
-              Record a procedure that was performed today or in the past. This will be added to the
-              procedure history and billing.
-            </Alert>
-
-            <Autocomplete
-              options={procedures}
-              getOptionLabel={(option) => (option.code ? `${option.code} - ${option.name}` : '')}
-              value={procedures.find((p) => p.code === procedureForm.procedure_code) || null}
-              onChange={(event, newValue) => {
-                if (newValue) {
-                  setProcedureForm({
-                    ...procedureForm,
-                    procedure_code: newValue.code,
-                    procedure_name: newValue.name,
-                    cost: priceFor(newValue),
-                  });
-                } else {
-                  setProcedureForm({
-                    ...procedureForm,
-                    procedure_code: '',
-                    procedure_name: '',
-                    cost: '',
-                  });
-                }
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Procedure"
-                  placeholder="Search procedures..."
-                  size="small"
-                />
-              )}
-              renderOption={(props, option) => (
-                <li {...props} key={option.id}>
-                  <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-                    <Typography variant="body2" fontWeight={600}>
-                      {option.code} - {option.name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {option.category} • {currencySymbol()}
-                      {priceFor(option)}
-                      {priceForProcedure(priceLists, option.code, patientTags) !== null && (
-                        <Box component="span" sx={{ ml: 0.5, color: 'primary.main' }}>
-                          (price list)
-                        </Box>
-                      )}
-                    </Typography>
-                  </Box>
-                </li>
-              )}
-              isOptionEqualToValue={(option, value) => option.code === value?.code}
-              fullWidth
-              freeSolo
-              onInputChange={(event, newInputValue, reason) => {
-                if (reason === 'input') {
-                  setProcedureForm({ ...procedureForm, procedure_name: newInputValue });
-                }
-              }}
-            />
-
-            <Grid container spacing={2}>
-              <Grid size={6}>
-                <TextField
-                  label="Procedure Code"
-                  value={procedureForm.procedure_code}
-                  fullWidth
-                  size="small"
-                  placeholder="Selected from above"
-                  InputProps={{ readOnly: true }}
-                />
-              </Grid>
-              <Grid size={6}>
-                <TextField
-                  label="Teeth (FDI)"
-                  value={procedureForm.teeth}
-                  onChange={(e) => setProcedureForm({ ...procedureForm, teeth: e.target.value })}
-                  placeholder="Click to select teeth"
-                  fullWidth
-                  size="small"
-                  onClick={() => setTeethPicker({ open: true, target: 'procedure' })}
-                  InputProps={{
-                    readOnly: true,
-                    sx: { cursor: 'pointer' },
-                  }}
-                />
-              </Grid>
-            </Grid>
-
-            <Grid container spacing={2}>
-              <Grid size={6}>
-                <DateField
-                  label="Date Performed"
-                  InputLabelProps={{ shrink: true }}
-                  value={procedureForm.date_performed}
-                  onChange={(e) =>
-                    setProcedureForm({ ...procedureForm, date_performed: e.target.value })
-                  }
-                  fullWidth
-                  size="small"
-                />
-              </Grid>
-              <Grid size={6}>
-                <TextField
-                  label="Cost ($)"
-                  type="number"
-                  value={procedureForm.cost}
-                  onChange={(e) => setProcedureForm({ ...procedureForm, cost: e.target.value })}
-                  fullWidth
-                  size="small"
-                />
-              </Grid>
-            </Grid>
-
-            <TextField
-              label="Notes"
-              value={procedureForm.notes}
-              onChange={(e) => setProcedureForm({ ...procedureForm, notes: e.target.value })}
-              multiline
-              rows={2}
-              fullWidth
-              size="small"
-              placeholder="Any notes about the procedure..."
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setProcedureDialog({ open: false })}>Cancel</Button>
-          <Button
-            variant="contained"
-            color="success"
-            onClick={handleSaveProcedure}
-            disabled={!procedureForm.procedure_name}
-          >
-            Record Procedure
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Teeth Picker Dialog */}
-      <TeethPickerDialog
-        open={teethPicker.open}
-        onClose={() => setTeethPicker({ open: false, target: null })}
-        selectedTeeth={teethPicker.target === 'step' ? stepForm.teeth : procedureForm.teeth}
-        onSelect={(teeth) => {
-          if (teethPicker.target === 'step') {
-            const teethCount = teeth ? teeth.split(',').filter((t) => t.trim()).length : 1;
-            const uc = stepForm.unit_cost || stepForm.cost || 0;
-            setStepForm((prev) => ({
-              ...prev,
-              teeth,
-              unit_cost: uc,
-              cost: teethCount > 1 ? parseFloat(uc) * teethCount : uc,
-            }));
-          } else if (teethPicker.target === 'procedure') {
-            setProcedureForm({ ...procedureForm, teeth });
-          }
-        }}
+      {/* One dialog for treatment, planned or already done. There were two,
+          asking for the same six things and doing opposite things with money. */}
+      <TreatmentEditor
+        open={editor.open}
+        initialMode={editor.mode}
+        step={editor.step}
+        procedures={procedures}
+        priceFor={priceFor}
+        priceLists={priceLists}
+        patientTags={patientTags}
         dentalChart={dentalChart}
+        pendingSteps={planSteps}
+        onClose={() => setEditor({ open: false, mode: 'planned', step: null })}
+        onSave={handleSaveTreatment}
+        onCompleteStepInstead={(step) => {
+          setEditor({ open: false, mode: 'planned', step: null });
+          handleCompleteStep(step);
+        }}
       />
+
+      {/* The tooth picker moved inside TreatmentEditor with the form it
+          belongs to. It used to be steered by a `target` flag naming which of
+          the two dialogs had opened it. */}
 
       {/* Per-Tooth Completion Dialog */}
       <Dialog
