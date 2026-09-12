@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import { formatCurrency } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
 import { outstanding as outstandingFor } from '../../../public/billing-math';
 import { useStatusStyles } from '../../theme/statusTokens';
@@ -33,7 +33,7 @@ import { useNavigate } from 'react-router-dom';
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 function fmtAmt(v) {
-  return `${currencySymbol()}${parseFloat(v || 0).toFixed(2)}`;
+  return `${formatCurrency(parseFloat(v || 0))}`;
 }
 
 function fmtDate(s) {
@@ -196,7 +196,11 @@ function MonthRow({ month, onExport }) {
         onClick={() => setOpen((s) => !s)}
       >
         <TableCell padding="checkbox">
-          <IconButton size="small">
+          <IconButton
+            size="small"
+            aria-label={open ? 'Hide this month' : 'Show this month'}
+            aria-expanded={open}
+          >
             {open ? (
               <KeyboardArrowUpIcon sx={{ fontSize: 18 }} />
             ) : (

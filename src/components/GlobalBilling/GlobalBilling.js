@@ -72,6 +72,7 @@ import {
 import { useDataSync } from '../../hooks/useDataSync';
 import { useAuth } from '../../contexts/AuthContext';
 import ConfirmDialog from '../Common/ConfirmDialog';
+import EmptyState from '../Common/EmptyState';
 import DateField from '../Common/DateField';
 import PatientAvatar from '../Common/PatientAvatar';
 
@@ -539,7 +540,11 @@ function GlobalBilling() {
                           ),
                           endAdornment: search && (
                             <InputAdornment position="end">
-                              <IconButton size="small" onClick={() => setSearch('')}>
+                              <IconButton
+                                size="small"
+                                onClick={() => setSearch('')}
+                                aria-label="Clear search"
+                              >
                                 <ClearIcon sx={{ fontSize: 16 }} />
                               </IconButton>
                             </InputAdornment>
@@ -799,11 +804,26 @@ function GlobalBilling() {
                     <TableBody>
                       {filtered.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={11} align="center">
-                            <Box sx={{ py: 6 }}>
-                              <ReceiptLongIcon sx={{ fontSize: 48, color: 'divider', mb: 1 }} />
-                              <Typography color="text.secondary">No billing items found</Typography>
-                            </Box>
+                          <TableCell colSpan={11} sx={{ borderBottom: 'none' }}>
+                            {/* Two different situations, and they used to read
+                                the same: a filter that matches nothing is a
+                                dead end to back out of, while an empty ledger
+                                is a clinic that has not billed anything yet. */}
+                            <EmptyState
+                              type="billing"
+                              title={
+                                hasActiveFilters
+                                  ? 'Nothing matches those filters'
+                                  : 'No charges yet'
+                              }
+                              description={
+                                hasActiveFilters
+                                  ? 'Try a wider date range, or clear the filters to see everything.'
+                                  : 'Charges raised against any patient will appear here.'
+                              }
+                              actionLabel={hasActiveFilters ? 'Clear filters' : undefined}
+                              onAction={hasActiveFilters ? clearFilters : undefined}
+                            />
                           </TableCell>
                         </TableRow>
                       ) : (

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { clickable } from '../../utils/clickable';
-import { currencySymbol } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
   Alert,
@@ -30,7 +30,6 @@ import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import WarningIcon from '@mui/icons-material/Warning';
 import ScienceIcon from '@mui/icons-material/Science';
-import ScheduleIcon from '@mui/icons-material/Schedule';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
@@ -51,7 +50,7 @@ import {
   updateAppointmentAsync,
   toggleAppointmentConfirmedAsync,
   setAppointmentArrivalAsync,
-  getAllBillingItemsAsync,
+  getRecentActivityAsync,
   getOverdueBillingPatientsAsync,
   getAllPendingRemindersAsync,
   updateReminderStatus,
@@ -59,6 +58,8 @@ import {
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { getColorByProcedureCode, registerProcedureColors } from '../../data/procedures';
 import StatCard from './StatCard';
+import SetupChecklist from './SetupChecklist';
+import EmptyState from '../Common/EmptyState';
 import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import ActivityFeed from './ActivityFeed';
 import ConfirmDialog from '../Common/ConfirmDialog';
@@ -175,60 +176,47 @@ function Dashboard() {
 
     // Build activity feed from recent data
     try {
-      const [allApts, billingItems] = await Promise.all([
-        getAppointmentsAsync(),
-        getAllBillingItemsAsync(),
-      ]);
+      // Asked for already sorted and limited, rather than by loading every
+      // appointment and every charge in the clinic and throwing nearly all of
+      // it away — on the screen people open most often.
+      const recent = await getRecentActivityAsync(10);
 
       const activities = [];
 
-      // Recent appointments
-      [...allApts]
-        .sort((a, b) => (b.appointment_date || '').localeCompare(a.appointment_date || ''))
-        .slice(0, 15)
-        .forEach((apt) => {
-          const patient = map[apt.patient_id];
-          const patientName = patient
-            ? `${patient.first_name} ${patient.last_name}`
-            : `Patient #${apt.patient_id}`;
-          activities.push({
-            id: `apt-${apt.id}`,
-            type: apt.status === 'completed' ? 'appointment_completed' : 'appointment_scheduled',
-            title: patientName,
-            description:
-              apt.procedure_name ||
-              `${(apt.status || 'scheduled').charAt(0).toUpperCase() + (apt.status || 'scheduled').slice(1)} appointment`,
-            timestamp: apt.appointment_date,
-          });
+      recent.appointments.forEach((apt) => {
+        activities.push({
+          id: `apt-${apt.id}`,
+          type: apt.status === 'completed' ? 'appointment_completed' : 'appointment_scheduled',
+          title: apt.patient_name || `Patient #${apt.patient_id}`,
+          description:
+            apt.type ||
+            `${(apt.status || 'scheduled').charAt(0).toUpperCase() + (apt.status || 'scheduled').slice(1)} appointment`,
+          timestamp: apt.appointment_date,
         });
+      });
 
-      // Recent payments
-      (billingItems || [])
-        .filter((item) => item.status === 'paid')
-        .slice(0, 5)
-        .forEach((item) => {
-          activities.push({
-            id: `bill-${item.id}`,
-            type: 'payment_received',
-            title: `${currencySymbol()}${parseFloat(item.amount || 0).toLocaleString()} received`,
-            description: item.patient_name || '',
-            timestamp: item.created_at || '',
-          });
+      // Money actually received, by the day it arrived. This used to list
+      // charges whose status happened to read 'paid', dated by when the charge
+      // was raised — a different event on a different day.
+      recent.payments.forEach((payment) => {
+        activities.push({
+          id: `pay-${payment.id}`,
+          type: 'payment_received',
+          title: `${formatCurrency(payment.amount)} received`,
+          description: payment.patient_name || '',
+          timestamp: payment.paid_at || '',
         });
+      });
 
-      // Recent patients
-      [...patients]
-        .sort((a, b) => (b.id || 0) - (a.id || 0))
-        .slice(0, 5)
-        .forEach((p) => {
-          activities.push({
-            id: `patient-${p.id}`,
-            type: 'patient_added',
-            title: `${p.first_name} ${p.last_name}`,
-            description: 'Patient registered',
-            timestamp: p.created_at || p.last_visit || '',
-          });
+      recent.patients.forEach((p) => {
+        activities.push({
+          id: `patient-${p.id}`,
+          type: 'patient_added',
+          title: `${p.first_name} ${p.last_name}`,
+          description: 'Patient registered',
+          timestamp: p.registered_at || '',
         });
+      });
 
       activities.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
       setRecentActivities(activities.slice(0, 8));
@@ -359,6 +347,11 @@ function Dashboard() {
           </Stack>
         </Stack>
       </motion.div>
+
+      {/* Above the figures on purpose: on a new install the figures are all
+          zero, and this says why and what to do about it. Removes itself once
+          the clinic is set up. */}
+      <SetupChecklist />
 
       {/* Main Stats Cards */}
       <Grid container spacing={2.5} sx={{ mb: 4 }}>
@@ -735,12 +728,15 @@ function Dashboard() {
                 </Stack>
                 <Divider sx={{ mt: 2 }} />
                 {stats.upcomingAppointments.length === 0 ? (
-                  <Box sx={{ p: 4, textAlign: 'center' }}>
-                    <ScheduleIcon sx={{ fontSize: 40, color: colors.neutral[300], mb: 1 }} />
-                    <Typography color="text.secondary" variant="body2">
-                      No appointments scheduled for today
-                    </Typography>
-                  </Box>
+                  // A grey sentence and no way forward. The shared empty state
+                  // gives the day's most likely next action instead.
+                  <EmptyState
+                    type="appointments"
+                    title="Nothing booked today"
+                    description="A free day, or the diary has not been filled in yet."
+                    actionLabel="Book an appointment"
+                    onAction={() => navigate('/appointments')}
+                  />
                 ) : (
                   <Stack sx={{ p: 1 }}>
                     {stats.upcomingAppointments.map((apt) => {

@@ -1,6 +1,8 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { currencySymbol } from '../../utils/currency';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { formatCurrency } from '../../utils/currency';
 import { downloadCsv } from '../../utils/csv';
+import { clickable } from '../../utils/clickable';
+import { useNavigate } from 'react-router-dom';
 import {
   resolveRange,
   isInRange as isInDateRange,
@@ -22,11 +24,13 @@ import {
   insurerCollected as insurerCollectedFor,
 } from '../../../public/billing-math';
 import {
+  Alert,
   Box,
   Button,
   Card,
   CardContent,
   Chip,
+  Collapse,
   Grid,
   IconButton,
   Paper,
@@ -55,6 +59,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
+import SavingsIcon from '@mui/icons-material/Savings';
 import {
   format,
   subDays,
@@ -76,11 +81,55 @@ import {
   getRevenueByDateAsync,
   getInsurerTotalsAsync,
   getPaymentBreakdownAsync,
+  getProductionByProcedureAsync,
+  getUnbilledTreatmentsAsync,
+  getMonthlyFinancialsAsync,
+  getLabExpenseOverlapAsync,
 } from '../../services/database';
 import ChartCard from './ChartCard';
+import TrendChart from './TrendChart';
+import EmptyState from '../Common/EmptyState';
 import { useDataSync } from '../../hooks/useDataSync';
 import DateField from '../Common/DateField';
 import PatientAvatar from '../Common/PatientAvatar';
+
+/**
+ * 'YYYY-MM' as 'March 2026'. Built by hand rather than through a Date: a bare
+ * month has no day or timezone, and parsing one as a date shifts it backwards
+ * for anyone east of UTC.
+ */
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const monthName = (key) => {
+  const [year, month] = String(key || '').split('-');
+  return MONTH_NAMES[Number(month) - 1] ? `${MONTH_NAMES[Number(month) - 1]} ${year}` : key;
+};
+
+/**
+ * The tabs, by name.
+ *
+ * These were bare numbers compared in seven places, so inserting a tab meant
+ * finding every `activeTab === 3` and deciding which of them had shifted.
+ */
+const TAB = {
+  OVERVIEW: 0,
+  PRODUCTION: 1,
+  COLLECTIONS: 2,
+  PROFITABILITY: 3,
+  SUMMARY: 4,
+};
 
 // Date range presets
 const METHOD_LABELS = {
@@ -109,7 +158,12 @@ const itemVariants = animations.item;
 const itemOnMount = animations.itemOnMount;
 
 function Reports() {
-  const [activeTab, setActiveTab] = useState(0);
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState(TAB.OVERVIEW);
+
+  // Collapsed by default: it is a prompt to go and bill something, not a list
+  // anyone needs open while reading the rest of the report.
+  const [unbilledOpen, setUnbilledOpen] = useState(false);
   const [datePreset, setDatePreset] = useState('30d');
   // Computed once: the list is only the last year of months and does not change
   // while the page is open.
@@ -159,12 +213,53 @@ function Reports() {
     treatmentStats: [],
     patientBalances: [],
     productionByProcedure: [],
+    unbilledTreatments: [],
+    monthlyFinancials: [],
+    labExpenseOverlap: { count: 0, total: 0 },
     collectionReport: [],
     insurerTotals: [],
     paymentBreakdown: { byMethod: [], byPayer: { patient: 0, insurer: 0 }, total: 0 },
     collectionTotals: { collected: 0, fromPatients: 0, fromInsurance: 0, count: 0 },
     collectionTruncated: false,
   });
+
+  // Totals for the whole period, added up from the months rather than asked
+  // for separately, so the tiles cannot disagree with the table beneath them.
+  const profit = useMemo(() => {
+    const months = data.monthlyFinancials || [];
+    const collected = months.reduce((sum, m) => sum + (m.collected || 0), 0);
+    const spent = months.reduce((sum, m) => sum + (m.expenses || 0) + (m.labCosts || 0), 0);
+    return {
+      months: months.length,
+      collected: round2(collected),
+      spent: round2(spent),
+      net: round2(collected - spent),
+    };
+  }, [data.monthlyFinancials]);
+
+  const exportProfitability = () => {
+    downloadCsv(
+      documentName('Profitability', null),
+      [
+        'Month',
+        'From patients',
+        'From insurers',
+        'Collected',
+        'Expenses',
+        'Lab costs',
+        'Left over',
+      ],
+      data.monthlyFinancials.map((m) => [
+        m.month,
+        m.fromPatients.toFixed(2),
+        m.fromInsurance.toFixed(2),
+        m.collected.toFixed(2),
+        m.expenses.toFixed(2),
+        m.labCosts.toFixed(2),
+        m.net.toFixed(2),
+      ])
+    );
+  };
 
   // Period filtering lives in src/utils/dateRange.js, where it can be tested —
   // it was inline here, and the bug that let every un-dated record into every
@@ -253,33 +348,42 @@ function Reports() {
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
-    // Production by procedure (revenue by procedure type)
-    const procedureRevenue = {};
-    allTreatments.forEach((t) => {
-      const name = t.procedure_name || 'Unknown';
-      const cost = parseFloat(t.cost) || 0;
-      if (!procedureRevenue[name]) {
-        procedureRevenue[name] = { name, count: 0, revenue: 0 };
-      }
-      procedureRevenue[name].count++;
-      procedureRevenue[name].revenue += cost;
-    });
-    const productionByProcedure = Object.values(procedureRevenue)
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 10);
+    // Production by procedure: what was actually charged, grouped by the
+    // treatment behind each charge.
+    //
+    // This used to total `treatment_plans.cost` — the estimate written when the
+    // step was planned — while every other screen totalled the billing table.
+    // The two were never reconciled, so a discount, a correction or a cancelled
+    // charge moved one figure and not the other, and "we produced 40,000 and
+    // billed 36,500" had no explanation available anywhere in the app.
+    //
+    // Aggregated in SQL, so this no longer costs a pass over every treatment
+    // row in the clinic either.
+    const reportRange = getDateRange();
+    const rangeArgs = reportRange
+      ? {
+          start: format(reportRange.start, 'yyyy-MM-dd'),
+          end: format(reportRange.end, 'yyyy-MM-dd'),
+        }
+      : {};
+
+    const productionRows = await getProductionByProcedureAsync(rangeArgs);
+    const productionByProcedure = productionRows.slice(0, 10);
+
+    // Work that was completed and never charged for. Previously this simply
+    // made the two production figures disagree by an amount nobody could see.
+    const unbilledTreatments = await getUnbilledTreatmentsAsync(rangeArgs);
+
+    // Money in against money out, month by month. The app recorded both and
+    // never once put them beside each other.
+    const monthlyFinancials = await getMonthlyFinancialsAsync(rangeArgs);
+    const labExpenseOverlap = await getLabExpenseOverlapAsync(rangeArgs);
 
     // Money by the day it actually arrived, read from the payments table.
     // This used to bucket fully-paid invoices by the day the charge was raised,
     // so a March invoice settled in September was reported as March income —
     // and part payments never appeared at all.
-    const range = getDateRange();
-    const collectionDays = (
-      await getRevenueByDateAsync(
-        range
-          ? { start: format(range.start, 'yyyy-MM-dd'), end: format(range.end, 'yyyy-MM-dd') }
-          : {}
-      )
-    ).map((row) => ({
+    const collectionDays = (await getRevenueByDateAsync(rangeArgs)).map((row) => ({
       date: row.date,
       collected: row.total,
       fromPatients: row.patient,
@@ -303,21 +407,13 @@ function Reports() {
     // What each insurer has been billed, has paid and still owes in this period.
     // Reports had nothing about insurance at all, so "how much did the insurers
     // pay us in September" had no answer anywhere in the app.
-    const insurerTotals = await getInsurerTotalsAsync(
-      range
-        ? { start: format(range.start, 'yyyy-MM-dd'), end: format(range.end, 'yyyy-MM-dd') }
-        : {}
-    );
+    const insurerTotals = await getInsurerTotalsAsync(rangeArgs);
 
     // How the money came in: cash, card, transfer, and how much of it was the
     // insurers rather than the patients. The method was recorded on every
     // payment and totalled nowhere, so a day-end cash count had nothing to
     // check itself against.
-    const paymentBreakdown = await getPaymentBreakdownAsync(
-      range
-        ? { start: format(range.start, 'yyyy-MM-dd'), end: format(range.end, 'yyyy-MM-dd') }
-        : {}
-    );
+    const paymentBreakdown = await getPaymentBreakdownAsync(rangeArgs);
 
     setData({
       insurerTotals,
@@ -336,6 +432,9 @@ function Reports() {
       treatmentStats,
       patientBalances,
       productionByProcedure,
+      unbilledTreatments,
+      monthlyFinancials,
+      labExpenseOverlap,
       collectionReport,
       collectionTotals,
       collectionTruncated: collectionDays.length > collectionReport.length,
@@ -350,7 +449,7 @@ function Reports() {
 
   // Monthly Summary data computation
   useEffect(() => {
-    if (activeTab !== 3) return;
+    if (activeTab !== TAB.SUMMARY) return;
     const loadSummary = async () => {
       let rangeStart, rangeEnd;
       if (summaryMode === 'month') {
@@ -490,7 +589,7 @@ function Reports() {
       ? `${format(range.start, 'yyyy-MM-dd')}_to_${format(range.end, 'yyyy-MM-dd')}`
       : 'all-time';
 
-    if (activeTab === 1) {
+    if (activeTab === TAB.PRODUCTION) {
       downloadCsv(
         `production_${periodLabel}.csv`,
         ['Procedure', 'Count', 'Revenue'],
@@ -499,7 +598,7 @@ function Reports() {
       return;
     }
 
-    if (activeTab === 2) {
+    if (activeTab === TAB.COLLECTIONS) {
       // The day-by-day takings, then how those takings split - by payer and by
       // method. Exporting the days alone left the reconciliation the accountant
       // actually wants stuck on screen.
@@ -530,7 +629,7 @@ function Reports() {
       return;
     }
 
-    if (activeTab === 3) {
+    if (activeTab === TAB.SUMMARY) {
       downloadCsv(
         `monthly_summary_${summaryLabel().replace(/\s+/g, '_')}.csv`,
         ['Procedure', 'Count', 'Revenue'],
@@ -636,11 +735,11 @@ function Reports() {
               <div class="stat-label">Appointments</div>
             </div>
             <div class="stat-card">
-              <div class="stat-value">${currencySymbol()}${(data.billingStats.totalRevenue || 0).toLocaleString()}</div>
+              <div class="stat-value">${formatCurrency(data.billingStats.totalRevenue || 0)}</div>
               <div class="stat-label">Revenue</div>
             </div>
             <div class="stat-card">
-              <div class="stat-value">${currencySymbol()}${(data.billingStats.totalOutstanding || 0).toLocaleString()}</div>
+              <div class="stat-value">${formatCurrency(data.billingStats.totalOutstanding || 0)}</div>
               <div class="stat-label">Outstanding</div>
             </div>
           </div>
@@ -680,7 +779,7 @@ function Reports() {
                   ${data.patientBalances
                     .map(
                       (p) => `
-                    <tr><td>${p.name}</td><td style="text-align: right; font-weight: 600; color: #dc2626;">${currencySymbol()}${p.balance.toFixed(2)}</td></tr>
+                    <tr><td>${p.name}</td><td style="text-align: right; font-weight: 600; color: #dc2626;">${formatCurrency(p.balance)}</td></tr>
                   `
                     )
                     .join('')}
@@ -741,14 +840,14 @@ function Reports() {
     },
     {
       title: 'Revenue',
-      value: `${currencySymbol()}${(data.billingStats.totalRevenue || 0).toLocaleString()}`,
+      value: `${formatCurrency(data.billingStats.totalRevenue || 0)}`,
       subtitle: 'paid in period',
       icon: <TrendingUpIcon />,
       tone: 'success.main',
     },
     {
       title: 'Outstanding',
-      value: `${currencySymbol()}${(data.billingStats.totalOutstanding || 0).toLocaleString()}`,
+      value: `${formatCurrency(data.billingStats.totalOutstanding || 0)}`,
       subtitle: 'unpaid balance',
       icon: <AttachMoneyIcon />,
       tone: 'warning.main',
@@ -1034,13 +1133,14 @@ function Reports() {
             <Tab icon={<AssessmentIcon />} label="Overview" iconPosition="start" />
             <Tab icon={<MedicalServicesIcon />} label="Production" iconPosition="start" />
             <Tab icon={<AccountBalanceIcon />} label="Collections" iconPosition="start" />
+            <Tab icon={<SavingsIcon />} label="Profitability" iconPosition="start" />
             <Tab icon={<CalendarMonthIcon />} label="Monthly Summary" iconPosition="start" />
           </Tabs>
         </Paper>
       </motion.div>
 
       {/* Overview Tab */}
-      {activeTab === 0 && (
+      {activeTab === TAB.OVERVIEW && (
         <>
           {/* Summary Stats */}
           <Grid container spacing={2.5} sx={{ mb: 3 }}>
@@ -1186,7 +1286,7 @@ function Reports() {
                                   </TableCell>
                                   <TableCell align="right">
                                     <Typography fontWeight={700} sx={{ color: 'error.main' }}>
-                                      ${patient.balance.toFixed(2)}
+                                      {formatCurrency(patient.balance)}
                                     </Typography>
                                   </TableCell>
                                 </TableRow>
@@ -1205,7 +1305,7 @@ function Reports() {
       )}
 
       {/* Production Report Tab */}
-      {activeTab === 1 && (
+      {activeTab === TAB.PRODUCTION && (
         <motion.div {...itemOnMount}>
           <Card sx={{ borderRadius: 3 }}>
             <CardContent sx={{ p: 0 }}>
@@ -1229,19 +1329,87 @@ function Reports() {
                       Production Report
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      Revenue breakdown by procedure type
+                      What was charged, by the procedure it came from
                     </Typography>
                   </Box>
                 </Stack>
               </Box>
 
+              {/* Work that was done and never charged for.
+                  Production used to be totalled from treatment-plan estimates,
+                  so work that was completed and never billed simply made two
+                  figures disagree. Now it has somewhere to show up. */}
+              {data.unbilledTreatments.length > 0 && (
+                <Alert
+                  severity="warning"
+                  sx={{ mx: 2, mt: 2, borderRadius: 2 }}
+                  action={
+                    <Button
+                      size="small"
+                      color="inherit"
+                      onClick={() => setUnbilledOpen((open) => !open)}
+                    >
+                      {unbilledOpen ? 'Hide' : 'Show'}
+                    </Button>
+                  }
+                >
+                  <Typography variant="body2" fontWeight={600}>
+                    {data.unbilledTreatments.length} completed treatment
+                    {data.unbilledTreatments.length === 1 ? ' has' : 's have'} no charge against
+                    {data.unbilledTreatments.length === 1 ? ' it' : ' them'} —{' '}
+                    {formatCurrency(
+                      data.unbilledTreatments.reduce((sum, t) => sum + (parseFloat(t.cost) || 0), 0)
+                    )}{' '}
+                    of work
+                  </Typography>
+                  <Collapse in={unbilledOpen}>
+                    <Stack spacing={0.5} sx={{ mt: 1.5 }}>
+                      {data.unbilledTreatments.slice(0, 25).map((t) => (
+                        <Stack
+                          key={t.id}
+                          direction="row"
+                          spacing={1}
+                          alignItems="center"
+                          {...clickable(() => navigate(`/patients/${t.patient_id}`))}
+                          sx={{
+                            py: 0.5,
+                            px: 1,
+                            borderRadius: 1,
+                            cursor: 'pointer',
+                            '&:hover': { bgcolor: 'action.hover' },
+                          }}
+                        >
+                          <Typography variant="caption" sx={{ minWidth: 90 }}>
+                            {t.performed_on || '—'}
+                          </Typography>
+                          <Typography variant="caption" fontWeight={600} sx={{ flex: 1 }} noWrap>
+                            {t.patient_name || 'Unknown patient'}
+                          </Typography>
+                          <Typography variant="caption" sx={{ flex: 1 }} noWrap>
+                            {t.procedure_name || 'Treatment'}
+                          </Typography>
+                          <Typography variant="caption" fontWeight={700}>
+                            {formatCurrency(parseFloat(t.cost) || 0)}
+                          </Typography>
+                        </Stack>
+                      ))}
+                      {data.unbilledTreatments.length > 25 && (
+                        <Typography variant="caption" color="text.secondary" sx={{ px: 1 }}>
+                          …and {data.unbilledTreatments.length - 25} more
+                        </Typography>
+                      )}
+                    </Stack>
+                  </Collapse>
+                </Alert>
+              )}
+
               <Box sx={{ p: 2 }}>
                 {data.productionByProcedure.length === 0 ? (
-                  <Box sx={{ py: 4, textAlign: 'center' }}>
-                    <Typography color="text.secondary">
-                      No production data for selected period
-                    </Typography>
-                  </Box>
+                  <EmptyState
+                    type="treatments"
+                    title="Nothing billed in this period"
+                    description="Production is worked out from the charges raised. Widen the date range, or record some treatment."
+                  />
                 ) : (
                   <>
                     {/* Summary Cards */}
@@ -1261,10 +1429,9 @@ function Reports() {
                             Total Production
                           </Typography>
                           <Typography variant="h5" fontWeight={700} color="primary.main">
-                            {currencySymbol()}
-                            {data.productionByProcedure
-                              .reduce((sum, p) => sum + p.revenue, 0)
-                              .toLocaleString()}
+                            {formatCurrency(
+                              data.productionByProcedure.reduce((sum, p) => sum + p.revenue, 0)
+                            )}
                           </Typography>
                         </Card>
                       </Grid>
@@ -1371,13 +1538,11 @@ function Reports() {
                                 </TableCell>
                                 <TableCell align="right">
                                   <Typography fontWeight={600} color="success.main">
-                                    {currencySymbol()}
-                                    {procedure.revenue.toLocaleString()}
+                                    {formatCurrency(procedure.revenue)}
                                   </Typography>
                                 </TableCell>
                                 <TableCell align="right">
-                                  {currencySymbol()}
-                                  {(procedure.revenue / procedure.count).toFixed(2)}
+                                  {formatCurrency(procedure.revenue / procedure.count)}
                                 </TableCell>
                                 <TableCell>
                                   <Stack direction="row" alignItems="center" spacing={1}>
@@ -1418,7 +1583,7 @@ function Reports() {
       )}
 
       {/* Collections Report Tab */}
-      {activeTab === 2 && (
+      {activeTab === TAB.COLLECTIONS && (
         <motion.div {...itemOnMount}>
           <Card sx={{ borderRadius: 3 }}>
             <CardContent sx={{ p: 0 }}>
@@ -1466,16 +1631,13 @@ function Reports() {
                         Total Collected
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="success.main">
-                        {currencySymbol()}
-                        {data.billingStats.totalRevenue.toLocaleString()}
+                        {formatCurrency(data.billingStats.totalRevenue)}
                       </Typography>
                       {/* The insurers' share used to be left out of this figure
                           entirely, so it read low on every insured charge. */}
                       <Typography variant="caption" color="text.secondary">
-                        {currencySymbol()}
-                        {data.billingStats.patientCollected.toFixed(2)} from patients ·{' '}
-                        {currencySymbol()}
-                        {data.billingStats.insuranceCollected.toFixed(2)} from insurance
+                        {formatCurrency(data.billingStats.patientCollected)} from patients ·{' '}
+                        {formatCurrency(data.billingStats.insuranceCollected)} from insurance
                       </Typography>
                     </Card>
                   </Grid>
@@ -1494,8 +1656,7 @@ function Reports() {
                         Outstanding
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="error.main">
-                        {currencySymbol()}
-                        {data.billingStats.totalOutstanding.toLocaleString()}
+                        {formatCurrency(data.billingStats.totalOutstanding)}
                       </Typography>
                     </Card>
                   </Grid>
@@ -1514,10 +1675,9 @@ function Reports() {
                         Total Billed
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="primary.main">
-                        {currencySymbol()}
-                        {(
+                        {formatCurrency(
                           data.billingStats.totalRevenue + data.billingStats.totalOutstanding
-                        ).toLocaleString()}
+                        )}
                       </Typography>
                     </Card>
                   </Grid>
@@ -1591,20 +1751,17 @@ function Reports() {
                             </TableCell>
                             <TableCell align="right">
                               <Typography variant="body2" color="text.secondary">
-                                {currencySymbol()}
-                                {Number(day.fromPatients || 0).toFixed(2)}
+                                {formatCurrency(Number(day.fromPatients || 0))}
                               </Typography>
                             </TableCell>
                             <TableCell align="right">
                               <Typography variant="body2" color="primary.main">
-                                {currencySymbol()}
-                                {Number(day.fromInsurance || 0).toFixed(2)}
+                                {formatCurrency(Number(day.fromInsurance || 0))}
                               </Typography>
                             </TableCell>{' '}
                             <TableCell align="right">
                               <Typography fontWeight={600} color="success.main">
-                                {currencySymbol()}
-                                {day.collected.toLocaleString()}
+                                {formatCurrency(day.collected)}
                               </Typography>
                             </TableCell>
                           </TableRow>
@@ -1627,20 +1784,17 @@ function Reports() {
                           </TableCell>
                           <TableCell align="right">
                             <Typography fontWeight={700} color="text.secondary">
-                              {currencySymbol()}
-                              {data.collectionTotals.fromPatients.toFixed(2)}
+                              {formatCurrency(data.collectionTotals.fromPatients)}
                             </Typography>
                           </TableCell>
                           <TableCell align="right">
                             <Typography fontWeight={700} color="primary.main">
-                              {currencySymbol()}
-                              {data.collectionTotals.fromInsurance.toFixed(2)}
+                              {formatCurrency(data.collectionTotals.fromInsurance)}
                             </Typography>
                           </TableCell>{' '}
                           <TableCell align="right">
                             <Typography fontWeight={700} color="success.main">
-                              {currencySymbol()}
-                              {data.collectionTotals.collected.toLocaleString()}
+                              {formatCurrency(data.collectionTotals.collected)}
                             </Typography>
                           </TableCell>
                         </TableRow>
@@ -1658,7 +1812,7 @@ function Reports() {
           every payment and reported nowhere: the method could be typed but
           never counted, and insurer money was folded into one total with the
           patients' so neither could be checked on its own. */}
-      {activeTab === 2 && data.paymentBreakdown.total !== 0 && (
+      {activeTab === TAB.COLLECTIONS && data.paymentBreakdown.total !== 0 && (
         <motion.div {...itemOnMount}>
           <Card sx={{ borderRadius: 3, mt: 3 }}>
             <CardContent sx={{ p: 0 }}>
@@ -1688,8 +1842,7 @@ function Reports() {
                         From patients
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="success.main">
-                        {currencySymbol()}
-                        {data.paymentBreakdown.byPayer.patient.toFixed(2)}
+                        {formatCurrency(data.paymentBreakdown.byPayer.patient)}
                       </Typography>
                     </Card>
                   </Grid>
@@ -1708,8 +1861,7 @@ function Reports() {
                         From insurers
                       </Typography>
                       <Typography variant="h5" fontWeight={700} color="primary.main">
-                        {currencySymbol()}
-                        {data.paymentBreakdown.byPayer.insurer.toFixed(2)}
+                        {formatCurrency(data.paymentBreakdown.byPayer.insurer)}
                       </Typography>
                     </Card>
                   </Grid>
@@ -1728,8 +1880,7 @@ function Reports() {
                         Total received
                       </Typography>
                       <Typography variant="h5" fontWeight={700}>
-                        {currencySymbol()}
-                        {data.paymentBreakdown.total.toFixed(2)}
+                        {formatCurrency(data.paymentBreakdown.total)}
                       </Typography>
                     </Card>
                   </Grid>
@@ -1762,10 +1913,7 @@ function Reports() {
                           <TableCell align="center">
                             <Chip label={row.count} size="small" />
                           </TableCell>
-                          <TableCell align="right">
-                            {currencySymbol()}
-                            {Number(row.total).toFixed(2)}
-                          </TableCell>
+                          <TableCell align="right">{formatCurrency(Number(row.total))}</TableCell>
                           <TableCell align="right">
                             <Typography variant="body2" color="text.secondary">
                               {data.paymentBreakdown.total
@@ -1787,7 +1935,7 @@ function Reports() {
       {/* Insurance, on the Collections tab: an insurer's unpaid claim is money
           the clinic has earned and not yet received, which is the same question
           the rest of this tab answers for patients. */}
-      {activeTab === 2 && data.insurerTotals.length > 0 && (
+      {activeTab === TAB.COLLECTIONS && data.insurerTotals.length > 0 && (
         <motion.div {...itemOnMount}>
           <Card sx={{ borderRadius: 3, mt: 3 }}>
             <CardContent sx={{ p: 0 }}>
@@ -1829,14 +1977,10 @@ function Reports() {
                         <TableCell align="center">
                           <Chip label={row.claims} size="small" />
                         </TableCell>
-                        <TableCell align="right">
-                          {currencySymbol()}
-                          {Number(row.billed).toFixed(2)}
-                        </TableCell>
+                        <TableCell align="right">{formatCurrency(Number(row.billed))}</TableCell>
                         <TableCell align="right">
                           <Typography variant="body2" color="success.main" fontWeight={600}>
-                            {currencySymbol()}
-                            {Number(row.paid).toFixed(2)}
+                            {formatCurrency(Number(row.paid))}
                           </Typography>
                         </TableCell>
                         <TableCell align="right">
@@ -1845,8 +1989,7 @@ function Reports() {
                             fontWeight={700}
                             color={Number(row.outstanding) > 0 ? 'error.main' : 'text.disabled'}
                           >
-                            {currencySymbol()}
-                            {Number(row.outstanding).toFixed(2)}
+                            {formatCurrency(Number(row.outstanding))}
                           </Typography>
                         </TableCell>
                       </TableRow>
@@ -1863,20 +2006,19 @@ function Reports() {
                         {data.insurerTotals.reduce((sum, r) => sum + r.claims, 0)}
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>
-                        {currencySymbol()}
-                        {data.insurerTotals
-                          .reduce((sum, r) => sum + Number(r.billed), 0)
-                          .toFixed(2)}
+                        {formatCurrency(
+                          data.insurerTotals.reduce((sum, r) => sum + Number(r.billed), 0)
+                        )}
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700, color: 'success.main' }}>
-                        {currencySymbol()}
-                        {data.insurerTotals.reduce((sum, r) => sum + Number(r.paid), 0).toFixed(2)}
+                        {formatCurrency(
+                          data.insurerTotals.reduce((sum, r) => sum + Number(r.paid), 0)
+                        )}
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700, color: 'error.main' }}>
-                        {currencySymbol()}
-                        {data.insurerTotals
-                          .reduce((sum, r) => sum + Number(r.outstanding), 0)
-                          .toFixed(2)}
+                        {formatCurrency(
+                          data.insurerTotals.reduce((sum, r) => sum + Number(r.outstanding), 0)
+                        )}
                       </TableCell>
                     </TableRow>
                   </TableBody>
@@ -1887,8 +2029,161 @@ function Reports() {
         </motion.div>
       )}
 
+      {/* Profitability Tab.
+          The question the person who bought this software actually asks, and
+          the one the app could not answer: revenue lived here, expenses lived
+          on their own screen, lab costs lived on the requests, and nothing put
+          the three together. */}
+      {activeTab === TAB.PROFITABILITY && (
+        <motion.div variants={itemOnMount} initial="hidden" animate="visible">
+          <Card sx={{ borderRadius: 3, mb: 3 }}>
+            <CardContent sx={{ p: 3 }}>
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="flex-start"
+                sx={{ mb: 2 }}
+                flexWrap="wrap"
+                gap={1}
+              >
+                <Box>
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    Did the clinic make money?
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    What arrived, what went out, and what was left — by the month it happened
+                  </Typography>
+                </Box>
+                {profit.months > 0 && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<DownloadIcon sx={{ fontSize: 16 }} />}
+                    onClick={exportProfitability}
+                  >
+                    Export CSV
+                  </Button>
+                )}
+              </Stack>
+
+              {/* Counting the same lab bill twice would quietly turn a profit
+                  into a loss, so it is named rather than guessed at. */}
+              {data.labExpenseOverlap.count > 0 &&
+                data.monthlyFinancials.some((m) => m.labCosts > 0) && (
+                  <Alert severity="info" sx={{ mb: 2, borderRadius: 2 }}>
+                    <Typography variant="body2">
+                      {data.labExpenseOverlap.count} expense
+                      {data.labExpenseOverlap.count === 1 ? '' : 's'} filed under a lab category (
+                      {formatCurrency(data.labExpenseOverlap.total)}) sit alongside lab costs
+                      recorded on the requests themselves. If those are the same bills, this page is
+                      counting them twice — record lab costs in one place or the other.
+                    </Typography>
+                  </Alert>
+                )}
+
+              {data.monthlyFinancials.length === 0 ? (
+                <EmptyState
+                  type="billing"
+                  title="Nothing to measure yet"
+                  description="Once payments are taken and expenses recorded, this is where you will see whether the clinic is ahead."
+                />
+              ) : (
+                <>
+                  <TrendChart rows={data.monthlyFinancials} />
+
+                  <Grid container spacing={2} sx={{ mt: 2 }}>
+                    {[
+                      { label: 'Money in', value: profit.collected, tone: 'primary.main' },
+                      { label: 'Money out', value: profit.spent, tone: 'warning.dark' },
+                      {
+                        label: 'Left over',
+                        value: profit.net,
+                        tone: profit.net < 0 ? 'error.main' : 'success.main',
+                      },
+                    ].map((tile) => (
+                      <Grid size={{ xs: 12, sm: 4 }} key={tile.label}>
+                        <Card
+                          elevation={0}
+                          sx={{
+                            p: 2,
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            borderRadius: 2,
+                            height: '100%',
+                          }}
+                        >
+                          <Typography variant="caption" color="text.secondary">
+                            {tile.label}
+                          </Typography>
+                          <Typography
+                            variant="h5"
+                            fontWeight={700}
+                            sx={{ color: tile.tone, fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {formatCurrency(tile.value)}
+                          </Typography>
+                          {tile.label === 'Left over' && profit.collected > 0 && (
+                            <Typography variant="caption" color="text.secondary">
+                              {((profit.net / profit.collected) * 100).toFixed(0)}% of what came in
+                            </Typography>
+                          )}
+                        </Card>
+                      </Grid>
+                    ))}
+                  </Grid>
+
+                  <TableContainer sx={{ mt: 3 }}>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Month</TableCell>
+                          <TableCell align="right">From patients</TableCell>
+                          <TableCell align="right">From insurers</TableCell>
+                          <TableCell align="right">Expenses</TableCell>
+                          <TableCell align="right">Lab costs</TableCell>
+                          <TableCell align="right">Left over</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {[...data.monthlyFinancials].reverse().map((row) => (
+                          <TableRow key={row.month} hover>
+                            <TableCell sx={{ fontWeight: 600 }}>{monthName(row.month)}</TableCell>
+                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {formatCurrency(row.fromPatients)}
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {formatCurrency(row.fromInsurance)}
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {formatCurrency(row.expenses)}
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {formatCurrency(row.labCosts)}
+                            </TableCell>
+                            <TableCell
+                              align="right"
+                              sx={{
+                                fontWeight: 700,
+                                fontVariantNumeric: 'tabular-nums',
+                                color: row.net < 0 ? 'error.main' : 'success.main',
+                              }}
+                            >
+                              {formatCurrency(row.net)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+      )}
+
       {/* Monthly Summary Tab */}
-      {activeTab === 3 && (
+      {activeTab === TAB.SUMMARY && (
         <motion.div {...itemOnMount}>
           {/* Month Picker */}
           <Paper
@@ -1910,6 +2205,7 @@ function Reports() {
             >
               <Stack direction="row" spacing={1} alignItems="center">
                 <IconButton
+                  aria-label="Previous month"
                   size="small"
                   onClick={() => {
                     const d = new Date(summaryYear, summaryMonth, 1);
@@ -1931,6 +2227,7 @@ function Reports() {
                     : 'Custom Range'}
                 </Typography>
                 <IconButton
+                  aria-label="Next month"
                   size="small"
                   onClick={() => {
                     const d = new Date(summaryYear, summaryMonth, 1);
@@ -2115,8 +2412,7 @@ function Reports() {
                   Procedure Revenue
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="success.main">
-                  {currencySymbol()}
-                  {summaryData.procedureRevenue.toLocaleString()}
+                  {formatCurrency(summaryData.procedureRevenue)}
                 </Typography>
               </Card>
             </Grid>
@@ -2135,8 +2431,7 @@ function Reports() {
                   Avg per Procedure
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="info.main">
-                  {currencySymbol()}
-                  {summaryData.avgPerProcedure.toFixed(0)}
+                  {formatCurrency(summaryData.avgPerProcedure)}
                 </Typography>
               </Card>
             </Grid>
@@ -2202,8 +2497,7 @@ function Reports() {
                                 </TableCell>
                                 <TableCell align="right">
                                   <Typography fontWeight={600} color="success.main">
-                                    {currencySymbol()}
-                                    {proc.revenue.toLocaleString()}
+                                    {formatCurrency(proc.revenue)}
                                   </Typography>
                                 </TableCell>
                               </TableRow>
@@ -2242,8 +2536,7 @@ function Reports() {
                   Total Billed
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="primary.main">
-                  {currencySymbol()}
-                  {summaryData.totalBilled.toLocaleString()}
+                  {formatCurrency(summaryData.totalBilled)}
                 </Typography>
               </Card>
             </Grid>
@@ -2262,13 +2555,11 @@ function Reports() {
                   Total Collected
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="success.main">
-                  {currencySymbol()}
-                  {summaryData.totalCollected.toLocaleString()}
+                  {formatCurrency(summaryData.totalCollected)}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {currencySymbol()}
-                  {summaryData.patientCollected.toFixed(2)} patients · {currencySymbol()}
-                  {summaryData.insuranceCollected.toFixed(2)} insurance
+                  {formatCurrency(summaryData.patientCollected)} patients ·{' '}
+                  {formatCurrency(summaryData.insuranceCollected)} insurance
                 </Typography>
               </Card>
             </Grid>
@@ -2287,8 +2578,7 @@ function Reports() {
                   Outstanding
                 </Typography>
                 <Typography variant="h5" fontWeight={700} color="error.main">
-                  {currencySymbol()}
-                  {summaryData.outstanding.toLocaleString()}
+                  {formatCurrency(summaryData.outstanding)}
                 </Typography>
               </Card>
             </Grid>
@@ -2333,8 +2623,7 @@ function Reports() {
                     Billed to insurance
                   </Typography>
                   <Typography variant="h5" fontWeight={700} color="primary.main">
-                    {currencySymbol()}
-                    {summaryData.insuranceBilled.toLocaleString()}
+                    {formatCurrency(summaryData.insuranceBilled)}
                   </Typography>
                 </Card>
               </Grid>
@@ -2353,8 +2642,7 @@ function Reports() {
                     Paid by insurance
                   </Typography>
                   <Typography variant="h5" fontWeight={700} color="success.main">
-                    {currencySymbol()}
-                    {summaryData.insuranceCollected.toLocaleString()}
+                    {formatCurrency(summaryData.insuranceCollected)}
                   </Typography>
                 </Card>
               </Grid>
@@ -2373,8 +2661,7 @@ function Reports() {
                     Still owed by insurance
                   </Typography>
                   <Typography variant="h5" fontWeight={700} color="error.main">
-                    {currencySymbol()}
-                    {summaryData.insuranceOutstanding.toLocaleString()}
+                    {formatCurrency(summaryData.insuranceOutstanding)}
                   </Typography>
                 </Card>
               </Grid>
@@ -2429,20 +2716,17 @@ function Reports() {
                             </TableCell>
                             <TableCell align="right">
                               <Typography variant="body2" color="text.secondary">
-                                {currencySymbol()}
-                                {Number(day.fromPatients || 0).toFixed(2)}
+                                {formatCurrency(Number(day.fromPatients || 0))}
                               </Typography>
                             </TableCell>
                             <TableCell align="right">
                               <Typography variant="body2" color="primary.main">
-                                {currencySymbol()}
-                                {Number(day.fromInsurance || 0).toFixed(2)}
+                                {formatCurrency(Number(day.fromInsurance || 0))}
                               </Typography>
                             </TableCell>{' '}
                             <TableCell align="right">
                               <Typography fontWeight={600} color="success.main">
-                                {currencySymbol()}
-                                {day.collected.toLocaleString()}
+                                {formatCurrency(day.collected)}
                               </Typography>
                             </TableCell>
                           </TableRow>
@@ -2466,26 +2750,32 @@ function Reports() {
                           </TableCell>
                           <TableCell align="right">
                             <Typography fontWeight={700} color="text.secondary">
-                              {currencySymbol()}
-                              {summaryData.collectionByDate
-                                .reduce((sum, d) => sum + (d.fromPatients || 0), 0)
-                                .toFixed(2)}
+                              {formatCurrency(
+                                summaryData.collectionByDate.reduce(
+                                  (sum, d) => sum + (d.fromPatients || 0),
+                                  0
+                                )
+                              )}
                             </Typography>
                           </TableCell>
                           <TableCell align="right">
                             <Typography fontWeight={700} color="primary.main">
-                              {currencySymbol()}
-                              {summaryData.collectionByDate
-                                .reduce((sum, d) => sum + (d.fromInsurance || 0), 0)
-                                .toFixed(2)}
+                              {formatCurrency(
+                                summaryData.collectionByDate.reduce(
+                                  (sum, d) => sum + (d.fromInsurance || 0),
+                                  0
+                                )
+                              )}
                             </Typography>
                           </TableCell>{' '}
                           <TableCell align="right">
                             <Typography fontWeight={700} color="success.main">
-                              {currencySymbol()}
-                              {summaryData.collectionByDate
-                                .reduce((sum, d) => sum + d.collected, 0)
-                                .toLocaleString()}
+                              {formatCurrency(
+                                summaryData.collectionByDate.reduce(
+                                  (sum, d) => sum + d.collected,
+                                  0
+                                )
+                              )}
                             </Typography>
                           </TableCell>
                         </TableRow>
