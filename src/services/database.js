@@ -718,6 +718,177 @@ export const deletePaymentAsync = async (id) => {
   }
 };
 
+/**
+ * The number to print on an invoice or receipt.
+ *
+ * Allocated once per document and kept, so asking again for the same invoice —
+ * a patient who lost theirs, a reprint for the accountant — returns the number
+ * it already carries rather than inventing a second one for the same work.
+ *
+ * Returns null when the database is unreachable. Callers print an unnumbered
+ * document rather than refusing to print: a reception desk with a patient
+ * waiting needs the paper more than it needs the reference.
+ */
+export const issueDocumentNumberAsync = async (doc) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    return await window.electronAPI.database.issueDocumentNumber(doc);
+  } catch (e) {
+    reportWriteFailure('issueDocumentNumber', e);
+    return null;
+  }
+};
+
+export const getIssuedDocumentsAsync = async (patientId) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getIssuedDocuments(toNumber(patientId));
+  } catch (e) {
+    reportReadFailure('getIssuedDocuments', e);
+    return [];
+  }
+};
+
+/**
+ * What the clinic billed in a period, by procedure.
+ *
+ * Reports worked this out from treatment-plan estimates, which is a different
+ * number from what was charged and reconciled with nothing. This reads the
+ * charges themselves.
+ */
+export const getProductionByProcedureAsync = async (range = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getProductionByProcedure(range);
+  } catch (e) {
+    reportReadFailure('getProductionByProcedure', e);
+    return [];
+  }
+};
+
+/** Completed work that never produced a charge. */
+export const getUnbilledTreatmentsAsync = async (range = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getUnbilledTreatments(range);
+  } catch (e) {
+    reportReadFailure('getUnbilledTreatments', e);
+    return [];
+  }
+};
+
+/**
+ * Charges already raised against a treatment step.
+ *
+ * Returns [] when the database is unreachable, which the caller must read as
+ * "cannot tell" rather than "not billed" — see the double-charge guard in
+ * TreatmentPlan.js.
+ */
+export const getBillingForTreatmentAsync = async (treatmentPlanId) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getBillingForTreatment(toNumber(treatmentPlanId));
+  } catch (e) {
+    reportReadFailure('getBillingForTreatment', e);
+    return [];
+  }
+};
+
+/**
+ * Money in and money out, month by month — the figures behind the
+ * Profitability tab and the trend chart.
+ */
+/**
+ * A single stored setting.
+ *
+ * Several screens reach through `window.electronAPI.database.getSetting`
+ * directly; new callers should come through here so a failure is reported the
+ * same way as every other read instead of throwing into a component.
+ */
+export const getSettingAsync = async (key) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    return await window.electronAPI.database.getSetting(key);
+  } catch (e) {
+    reportReadFailure('getSetting', e);
+    return null;
+  }
+};
+
+export const setSettingAsync = async (key, value) => {
+  if (!hasIPC || ipcDbAvailable === false) return null;
+  try {
+    return await window.electronAPI.database.setSetting(key, value);
+  } catch (e) {
+    reportWriteFailure('setSetting', e);
+    throw e;
+  }
+};
+
+export const getProcedureTemplateCountAsync = async () => {
+  if (!hasIPC || ipcDbAvailable === false) return 0;
+  try {
+    return (await window.electronAPI.database.getProcedureTemplateCount()) || 0;
+  } catch (e) {
+    reportReadFailure('getProcedureTemplateCount', e);
+    return 0;
+  }
+};
+
+/**
+ * The Dashboard's activity feed, already limited by the database.
+ *
+ * The Dashboard used to load every appointment and every charge in the clinic
+ * to show eight rows.
+ */
+/**
+ * Patients who attended once and stopped, with nothing booked since.
+ *
+ * Recall catches people who are still engaged; nobody was catching the ones who
+ * drifted off, and those are the ones worth a phone call.
+ */
+export const getLapsedPatientsAsync = async (months = 12) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getLapsedPatients(months);
+  } catch (e) {
+    reportReadFailure('getLapsedPatients', e);
+    return [];
+  }
+};
+
+export const getRecentActivityAsync = async (limit = 10) => {
+  const empty = { appointments: [], payments: [], patients: [] };
+  if (!hasIPC || ipcDbAvailable === false) return empty;
+  try {
+    return (await window.electronAPI.database.getRecentActivity(limit)) || empty;
+  } catch (e) {
+    reportReadFailure('getRecentActivity', e);
+    return empty;
+  }
+};
+
+export const getMonthlyFinancialsAsync = async (range = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return [];
+  try {
+    return await window.electronAPI.database.getMonthlyFinancials(range);
+  } catch (e) {
+    reportReadFailure('getMonthlyFinancials', e);
+    return [];
+  }
+};
+
+/** Expenses that look like they duplicate the lab costs on the requests. */
+export const getLabExpenseOverlapAsync = async (range = {}) => {
+  if (!hasIPC || ipcDbAvailable === false) return { count: 0, total: 0 };
+  try {
+    return await window.electronAPI.database.getLabExpenseOverlap(range);
+  } catch (e) {
+    reportReadFailure('getLabExpenseOverlap', e);
+    return { count: 0, total: 0 };
+  }
+};
+
 export const getInsurersAsync = async (includeInactive = false) => {
   if (!hasIPC || ipcDbAvailable === false) return [];
   try {

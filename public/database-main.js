@@ -14,6 +14,7 @@ const {
   netAmount,
   statusFor,
   round2,
+  SQL_NET,
   SQL_OUTSTANDING,
   SQL_COLLECTED,
   SQL_CHARGE_DATE,
@@ -75,8 +76,11 @@ function initDatabase(userDataPath) {
         email TEXT,
         address TEXT,
         medical_history TEXT,
-        last_visit TEXT,
-        balance REAL DEFAULT 0
+        -- No stored balance column. What a patient owes is derived from their
+        -- charges (see getPatients), and a stored copy could only ever
+        -- disagree with them. The migration drops it from databases that
+        -- still carry it.
+        last_visit TEXT
       );
 
       CREATE TABLE IF NOT EXISTS dental_charts (
@@ -139,6 +143,9 @@ function initDatabase(userDataPath) {
         FOREIGN KEY (patient_id) REFERENCES patients(id)
       );
 
+      -- No tax columns, deliberately: dental treatment is not taxed for this
+      -- practice, so a charge is its amount less any discount. See the note at
+      -- the top of billing-math.js for what adding tax would involve.
       CREATE TABLE IF NOT EXISTS billing (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         patient_id INTEGER NOT NULL,
@@ -190,6 +197,19 @@ function initDatabase(userDataPath) {
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL,
         label TEXT,
+        created_at TEXT,
+        last_used_at TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+      );
+
+      -- Browser sessions on the clinic network, so they survive a restart of
+      -- the desktop app the server runs inside. Only a hash of each token is
+      -- kept, like remembered_devices — and unlike those, these expire.
+      CREATE TABLE IF NOT EXISTS server_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        -- NULL means no idle expiry, which is what "never expire" resolves to.
+        expires_at TEXT,
         created_at TEXT,
         last_used_at TEXT,
         FOREIGN KEY (user_id) REFERENCES users(id)
@@ -467,6 +487,40 @@ function initDatabase(userDataPath) {
         FOREIGN KEY (patient_id) REFERENCES patients(id),
         FOREIGN KEY (appointment_id) REFERENCES appointments(id)
       );
+
+      -- Every invoice and receipt the clinic has ever handed out.
+      --
+      -- The invoice number used to be the last eight digits of the clock, made
+      -- up at the moment of printing and stored nowhere. Printing the same
+      -- invoice twice produced two different numbers, and a patient ringing up
+      -- to quote one had nothing that could be looked up. A tax invoice is also
+      -- generally required to carry a unique number from an unbroken sequence,
+      -- which a timestamp is not.
+      --
+      -- Issuing is therefore a recorded event rather than a formatting detail:
+      -- the number is allocated once, kept, and handed back on every reprint of
+      -- the same document.
+      CREATE TABLE IF NOT EXISTS issued_documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        number TEXT NOT NULL UNIQUE,
+        -- Kept apart from the formatted number so the sequence can be audited
+        -- for gaps without parsing strings.
+        seq INTEGER NOT NULL,
+        year INTEGER NOT NULL,
+        patient_id INTEGER,
+        -- The charges this invoice covers, as a sorted JSON array. Sorted so
+        -- that asking for the same invoice again matches regardless of the
+        -- order the rows arrived in.
+        billing_ids TEXT,
+        -- The single payment a receipt acknowledges.
+        payment_id INTEGER,
+        total REAL,
+        issued_by INTEGER,
+        issued_at TEXT NOT NULL,
+        FOREIGN KEY (patient_id) REFERENCES patients(id),
+        FOREIGN KEY (payment_id) REFERENCES payments(id)
+      );
     `);
 
     // Backup database before running migrations (only when DB already exists)
@@ -539,6 +593,9 @@ function createIndexes() {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_billing_patient           ON billing(patient_id);
     CREATE INDEX IF NOT EXISTS idx_billing_service_date      ON billing(service_date);
+    -- Both directions of the treatment/charge link: production groups charges
+    -- by their step, and completing a step asks whether it has been billed.
+    CREATE INDEX IF NOT EXISTS idx_billing_treatment_plan    ON billing(treatment_plan_id);
     CREATE INDEX IF NOT EXISTS idx_appointments_date         ON appointments(appointment_date);
     CREATE INDEX IF NOT EXISTS idx_appointments_patient      ON appointments(patient_id);
     CREATE INDEX IF NOT EXISTS idx_appointments_series       ON appointments(series_id);
@@ -563,6 +620,10 @@ function createIndexes() {
     CREATE INDEX IF NOT EXISTS idx_activity_log_user         ON activity_log(user_id);
     CREATE INDEX IF NOT EXISTS idx_contact_log_appointment   ON contact_log(appointment_id);
     CREATE INDEX IF NOT EXISTS idx_contact_log_patient       ON contact_log(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_issued_docs_patient       ON issued_documents(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_issued_docs_payment       ON issued_documents(payment_id);
+    -- Allocating the next number reads the highest seq for the kind and year.
+    CREATE INDEX IF NOT EXISTS idx_issued_docs_sequence      ON issued_documents(kind, year, seq);
   `);
 }
 
@@ -639,8 +700,10 @@ function migrateSchema() {
     'contact_log',
     'patient_instructions',
     'remembered_devices',
+    'server_sessions',
     'activity_log',
     'settings',
+    'issued_documents',
   ];
 
   const columnExists = (tableName, columnName) => {
@@ -941,6 +1004,50 @@ function migrateSchema() {
     db.prepare('ALTER TABLE billing ADD COLUMN void_reason TEXT').run();
   }
 
+  // Which treatment a charge came from.
+  //
+  // Completing a step already created a charge, but nothing recorded the link,
+  // so the clinic kept two independent sets of money figures: Reports totalled
+  // `treatment_plans.cost` and called it production, while every other screen
+  // totalled the `billing` table. Edit the charge afterwards — a discount, a
+  // correction, a void — and production still showed the original estimate,
+  // with no way to explain the gap or even to see it.
+  //
+  // With the link, production is derived from what was actually billed, and
+  // "planned but never billed" becomes a list rather than an invisible
+  // discrepancy. It also makes a step that has already been billed
+  // recognisable, which is what stops a second charge appearing when a step is
+  // completed twice.
+  if (!columnExists('billing', 'treatment_plan_id')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN treatment_plan_id INTEGER').run();
+  }
+
+  // Which of a multi-tooth step's teeth are done.
+  //
+  // The renderer has always written this and read it back in three places, and
+  // no such column existed — addTreatmentPlan and updateTreatmentPlan both had
+  // hand-written column lists that did not mention it, so every write was
+  // silently dropped. Complete two teeth of a four-tooth step, reload, and the
+  // app had forgotten which two: the step said "in progress" and offered all
+  // four again. Both functions now build their columns from the live schema,
+  // which is why that class of bug cannot come back.
+  if (!columnExists('treatment_plans', 'teeth_status')) {
+    db.prepare('ALTER TABLE treatment_plans ADD COLUMN teeth_status TEXT').run();
+  }
+
+  // The last trace of a balance that used to be stored on the patient.
+  //
+  // What a patient owes has been derived from their charges for a long time
+  // (see getPatients), but the column stayed behind, still being written as 0
+  // by two screens and read by nothing. It was a loaded gun: the next person to
+  // write an export or a query would find a column called `balance`, use it,
+  // and report every patient as owing nothing — a mistake Reports had already
+  // made once. Removing it now, while no clinic has real data in this table,
+  // costs nothing.
+  if (columnExists('patients', 'balance')) {
+    db.prepare('ALTER TABLE patients DROP COLUMN balance').run();
+  }
+
   // A refund is not a mistake. The payment happened and the money went back:
   // both are true, and erasing the first to represent the second loses the fact
   // that the patient ever paid.
@@ -1179,6 +1286,10 @@ const WRITABLE_TABLES = [
   'consent_forms',
   'providers',
   'insurers',
+  // Added after teeth_status was lost on every write: the column existed
+  // nowhere and neither hand-written list mentioned it, so per-tooth progress
+  // was silently discarded.
+  'treatment_plans',
 ];
 const tableColumnsCache = new Map();
 
@@ -1234,11 +1345,15 @@ function collectFields(table, source, exclude = []) {
   return { columns, values };
 }
 
-// `balance` is derived (above). `registered_at` is set once, when the patient
-// is first added — an edit screen posts the whole patient object back, so
-// leaving it writable would let a stray value overwrite the joining date.
+// `registered_at` is set once, when the patient is first added — an edit
+// screen posts the whole patient object back, so leaving it writable would let
+// a stray value overwrite the joining date.
+//
+// `balance` no longer needs excluding: the column is gone, and collectFields
+// only writes columns that exist, so the screens still sending `balance: 0`
+// are harmless until they are tidied up.
 const collectPatientFields = (source) =>
-  collectFields('patients', source, ['balance', 'registered_at']);
+  collectFields('patients', source, ['registered_at']);
 
 function addPatient(patient) {
   if (!patient || typeof patient !== 'object') {
@@ -1491,48 +1606,50 @@ function getAllTreatmentPlans() {
   return db.prepare('SELECT * FROM treatment_plans ORDER BY patient_id, id DESC').all();
 }
 
+/**
+ * Add a treatment plan step or a completed procedure.
+ *
+ * Columns come from the live schema rather than a hand-written list. The list
+ * here never mentioned `teeth_status`, so per-tooth progress was dropped on
+ * every write — the app remembered that a four-tooth step was "in progress"
+ * and not which teeth were done.
+ *
+ * Returns the new row's id, which the caller needs in order to record which
+ * charge the step produced.
+ */
 function addTreatmentPlan(patientId, plan) {
-  const createdAt = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO treatment_plans (patient_id, procedure_code, procedure_name, status, planned_date, cost, notes, type, step_order, phase_name, teeth, date_performed, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    toNumber(patientId),
-    plan.procedure_code,
-    plan.procedure_name,
-    plan.status,
-    plan.planned_date,
-    plan.cost,
-    plan.notes,
-    plan.type || null,
-    plan.step_order || null,
-    plan.phase_name || null,
-    plan.teeth || null,
-    plan.date_performed || null,
-    createdAt
-  );
+  const { columns, values } = collectFields('treatment_plans', {
+    ...plan,
+    patient_id: toNumber(patientId),
+    created_at: new Date().toISOString(),
+  });
+  const result = db
+    .prepare(
+      `INSERT INTO treatment_plans (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`
+    )
+    .run(...values);
+  return result.lastInsertRowid;
 }
 
+/**
+ * Update a step. Columns come from the live schema, for the same reason as
+ * addTreatmentPlan above — this list was the other half of the bug that lost
+ * per-tooth progress.
+ *
+ * Only the fields actually passed are written, so completing one tooth no
+ * longer has to post the whole row back to avoid blanking the rest of it.
+ */
 function updateTreatmentPlan(id, plan) {
+  const { columns, values } = collectFields('treatment_plans', plan, [
+    'id',
+    'patient_id',
+    'created_at',
+  ]);
+  if (columns.length === 0) return;
   db.prepare(
-    `UPDATE treatment_plans SET 
-      procedure_code = ?, procedure_name = ?, status = ?, planned_date = ?, cost = ?, notes = ?,
-      type = ?, step_order = ?, phase_name = ?, teeth = ?, date_performed = ?
-    WHERE id = ?`
-  ).run(
-    plan.procedure_code,
-    plan.procedure_name,
-    plan.status,
-    plan.planned_date,
-    plan.cost,
-    plan.notes,
-    plan.type || null,
-    plan.step_order || null,
-    plan.phase_name || null,
-    plan.teeth || null,
-    plan.date_performed || null,
-    toNumber(id)
-  );
+    `UPDATE treatment_plans SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`
+  ).run(...values, toNumber(id));
 }
 
 function deleteTreatmentPlan(id) {
@@ -1757,6 +1874,236 @@ function syncBillingFromPayments(billingId) {
   return { paid_amount, claim_paid_amount, status, patient_portion };
 }
 
+// ============================================
+// Production: what the clinic actually billed, by procedure
+// ============================================
+
+/**
+ * Money billed in a period, grouped by the procedure that produced it.
+ *
+ * Reports used to answer this from `treatment_plans.cost` — the estimate
+ * written when the step was planned. That is a different number from what the
+ * clinic charged, and nothing reconciled the two: a discount, a correction or
+ * a cancelled charge moved one and not the other, so "we produced 40,000 and
+ * billed 36,500" had no explanation available anywhere in the app.
+ *
+ * This reads the charges themselves, net of discounts and excluding anything
+ * voided, and names each group from the treatment it came from. Charges with
+ * no treatment behind them — a consultation typed straight into Billing — fall
+ * back to their category, then to 'Other', rather than being dropped: they are
+ * real production too.
+ *
+ * Aggregated in SQL rather than by loading every row, because this is on a
+ * screen that is opened constantly and the row count only ever grows.
+ *
+ * @param {{start?: string, end?: string}} [range] inclusive YYYY-MM-DD bounds
+ */
+function getProductionByProcedure(range = {}) {
+  const clauses = ['billing.voided_at IS NULL'];
+  const params = [];
+  if (range.start) {
+    clauses.push(`${SQL_CHARGE_DATE} >= ?`);
+    params.push(range.start);
+  }
+  if (range.end) {
+    clauses.push(`${SQL_CHARGE_DATE} <= ?`);
+    params.push(range.end);
+  }
+
+  // The charges are selected and dated before the join, not after it. Both
+  // tables have a `created_at`, and SQL_CHARGE_DATE names it unqualified — it
+  // is the shared definition of when a charge happened and is used verbatim
+  // everywhere else, so the query bends around it rather than restating it
+  // with a prefix and inviting the two to drift.
+  return db
+    .prepare(
+      `SELECT
+         COALESCE(
+           NULLIF(treatment_plans.procedure_name, ''),
+           NULLIF(billing.category, ''),
+           'Other'
+         ) AS name,
+         COUNT(*) AS count,
+         ROUND(SUM(${SQL_NET}), 2) AS revenue,
+         ROUND(SUM(${SQL_COLLECTED}), 2) AS collected,
+         SUM(CASE WHEN billing.treatment_plan_id IS NULL THEN 1 ELSE 0 END) AS unlinked
+       FROM (SELECT * FROM billing WHERE ${clauses.join(' AND ')}) AS billing
+       LEFT JOIN treatment_plans ON billing.treatment_plan_id = treatment_plans.id
+       GROUP BY name
+       ORDER BY revenue DESC`
+    )
+    .all(...params);
+}
+
+/**
+ * Completed treatments that never produced a charge.
+ *
+ * The counterpart to the query above, and the reason the link was worth adding:
+ * work that was done and never billed used to be invisible — it simply made
+ * production and billing disagree by an amount nobody could account for.
+ * Steps with no cost on them are excluded; they were never meant to be charged.
+ */
+function getUnbilledTreatments(range = {}) {
+  const clauses = [
+    "treatment_plans.status = 'completed'",
+    'COALESCE(treatment_plans.cost, 0) > 0',
+    `NOT EXISTS (
+       SELECT 1 FROM billing
+       WHERE billing.treatment_plan_id = treatment_plans.id AND billing.voided_at IS NULL
+     )`,
+  ];
+  const params = [];
+  const treatmentDate = "COALESCE(NULLIF(treatment_plans.date_performed, ''), substr(treatment_plans.created_at, 1, 10))";
+  if (range.start) {
+    clauses.push(`${treatmentDate} >= ?`);
+    params.push(range.start);
+  }
+  if (range.end) {
+    clauses.push(`${treatmentDate} <= ?`);
+    params.push(range.end);
+  }
+
+  return db
+    .prepare(
+      `SELECT treatment_plans.id, treatment_plans.patient_id, treatment_plans.procedure_name,
+              treatment_plans.cost, ${treatmentDate} AS performed_on,
+              (patients.first_name || ' ' || patients.last_name) AS patient_name
+       FROM treatment_plans
+       LEFT JOIN patients ON treatment_plans.patient_id = patients.id
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY performed_on DESC`
+    )
+    .all(...params);
+}
+
+/**
+ * The live charges already raised for a treatment step.
+ *
+ * Completing a step creates a charge, and nothing stopped a step being
+ * completed twice — so the patient was charged twice for one crown, with
+ * nothing on screen to show why. Voided charges are excluded: a charge raised
+ * in error and cancelled should not block a correct one.
+ */
+function getBillingForTreatment(treatmentPlanId) {
+  return db
+    .prepare(
+      'SELECT * FROM billing WHERE treatment_plan_id = ? AND voided_at IS NULL ORDER BY id DESC'
+    )
+    .all(toNumber(treatmentPlanId));
+}
+
+// ============================================
+// Issued documents: invoices and receipts
+// ============================================
+
+// What each kind of document is called on paper. Two sequences, kept apart:
+// an invoice says what is owed, a receipt says what was handed over, and an
+// accountant reading a run of either wants no gaps in it.
+const DOCUMENT_PREFIXES = { invoice: 'INV', receipt: 'RCT' };
+
+/**
+ * Format an allocated number. Year first so a folder of saved PDFs sorts the
+ * way the clinic thinks about them, and four digits because a busy practice
+ * will pass a thousand invoices in a year and should not then jump to five.
+ */
+function formatDocumentNumber(kind, year, seq) {
+  return `${DOCUMENT_PREFIXES[kind]}-${year}-${String(seq).padStart(4, '0')}`;
+}
+
+/** Billing ids as a stable key, so the same invoice matches whatever the order. */
+function billingIdsKey(billingIds) {
+  const ids = (billingIds || [])
+    .map((id) => toNumber(id))
+    .filter((id) => Number.isFinite(Number(id)))
+    .sort((a, b) => a - b);
+  return ids.length ? JSON.stringify(ids) : null;
+}
+
+/**
+ * The number for a document, allocating one only if this exact document has
+ * never been issued.
+ *
+ * Reprinting matters more than it sounds. A patient loses their invoice and
+ * asks for another copy; if that copy carries a new number the clinic's books
+ * now show two invoices for one piece of work. So an invoice is identified by
+ * the patient and the exact set of charges on it, and a receipt by the payment
+ * it acknowledges — ask again for either and the original number comes back,
+ * along with the date it was first issued.
+ *
+ * Allocation reads the highest number in the sequence and adds one, inside a
+ * transaction. The UNIQUE constraint on `number` is the backstop: if two
+ * clients ever raced, the second fails loudly rather than reusing a number.
+ *
+ * @param {object} doc
+ * @param {'invoice'|'receipt'} doc.kind
+ * @param {number} [doc.patientId]
+ * @param {number[]} [doc.billingIds] the charges an invoice covers
+ * @param {number} [doc.paymentId]    the payment a receipt acknowledges
+ * @param {number} [doc.total]
+ * @param {number} [doc.issuedBy]
+ * @returns {{number: string, issued_at: string, reissued: boolean}}
+ */
+function issueDocumentNumber(doc = {}) {
+  const kind = DOCUMENT_PREFIXES[doc.kind] ? doc.kind : 'invoice';
+  const patientId = doc.patientId === undefined ? null : toNumber(doc.patientId);
+  const paymentId = doc.paymentId === undefined ? null : toNumber(doc.paymentId);
+  const idsKey = billingIdsKey(doc.billingIds);
+
+  return db.transaction(() => {
+    const existing =
+      kind === 'receipt'
+        ? db
+            .prepare("SELECT * FROM issued_documents WHERE kind = 'receipt' AND payment_id = ?")
+            .get(paymentId)
+        : db
+            .prepare(
+              `SELECT * FROM issued_documents
+               WHERE kind = 'invoice' AND billing_ids IS ? AND patient_id IS ?`
+            )
+            .get(idsKey, patientId);
+
+    if (existing) {
+      return { number: existing.number, issued_at: existing.issued_at, reissued: true };
+    }
+
+    const year = new Date().getFullYear();
+    const { highest } = db
+      .prepare(
+        'SELECT COALESCE(MAX(seq), 0) AS highest FROM issued_documents WHERE kind = ? AND year = ?'
+      )
+      .get(kind, year);
+    const seq = highest + 1;
+    const number = formatDocumentNumber(kind, year, seq);
+    const issuedAt = new Date().toISOString();
+
+    db.prepare(
+      `INSERT INTO issued_documents
+         (kind, number, seq, year, patient_id, billing_ids, payment_id, total, issued_by, issued_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      kind,
+      number,
+      seq,
+      year,
+      patientId,
+      idsKey,
+      paymentId,
+      doc.total === undefined || doc.total === null ? null : round2(doc.total),
+      doc.issuedBy ? toNumber(doc.issuedBy) : null,
+      issuedAt
+    );
+
+    return { number, issued_at: issuedAt, reissued: false };
+  })();
+}
+
+/** Documents issued for one patient, newest first. */
+function getIssuedDocuments(patientId) {
+  return db
+    .prepare('SELECT * FROM issued_documents WHERE patient_id = ? ORDER BY id DESC')
+    .all(toNumber(patientId));
+}
+
 function getPayments(billingId) {
   // The name comes back with the row: resolving created_by in the renderer
   // would mean calling getUsers, which only an admin may do, so everyone else
@@ -1858,6 +2205,239 @@ function getWeeklyRevenue(range = {}) {
       )
       .get(...params).total
   );
+}
+
+/**
+ * Money in and money out, month by month.
+ *
+ * The app recorded everything needed to answer "did the clinic make money last
+ * month" and answered it nowhere. Revenue lived in Reports, expenses lived on
+ * their own screen with their own chart, lab costs lived on the lab requests,
+ * and nothing put the three together — so the one question the person who
+ * bought this software actually asks required exporting two CSVs and opening a
+ * spreadsheet.
+ *
+ * Money in is what actually arrived, from the payments table, net of refunds
+ * and dated by when it landed. Not what was billed: a March invoice settled in
+ * September is September's income, and a practice cannot pay its rent with an
+ * invoice.
+ *
+ * Money out is kept as two lines rather than one total. Expenses are the
+ * clinic's own ledger; lab costs are what the labs charge per case, recorded
+ * on the request. They are separate because a clinic that enters its lab
+ * invoices as expenses would otherwise be charged twice for the same money —
+ * see getLabExpenseOverlap, which spots exactly that.
+ *
+ * One query rather than three, because this drives both the profitability
+ * table and the trend chart above it.
+ *
+ * @param {{start?: string, end?: string}} [range] inclusive YYYY-MM-DD bounds
+ * @returns {Array<{month: string, collected: number, fromPatients: number,
+ *   fromInsurance: number, expenses: number, labCosts: number, net: number}>}
+ */
+function getMonthlyFinancials(range = {}) {
+  const { start, end } = range;
+  // A refund is money leaving again, so it reduces the month it left in rather
+  // than erasing the month it arrived in.
+  const signed = "CASE WHEN kind = 'refund' THEN -amount ELSE amount END";
+  // A lab bill is incurred when the case goes out, falling back to when the
+  // request was raised for anything never marked as sent.
+  const labDate = "COALESCE(NULLIF(sent_date, ''), substr(created_at, 1, 10))";
+
+  const bounded = (column) => {
+    const where = [];
+    const params = [];
+    if (start) {
+      where.push(`${column} >= ?`);
+      params.push(start);
+    }
+    if (end) {
+      where.push(`${column} <= ?`);
+      params.push(end);
+    }
+    return { clause: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
+  };
+
+  const paid = bounded('paid_at');
+  const spent = bounded('expense_date');
+  const lab = bounded(labDate);
+
+  return db
+    .prepare(
+      `SELECT month,
+              ROUND(SUM(collected), 2)  AS collected,
+              ROUND(SUM(patient), 2)    AS fromPatients,
+              ROUND(SUM(insurer), 2)    AS fromInsurance,
+              ROUND(SUM(expenses), 2)   AS expenses,
+              ROUND(SUM(lab_costs), 2)  AS labCosts,
+              ROUND(SUM(collected) - SUM(expenses) - SUM(lab_costs), 2) AS net
+       FROM (
+         SELECT substr(paid_at, 1, 7) AS month,
+                ${signed} AS collected,
+                CASE WHEN payer = 'insurer' THEN 0 ELSE ${signed} END AS patient,
+                CASE WHEN payer = 'insurer' THEN ${signed} ELSE 0 END AS insurer,
+                0 AS expenses, 0 AS lab_costs
+         FROM payments ${paid.clause}
+
+         UNION ALL
+
+         SELECT substr(expense_date, 1, 7), 0, 0, 0, COALESCE(amount, 0), 0
+         FROM expenses ${spent.clause}
+
+         UNION ALL
+
+         SELECT substr(${labDate}, 1, 7), 0, 0, 0, 0, COALESCE(cost, 0)
+         FROM lab_requests ${lab.clause}
+       )
+       WHERE month IS NOT NULL AND month != ''
+       GROUP BY month
+       ORDER BY month`
+    )
+    .all(...paid.params, ...spent.params, ...lab.params);
+}
+
+/**
+ * Expenses that look like they are already counted as lab costs.
+ *
+ * A clinic that both prices its lab requests and files the lab's monthly
+ * invoice under expenses is paying for the same crown twice in the
+ * profitability figures — and would have no way of knowing. Rather than
+ * guessing which of the two to believe, this finds the overlap and lets the
+ * screen say so.
+ */
+function getLabExpenseOverlap(range = {}) {
+  const where = ["LOWER(category) LIKE '%lab%'"];
+  const params = [];
+  if (range.start) {
+    where.push('expense_date >= ?');
+    params.push(range.start);
+  }
+  if (range.end) {
+    where.push('expense_date <= ?');
+    params.push(range.end);
+  }
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+       FROM expenses WHERE ${where.join(' AND ')}`
+    )
+    .get(...params);
+  return { count: row.count, total: round2(row.total) };
+}
+
+/**
+ * The Dashboard's activity feed, as a bounded query.
+ *
+ * The feed shows eight rows, and the Dashboard built it by loading every
+ * appointment and every charge in the clinic, sorting both in the browser and
+ * throwing nearly all of it away — on every visit to the busiest screen in the
+ * app. Invisible on a new clinic, seconds of stall on one with five years of
+ * history, which is the failure mode where staff say the software "got slow"
+ * and nobody can say when.
+ *
+ * Three small indexed queries, each already limited, rather than two unbounded
+ * ones. Payments come from the payments table, so the feed says when money
+ * actually arrived rather than when the charge happened to be raised.
+ *
+ * @param {number} [limit] rows per kind; the caller merges and trims.
+ */
+/**
+ * Patients who have stopped coming.
+ *
+ * Recall answers "who is due?" — it works off an interval and catches people
+ * who are still engaged. Nobody was catching the other group: the patient who
+ * cancelled and never rebooked, or simply drifted off. The appointments table
+ * had every fact needed to find them and nothing asked.
+ *
+ * Lapsed means: attended at some point, has not attended since the cutoff, and
+ * has nothing booked. That last clause matters — somebody with a crown fitting
+ * next Tuesday has not lapsed, however long it has been, and putting them on a
+ * call list wastes the call and irritates the patient.
+ *
+ * A patient who has never attended at all is deliberately excluded: that is a
+ * different list with a different phone call, and lumping the two together
+ * makes both useless.
+ *
+ * @param {number} [months] how long counts as gone. 12 by default.
+ */
+function getLapsedPatients(months = 12) {
+  const window = Math.max(1, Math.min(Number(months) || 12, 120));
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - window);
+  const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+
+  return db
+    .prepare(
+      `SELECT p.id, p.first_name, p.last_name, p.patient_code, p.phone, p.email,
+              attended.last_attended,
+              COALESCE(misses.no_shows, 0)   AS no_shows,
+              COALESCE(misses.cancelled, 0)  AS cancellations,
+              COALESCE(owed.total, 0)        AS outstanding_balance
+       FROM patients p
+       JOIN (
+         SELECT patient_id, MAX(appointment_date) AS last_attended
+         FROM appointments WHERE status = 'completed'
+         GROUP BY patient_id
+       ) AS attended ON attended.patient_id = p.id
+       LEFT JOIN (
+         SELECT patient_id,
+                SUM(CASE WHEN status = 'no-show'   THEN 1 ELSE 0 END) AS no_shows,
+                SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled
+         FROM appointments GROUP BY patient_id
+       ) AS misses ON misses.patient_id = p.id
+       LEFT JOIN (
+         SELECT patient_id, SUM(${SQL_OUTSTANDING}) AS total
+         FROM billing WHERE voided_at IS NULL GROUP BY patient_id
+       ) AS owed ON owed.patient_id = p.id
+       WHERE p.archived_at IS NULL
+         AND attended.last_attended < ?
+         -- Nothing in the diary. A booking means they are coming back.
+         AND NOT EXISTS (
+           SELECT 1 FROM appointments a
+           WHERE a.patient_id = p.id
+             AND a.appointment_date >= ?
+             AND a.status IN ('scheduled', 'confirmed')
+         )
+       ORDER BY attended.last_attended ASC`
+    )
+    .all(cutoffStr, localDateStr());
+}
+
+function getRecentActivity(limit = 10) {
+  const cap = Math.max(1, Math.min(Number(limit) || 10, 50));
+
+  const appointments = db
+    .prepare(
+      `SELECT a.id, a.patient_id, a.appointment_date, a.status, a.type,
+              (p.first_name || ' ' || p.last_name) AS patient_name
+       FROM appointments a
+       LEFT JOIN patients p ON p.id = a.patient_id
+       ORDER BY a.appointment_date DESC, a.id DESC
+       LIMIT ?`
+    )
+    .all(cap);
+
+  const payments = db
+    .prepare(
+      `SELECT pay.id, pay.amount, pay.paid_at, pay.kind,
+              (p.first_name || ' ' || p.last_name) AS patient_name
+       FROM payments pay
+       LEFT JOIN patients p ON p.id = pay.patient_id
+       WHERE pay.kind != 'refund'
+       ORDER BY pay.paid_at DESC, pay.id DESC
+       LIMIT ?`
+    )
+    .all(cap);
+
+  const patients = db
+    .prepare(
+      `SELECT id, first_name, last_name, registered_at
+       FROM patients WHERE archived_at IS NULL
+       ORDER BY id DESC LIMIT ?`
+    )
+    .all(cap);
+
+  return { appointments, payments, patients };
 }
 
 function getRevenueByDate(range = {}) {
@@ -3910,6 +4490,84 @@ function forgetDevice(token) {
   return { forgotten: result.changes > 0 };
 }
 
+/**
+ * Keep an ordinary browser session across a restart of the desktop app.
+ *
+ * The LAN server runs inside the Electron app, and its sessions lived in a Map
+ * — so closing DentCare on the front-desk PC signed out every tablet in the
+ * building mid-task. A device told to stay signed in already survived, via the
+ * table above; an ordinary one did not, and the person on it had no idea why.
+ *
+ * Only a hash is stored, exactly as for a remembered device: a copy of this
+ * database cannot be used to impersonate anyone. Unlike a remembered device
+ * these carry an expiry and are swept, so an abandoned session still dies on
+ * schedule rather than becoming a permanent key.
+ */
+function saveServerSession(token, session) {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT OR REPLACE INTO server_sessions (token_hash, user_id, expires_at, created_at, last_used_at)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(
+    hashToken(token),
+    toNumber(session.userId),
+    // Infinity has no SQL equivalent; "no expiry" is stored as null.
+    Number.isFinite(session.expiresAt) ? new Date(session.expiresAt).toISOString() : null,
+    now,
+    now
+  );
+  return { saved: true };
+}
+
+/** Resolve a stored session back to its user, or null if gone or expired. */
+function findServerSession(token) {
+  const hash = hashToken(token);
+  const row = db
+    .prepare(
+      `SELECT s.token_hash, s.user_id, s.expires_at, u.username, u.role
+       FROM server_sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?`
+    )
+    .get(hash);
+  if (!row) return null;
+
+  if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
+    db.prepare('DELETE FROM server_sessions WHERE token_hash = ?').run(hash);
+    return null;
+  }
+
+  db.prepare('UPDATE server_sessions SET last_used_at = ? WHERE token_hash = ?').run(
+    new Date().toISOString(),
+    hash
+  );
+  return { userId: row.user_id, username: row.username, role: row.role };
+}
+
+/** Push an active session's expiry out, so a busy client is not signed out. */
+function touchServerSession(token, expiresAt) {
+  db.prepare('UPDATE server_sessions SET expires_at = ?, last_used_at = ? WHERE token_hash = ?').run(
+    Number.isFinite(expiresAt) ? new Date(expiresAt).toISOString() : null,
+    new Date().toISOString(),
+    hashToken(token)
+  );
+}
+
+function deleteServerSession(token) {
+  const result = db
+    .prepare('DELETE FROM server_sessions WHERE token_hash = ?')
+    .run(hashToken(token));
+  return { deleted: result.changes > 0 };
+}
+
+/** Clear out sessions nobody is coming back to. Called on a timer. */
+function purgeExpiredServerSessions() {
+  const result = db
+    .prepare('DELETE FROM server_sessions WHERE expires_at IS NOT NULL AND expires_at < ?')
+    .run(new Date().toISOString());
+  return result.changes;
+}
+
 /** Revoke by row, for the list in Settings where the pass itself is unknown. */
 function forgetDeviceByHash(tokenHash) {
   const result = db
@@ -4801,6 +5459,11 @@ module.exports = {
   getSchemaVersion,
   getRememberedDevices,
   forgetDeviceByHash,
+  saveServerSession,
+  findServerSession,
+  touchServerSession,
+  deleteServerSession,
+  purgeExpiredServerSessions,
   forgetDevice,
   findRememberedDevice,
   rememberDevice,
@@ -4841,6 +5504,15 @@ module.exports = {
   getPaymentsByPatient,
   getPayments,
   recordPayment,
+  issueDocumentNumber,
+  getIssuedDocuments,
+  getProductionByProcedure,
+  getUnbilledTreatments,
+  getBillingForTreatment,
+  getMonthlyFinancials,
+  getRecentActivity,
+  getLapsedPatients,
+  getLabExpenseOverlap,
   deleteBillingItem,
   getBillingBalance,
   getPatientImages,

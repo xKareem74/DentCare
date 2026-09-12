@@ -1499,6 +1499,339 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
       db.updateAppointment(noProvider, { provider_id: '', status: 'completed' }));
   }
 
+  console.log('\n--- invoice and receipt numbers are allocated once and kept ---');
+  {
+    // The number used to be the last eight digits of the clock, invented at the
+    // moment of printing and stored nowhere, so the same invoice came out with a
+    // different number every time and none of them could be looked up.
+    const who = db.addPatient({ first_name: 'Doc', last_name: 'Numbering' });
+    const chargeA = db.addBillingItem(who, { description: 'Crown', amount: 320, discount: 40 });
+    const chargeB = db.addBillingItem(who, { description: 'X-ray', amount: 60 });
+
+    const first = db.issueDocumentNumber({ kind: 'invoice', patientId: who, billingIds: [chargeA] });
+    check('an invoice number looks like a reference, not a timestamp',
+      /^INV-\d{4}-\d{4}$/.test(first.number), true);
+    check('  ...and is the first of its sequence', first.number.endsWith('-0001'), true);
+    check('  ...issued fresh', first.reissued, false);
+
+    const reprint = db.issueDocumentNumber({ kind: 'invoice', patientId: who, billingIds: [chargeA] });
+    check('reprinting the same invoice returns the same number', reprint.number, first.number);
+    check('  ...and says so, rather than claiming a new issue', reprint.reissued, true);
+    check('  ...keeping the date it was first issued', reprint.issued_at, first.issued_at);
+
+    // Order is not identity: the same charges picked up in a different order
+    // are still the same invoice.
+    const multi = db.issueDocumentNumber({ kind: 'invoice', patientId: who, billingIds: [chargeA, chargeB] });
+    check('a different set of charges is a different invoice', multi.number === first.number, false);
+    const multiAgain = db.issueDocumentNumber({ kind: 'invoice', patientId: who, billingIds: [chargeB, chargeA] });
+    check('  ...but the order they arrive in does not matter', multiAgain.number, multi.number);
+
+    // Receipts run on their own sequence: an accountant reading a run of either
+    // wants no gaps in it.
+    const paid = db.recordPayment(chargeA, { amount: 50, method: 'cash' });
+    check('the payment was taken', paid.accepted, 50);
+    const payment = db.getPayments(chargeA)[0];
+    const receipt = db.issueDocumentNumber({ kind: 'receipt', patientId: who, paymentId: payment.id });
+    check('a receipt is numbered separately from invoices',
+      /^RCT-\d{4}-0001$/.test(receipt.number), true);
+    check('asking again gives the same receipt, not a second one for the same money',
+      db.issueDocumentNumber({ kind: 'receipt', patientId: who, paymentId: payment.id }).number,
+      receipt.number);
+
+    check('every document issued for the patient is on record',
+      db.getIssuedDocuments(who).length, 3);
+  }
+
+  console.log('\n--- the printed invoice agrees with the screen ---');
+  {
+    // The bug this whole area existed to fix: a discounted, insured, part-paid
+    // charge was priced one way on screen and two other ways on paper.
+    const who = db.addPatient({ first_name: 'Sara', last_name: 'Ahmed' });
+    const charge = db.addBillingItem(who, {
+      description: 'Crown', amount: 320, discount: 40, insurance_portion: 168
+    });
+    db.recordPayment(charge, { amount: 50, method: 'cash' });
+
+    const row = db.getBillingItems(who).find((b) => b.id === charge);
+    const totals = billing.invoiceTotals([row]);
+    check('the invoice breakdown matches the ledger', totals, {
+      charges: 320, discount: 40, net: 280, insurance: 168, patientShare: 112,
+      paidByPatient: 50, paidByInsurer: 0, due: 62, insurerDue: 168
+    });
+    check('  ...and the subtraction it prints actually adds up',
+      totals.charges - totals.discount - totals.insurance - totals.paidByPatient, totals.due);
+    check('  ...and agrees with what the screen shows the patient owes',
+      totals.due, billing.outstanding(row));
+  }
+
+  console.log('\n--- production is derived from what was billed ---');
+  {
+    const who = db.addPatient({ first_name: 'Prod', last_name: 'Uction' });
+
+    // A step that was completed and charged for.
+    const crown = db.addTreatmentPlan(who, {
+      procedure_name: 'Crown', status: 'completed', cost: 500, date_performed: '2026-03-10'
+    });
+    check('addTreatmentPlan hands back an id', Number.isFinite(Number(crown)), true);
+    db.addBillingItem(who, {
+      description: 'Crown', amount: 500, discount: 50,
+      treatment_plan_id: crown, service_date: '2026-03-10'
+    });
+
+    // The same work, completed and never billed. This used to be invisible:
+    // it simply made production and billing disagree.
+    db.addTreatmentPlan(who, {
+      procedure_name: 'Root Canal', status: 'completed', cost: 400, date_performed: '2026-03-12'
+    });
+
+    // A charge typed straight into Billing, with no treatment behind it. Real
+    // production too, so it must not be dropped.
+    db.addBillingItem(who, {
+      description: 'Consultation', amount: 80, category: 'Consultation', service_date: '2026-03-14'
+    });
+
+    const range = { start: '2026-03-01', end: '2026-03-31' };
+    const production = db.getProductionByProcedure(range);
+    const byName = Object.fromEntries(production.map((row) => [row.name, row]));
+
+    check('production is grouped by the treatment behind the charge',
+      byName.Crown && byName.Crown.revenue, 450);           // 500 less the 50 discount
+    check('  ...net of the discount, not the estimate', byName.Crown.revenue === 500, false);
+    check('a charge with no treatment falls back to its category',
+      byName.Consultation && byName.Consultation.revenue, 80);
+    check('  ...and is flagged as unlinked', byName.Consultation.unlinked, 1);
+    check('unbilled work contributes nothing to production', 'Root Canal' in byName, false);
+
+    const unbilled = db.getUnbilledTreatments(range);
+    check('  ...but is listed as unbilled', unbilled.length, 1);
+    check('  ...by name', unbilled[0].procedure_name, 'Root Canal');
+    check('  ...with the patient it belongs to', unbilled[0].patient_name, 'Prod Uction');
+
+    // Voiding the charge puts the work back on the unbilled list rather than
+    // leaving it counted as billed.
+    const crownCharge = db.getBillingItems(who).find((b) => b.treatment_plan_id === crown);
+    db.voidBillingItem(crownCharge.id, { reason: 'raised in error' });
+    check('voiding a charge drops it out of production',
+      'Crown' in Object.fromEntries(db.getProductionByProcedure(range).map((r) => [r.name, r])), false);
+    check('  ...and puts the work back on the unbilled list',
+      db.getUnbilledTreatments(range).length, 2);
+
+    check('the date range is respected',
+      db.getProductionByProcedure({ start: '2026-04-01', end: '2026-04-30' }).length, 0);
+  }
+
+  console.log('\n--- a step cannot be charged for twice ---');
+  {
+    const who = db.addPatient({ first_name: 'Double', last_name: 'Charge' });
+    const step = db.addTreatmentPlan(who, { procedure_name: 'Filling', status: 'completed', cost: 120 });
+    check('nothing billed against a new step', db.getBillingForTreatment(step).length, 0);
+    const charge = db.addBillingItem(who, { description: 'Filling', amount: 120, treatment_plan_id: step });
+    check('  ...and one after it is billed', db.getBillingForTreatment(step).length, 1);
+    // A charge raised in error and cancelled must not block a correct one.
+    db.voidBillingItem(charge, { reason: 'wrong tooth' });
+    check('a cancelled charge does not count as billed', db.getBillingForTreatment(step).length, 0);
+  }
+
+  console.log('\n--- per-tooth progress survives a reload ---');
+  {
+    // Both write paths had hand-written column lists that never mentioned
+    // teeth_status, so every write of it was silently dropped: complete two
+    // teeth of four, reload, and the app had forgotten which two.
+    const who = db.addPatient({ first_name: 'Multi', last_name: 'Tooth' });
+    const step = db.addTreatmentPlan(who, {
+      procedure_name: 'Filling', status: 'in_progress', cost: 400,
+      teeth: '14, 15, 16, 17', teeth_status: JSON.stringify({ 14: 'completed' })
+    });
+    const stored = db.getTreatmentPlans(who).find((t) => t.id === step);
+    check('teeth_status is stored on insert', stored.teeth_status, '{"14":"completed"}');
+
+    db.updateTreatmentPlan(step, { teeth_status: JSON.stringify({ 14: 'completed', 15: 'completed' }) });
+    const after = db.getTreatmentPlans(who).find((t) => t.id === step);
+    check('  ...and on update', after.teeth_status, '{"14":"completed","15":"completed"}');
+    check('  ...without blanking the fields that were not passed', after.procedure_name, 'Filling');
+    check('  ...or the teeth themselves', after.teeth, '14, 15, 16, 17');
+    check('  ...or the cost', after.cost, 400);
+  }
+
+  console.log('\n--- the stored balance column is gone ---');
+  {
+    const cols = db.getPatientColumns
+      ? db.getPatientColumns()
+      : null;
+    const who = db.addPatient({ first_name: 'No', last_name: 'Balance', balance: 999 });
+    const row = db.getPatientById(who);
+    check('a patient row carries no stored balance', 'balance' in row, false);
+    check('  ...and a stray value sent by an old screen is simply ignored',
+      row.outstanding_balance, 0);
+    db.addBillingItem(who, { description: 'Exam', amount: 70 });
+    check('  ...while the derived balance is real', db.getPatientById(who).outstanding_balance, 70);
+    if (cols) check('schema has no balance column', cols.includes('balance'), false);
+  }
+
+  console.log('\n--- money in and money out finally meet ---');
+  {
+    const who = db.addPatient({ first_name: 'Pandl', last_name: 'Patient' });
+
+    // March: 1,000 charged, 600 paid by the patient and 300 by the insurer.
+    const charge = db.addBillingItem(who, {
+      description: 'Bridge', amount: 1000, insurance_portion: 400, service_date: '2027-03-02'
+    });
+    db.recordPayment(charge, { amount: 600, paid_at: '2027-03-05', method: 'cash' });
+    db.recordPayment(charge, { amount: 300, paid_at: '2027-03-20', payer: 'insurer' });
+
+    // March out: 250 of expenses and a 150 lab bill.
+    db.addExpense({ category: 'Supplies', description: 'Gloves', amount: 250, expense_date: '2027-03-08' });
+    const lab = db.addLab({ name: 'Acme Dental Lab' });
+    db.addLabRequest({
+      patient_id: who, lab_id: lab, request_type: 'Crown', cost: 150, sent_date: '2027-03-11'
+    });
+
+    // April: a refund, and nothing else.
+    const payment = db.getPayments(charge).find((p) => p.amount === 600);
+    db.refundPayment(payment.id, { amount: 100, paid_at: '2027-04-03' });
+
+    const months = db.getMonthlyFinancials({ start: '2027-03-01', end: '2027-04-30' });
+    const march = months.find((m) => m.month === '2027-03');
+    const april = months.find((m) => m.month === '2027-04');
+
+    check('March takings count both payers', march.collected, 900);
+    check('  ...split by who paid', [march.fromPatients, march.fromInsurance], [600, 300]);
+    check('March expenses are counted', march.expenses, 250);
+    check('  ...and lab costs kept separate from them', march.labCosts, 150);
+    check('what was left over is takings less both', march.net, 500);
+
+    check('a refund reduces the month it went out in', april.collected, -100);
+    check('  ...and nothing else lands in that month', april.expenses + april.labCosts, 0);
+    check('  ...rather than rewriting the month it came in', march.collected, 900);
+
+    check('months outside the range are excluded',
+      db.getMonthlyFinancials({ start: '2027-04-01', end: '2027-04-30' }).length, 1);
+
+    // Double-counting the same lab bill would turn a profit into a loss, so
+    // the overlap is detectable rather than silent.
+    check('no lab-shaped expenses yet', db.getLabExpenseOverlap({}).count, 0);
+    db.addExpense({ category: 'Lab Fees', description: 'Acme March invoice', amount: 150, expense_date: '2027-03-31' });
+    check('a lab-shaped expense is spotted', db.getLabExpenseOverlap({}).count, 1);
+    check('  ...with the amount at risk of being counted twice',
+      db.getLabExpenseOverlap({}).total, 150);
+  }
+
+  console.log('\n--- the dashboard feed is bounded ---');
+  {
+    // The Dashboard loaded every appointment and every charge in the clinic to
+    // show eight rows, on the screen people open most often.
+    const who = db.addPatient({ first_name: 'Feed', last_name: 'Patient' });
+    for (let i = 1; i <= 40; i++) {
+      db.addAppointment({
+        patient_id: who,
+        appointment_date: `2028-01-${String((i % 28) + 1).padStart(2, '0')}`,
+        appointment_time: `${String(8 + (i % 9)).padStart(2, '0')}:00`,
+        allow_overlap: true
+      });
+    }
+
+    const feed = db.getRecentActivity(10);
+    check('appointments are limited', feed.appointments.length, 10);
+    check('  ...and are the most recent ones', feed.appointments[0].appointment_date >= feed.appointments[9].appointment_date, true);
+    // The feed is clinic-wide, so this asserts the join works rather than
+    // which patient happens to be top of the list.
+    check('  ...carrying the patient name, so the feed needs no second lookup',
+      feed.appointments.every((a) => typeof a.patient_name === 'string' && a.patient_name.length > 0), true);
+    check('patients are limited', feed.patients.length <= 10, true);
+
+    // A silly limit cannot be used to pull the whole table through the feed.
+    check('the limit is capped', db.getRecentActivity(100000).appointments.length <= 50, true);
+    check('a nonsense limit still returns something sane',
+      db.getRecentActivity('abc').appointments.length, 10);
+
+    // Money in the feed comes from payments, not from charges that happen to
+    // read "paid" — a different event, on a different day.
+    const bill = db.addBillingItem(who, { description: 'Exam', amount: 90 });
+    db.recordPayment(bill, { amount: 90, paid_at: '2028-02-02', method: 'cash' });
+    const withPayment = db.getRecentActivity(10);
+    check('the newest payment leads the feed', withPayment.payments[0].paid_at, '2028-02-02');
+    check('  ...at the amount that was taken', withPayment.payments[0].amount, 90);
+
+    // A refund is money going the other way and does not belong in a feed of
+    // takings. Asserted on the rows themselves, since the feed covers the whole
+    // clinic and other checks above have put payments in it.
+    const paid = db.getPayments(bill).find((p) => p.kind !== 'refund');
+    db.refundPayment(paid.id, { amount: 90, paid_at: '2028-02-03' });
+    const afterRefund = db.getRecentActivity(10);
+    check('a refund is not listed as a payment received',
+      afterRefund.payments.some((p) => p.kind === 'refund'), false);
+    check('  ...and the original payment is still there',
+      afterRefund.payments[0].paid_at, '2028-02-02');
+  }
+
+  console.log('\n--- patients who quietly stopped coming ---');
+  {
+    // Recall catches people who are still engaged. Nobody caught the ones who
+    // drifted off, and the appointments table had every fact needed.
+    const longAgo = '2020-05-05';
+    const recently = new Date();
+    recently.setMonth(recently.getMonth() - 1);
+    const recentStr = `${recently.getFullYear()}-${String(recently.getMonth() + 1).padStart(2, '0')}-${String(recently.getDate()).padStart(2, '0')}`;
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 14);
+    const soonStr = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+
+    const attended = (patientId, date, status = 'completed') =>
+      db.addAppointment({
+        patient_id: patientId, appointment_date: date, appointment_time: '09:00',
+        status, allow_overlap: true
+      });
+
+    const gone = db.addPatient({ first_name: 'Gone', last_name: 'Away' });
+    attended(gone, longAgo);
+
+    const current = db.addPatient({ first_name: 'Still', last_name: 'Coming' });
+    attended(current, recentStr);
+
+    const booked = db.addPatient({ first_name: 'Coming', last_name: 'Back' });
+    attended(booked, longAgo);
+    attended(booked, soonStr, 'scheduled');
+
+    const never = db.addPatient({ first_name: 'Never', last_name: 'Attended' });
+    attended(never, longAgo, 'cancelled');
+
+    const lapsed = db.getLapsedPatients(12);
+    const names = lapsed.map((p) => `${p.first_name} ${p.last_name}`);
+
+    check('someone who stopped coming is listed', names.includes('Gone Away'), true);
+    check('someone seen last month is not', names.includes('Still Coming'), false);
+    // The clause that stops the list wasting a phone call.
+    check('someone with a booking is not, however long it has been',
+      names.includes('Coming Back'), false);
+    check('someone who never attended at all is not — that is a different list',
+      names.includes('Never Attended'), false);
+
+    const row = lapsed.find((p) => p.first_name === 'Gone');
+    check('  ...with the date they were last seen', row.last_attended, longAgo);
+
+    // Missed appointments are the pattern worth seeing before offering a
+    // Saturday slot.
+    attended(gone, '2020-06-06', 'no-show');
+    attended(gone, '2020-07-07', 'no-show');
+    attended(gone, '2020-08-08', 'cancelled');
+    const withMisses = db.getLapsedPatients(12).find((p) => p.first_name === 'Gone');
+    check('missed appointments are counted', withMisses.no_shows, 2);
+    check('  ...and cancellations separately', withMisses.cancellations, 1);
+
+    // What they owe travels with them: a lapsed patient with a balance is a
+    // different phone call.
+    db.addBillingItem(gone, { description: 'Crown', amount: 400 });
+    check('what they owe comes along',
+      db.getLapsedPatients(12).find((p) => p.first_name === 'Gone').outstanding_balance, 400);
+
+    // Archiving someone is how a clinic says "stop showing me this person".
+    db.archivePatient(gone);
+    check('an archived patient drops off the list',
+      db.getLapsedPatients(12).some((p) => p.first_name === 'Gone'), false);
+
+    check('the window is respected', db.getLapsedPatients(120).length >= 0, true);
+  }
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

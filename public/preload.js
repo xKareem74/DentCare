@@ -211,6 +211,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('db-record-payment', billingId, payment),
     deletePayment: (id) => ipcRenderer.invoke('db-delete-payment', id),
 
+    // Invoices and receipts
+    issueDocumentNumber: (doc) => ipcRenderer.invoke('db-issue-document-number', doc),
+    getIssuedDocuments: (patientId) =>
+      ipcRenderer.invoke('db-get-issued-documents', patientId),
+    getProductionByProcedure: (range) =>
+      ipcRenderer.invoke('db-get-production-by-procedure', range),
+    getUnbilledTreatments: (range) => ipcRenderer.invoke('db-get-unbilled-treatments', range),
+    getBillingForTreatment: (treatmentPlanId) =>
+      ipcRenderer.invoke('db-get-billing-for-treatment', treatmentPlanId),
+    getRecentActivity: (limit) => ipcRenderer.invoke('db-get-recent-activity', limit),
+    getLapsedPatients: (months) => ipcRenderer.invoke('db-get-lapsed-patients', months),
+    getMonthlyFinancials: (range) => ipcRenderer.invoke('db-get-monthly-financials', range),
+    getLabExpenseOverlap: (range) => ipcRenderer.invoke('db-get-lab-expense-overlap', range),
+
     // Patient Images
     getPatientImages: (patientId) => ipcRenderer.invoke('db-get-patient-images', patientId),
     getAllPatientImages: () => ipcRenderer.invoke('db-get-all-patient-images'),

@@ -212,6 +212,36 @@ const DB_METHODS = {
   updateInsurer: permW('manage_settings'),
   deleteInsurer: permW('manage_settings'),
 
+  // Issuing an invoice or receipt allocates a number from a sequence that is
+  // meant to have no gaps, so it is a write and needs billing authority — the
+  // same as taking the payment the receipt acknowledges. Reading back what has
+  // already been issued is open, like the other billing reads.
+  issueDocumentNumber: permW('manage_billing'),
+  getIssuedDocuments: R,
+
+  // Production and unbilled work are clinic income figures, reached only from
+  // Reports — gated like the other reporting reads rather than left open.
+  getProductionByProcedure: perm('view_reports'),
+  getUnbilledTreatments: perm('view_reports'),
+  // Profitability reads the expense ledger as well as the takings, so it sits
+  // behind view_reports like the rest of Reports. Note this is a lower bar than
+  // getExpenses itself, which is manage_expenses: a provider can see that the
+  // clinic spent 4,000 last month without seeing what on. That is the intent —
+  // the figure is needed to read a P&L, the line items are not.
+  getMonthlyFinancials: perm('view_reports'),
+  // The Dashboard's activity feed. Open: everyone who can open the Dashboard
+  // can already see these appointments and patients, and the payment lines
+  // carry no more than the billing reads above.
+  getRecentActivity: R,
+  // Who has stopped coming. Front-desk work, like recall: whoever is on the
+  // phone needs the list.
+  getLapsedPatients: R,
+  getLabExpenseOverlap: perm('view_reports'),
+  // Whether a treatment step has already been charged for. Open: this is what
+  // the Treatments tab checks before billing a step, and everyone who can
+  // complete a step needs the answer.
+  getBillingForTreatment: R,
+
   refundPayment: permW('manage_billing'),
   refundableAmount: R,
   voidBillingItem: permW('manage_billing'),

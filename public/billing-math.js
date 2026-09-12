@@ -18,6 +18,22 @@
  * divergence here is exactly the bug this module exists to prevent.
  */
 
+/*
+ * On tax: there is none here, and that is a decision rather than an oversight.
+ *
+ * Dental treatment is not taxed for this practice, so a charge is worth its
+ * amount less any discount and nothing else. Every figure below, and every
+ * document that prints one, assumes that.
+ *
+ * If that ever changes, the work is larger than adding a column: tax belongs
+ * on the charge (a rate and an amount, because the rate can move and an old
+ * invoice must still show the one that applied), on the invoice and the
+ * receipt as its own line, in the clinic record as a registration number, and
+ * in Collections as its own total. A practice with a mix of taxable and exempt
+ * treatment needs a taxable flag on the procedure as well, so it is applied
+ * rather than remembered. Do it as one piece of work, not by degrees.
+ */
+
 const num = (value) => {
   const parsed = parseFloat(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -156,6 +172,51 @@ function totalInsurerCollected(items) {
   return round2((items || []).reduce((sum, item) => sum + insurerCollected(item), 0));
 }
 
+/**
+ * Every figure a printed invoice needs, from the same rules as the screen.
+ *
+ * The two invoice renderers each carried their own arithmetic and neither
+ * matched anything else in the app. The HTML one summed the raw `amount`
+ * column and decided a charge was paid only if its status string was exactly
+ * 'paid' - so a part-paid bill printed as untouched. The PDF one read
+ * paid_amount, which is the patient's money alone, so an insurer's payment
+ * left no mark. Neither subtracted the discount, and neither subtracted the
+ * insurer's share.
+ *
+ * A 320 charge with a 40 discount, 60% cover and 50 paid at the desk therefore
+ * showed 62 on screen, 320 on the printed invoice and 270 on the PDF - three
+ * answers to the same question, two of them handed to the patient.
+ *
+ * The breakdown is deliberately the whole subtraction rather than just the
+ * final number, because a patient reading "you owe 62" on a 320 crown needs to
+ * see where the other 258 went.
+ *
+ * `discount` is derived from the net rather than summed directly: a discount
+ * larger than the charge cannot take a line below zero, so writing the entered
+ * figure on the invoice would leave a subtraction that does not add up.
+ */
+function invoiceTotals(items) {
+  const rows = items || [];
+  const charges = round2(rows.reduce((sum, item) => sum + num(item.amount), 0));
+  const net = totalBilled(rows);
+  const insurance = round2(rows.reduce((sum, item) => sum + insurerShare(item), 0));
+  const share = round2(rows.reduce((sum, item) => sum + patientShare(item), 0));
+
+  return {
+    charges,
+    discount: round2(charges - net),
+    net,
+    insurance,
+    patientShare: share,
+    paidByPatient: totalCollected(rows),
+    paidByInsurer: totalInsurerCollected(rows),
+    /** What the patient still owes. The number the invoice exists to state. */
+    due: totalOutstanding(rows),
+    /** What the insurer still owes. Chased separately, never billed to the patient. */
+    insurerDue: totalInsurerOutstanding(rows),
+  };
+}
+
 // --- SQL mirrors --------------------------------------------------------
 // MAX/MIN with two arguments are SQLite's scalar forms, so these compose
 // inside SUM() correctly.
@@ -190,6 +251,7 @@ module.exports = {
   totalOutstanding,
   totalCollected,
   totalBilled,
+  invoiceTotals,
   SQL_NET,
   SQL_PATIENT_SHARE,
   SQL_OUTSTANDING,
