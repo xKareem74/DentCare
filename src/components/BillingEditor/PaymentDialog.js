@@ -8,10 +8,17 @@
  * record "the insurance paid £200" you touched three controls in the right
  * order and watched a number move underneath you twice.
  *
- * So the two payers get a box each, showing what that side still owes and
- * carrying its own method: the patient pays cash at the desk, the insurer's
- * money arrives by transfer weeks later. Fill in one, or both. Each is recorded
- * as its own payment, which is what they are.
+ * So the two payers get a box each, and the two add up to the bill: type what
+ * one side handed over and the other fills itself in. Whatever is in a box is
+ * money that arrived, recorded as its own payment with its own method — the
+ * patient pays cash at the desk, the insurer's money comes in as a claim.
+ *
+ * One asymmetry, and it is the one to remember. An *empty* insurer box means
+ * "nothing from them right now", so it leaves the charge's split alone —
+ * otherwise taking the patient's share while a claim was outstanding would
+ * slide the insurer's share onto the patient's bill. A complement of zero is
+ * written as 0.00 for exactly that reason: blank and zero mean opposite things
+ * here, and must not look alike.
  *
  * This replaces two dialogs. The one on the Billing list had no payer control
  * at all, so every payment recorded there was booked as the patient's, and its
