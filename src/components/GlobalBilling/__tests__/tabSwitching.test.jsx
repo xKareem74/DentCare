@@ -168,3 +168,36 @@ describe('content behind a tab animates itself in', () => {
     });
   });
 });
+
+/**
+ * The Dashboard's Pending Payments card, and its overdue-balance alert, both
+ * ask for a particular tab. Before that, they simply opened Billing — which
+ * lands on Today, a day sheet that says nothing about a debt from March.
+ */
+describe('arriving from another screen', () => {
+  const renderAt = (state) =>
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/billing', state }]}>
+        <GlobalBilling />
+      </MemoryRouter>
+    );
+
+  it('opens on Pending when asked for it', async () => {
+    renderAt({ tab: 'pending' });
+    expect(await screen.findByText('Still owed')).toBeInTheDocument();
+  });
+
+  it('still opens on Today when nobody asked for anything', async () => {
+    renderAt(undefined);
+    await waitFor(() => expect(screen.queryByText('Still owed')).not.toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: /today/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('ignores a tab name it does not recognise rather than showing a blank page', async () => {
+    renderAt({ tab: 'nonsense' });
+    expect(await screen.findByRole('tab', { name: /today/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+  });
+});

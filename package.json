@@ -1,6 +1,6 @@
 {
   "name": "dentcare",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Local clinic system desktop application",
   "main": "public/main.js",
   "scripts": {

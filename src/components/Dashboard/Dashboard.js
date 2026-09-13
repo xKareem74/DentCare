@@ -382,7 +382,10 @@ function Dashboard() {
               value={`${currencySymbol()}${stats.pendingBilling.toLocaleString()}`}
               icon={<AttachMoneyIcon />}
               color="warning"
-              onClick={() => navigate('/billing')}
+              // Straight to what is owed. This used to open Billing on
+              // whichever tab it defaulted to — today's takings — which says
+              // nothing about a debt from March.
+              onClick={() => navigate('/billing', { state: { tab: 'pending' } })}
             />
           </motion.div>
         </Grid>
@@ -456,7 +459,13 @@ function Dashboard() {
             }}
             icon={<AttachMoneyIcon />}
             action={
-              <Button color="error" size="small" onClick={() => navigate('/billing')}>
+              <Button
+                color="error"
+                size="small"
+                // Same reasoning as the Pending Payments card: an alert about
+                // money owed has to open the list of money owed.
+                onClick={() => navigate('/billing', { state: { tab: 'pending' } })}
+              >
                 View
               </Button>
             }

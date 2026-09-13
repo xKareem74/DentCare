@@ -62,9 +62,10 @@ import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import TodayIcon from '@mui/icons-material/Today';
 import DateRangeIcon from '@mui/icons-material/DateRange';
 import { format, parseISO, isValid } from 'date-fns';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import MonthlyBreakdown from './MonthlyBreakdown';
 import PeriodBilling, { localDay, currentMonthRange } from './PeriodBilling';
+import PendingBilling from './PendingBilling';
 import { motion } from 'framer-motion';
 import { gradients, animations, colors } from '../../theme';
 import {
@@ -89,8 +90,18 @@ import PatientAvatar from '../Common/PatientAvatar';
 const TAB = {
   TODAY: 0,
   THIS_MONTH: 1,
-  ALL: 2,
-  MONTHLY: 3,
+  PENDING: 2,
+  ALL: 3,
+  MONTHLY: 4,
+};
+
+/** Tabs another screen can ask for by name, via navigate('/billing', { state }). */
+const TAB_BY_NAME = {
+  today: TAB.TODAY,
+  month: TAB.THIS_MONTH,
+  pending: TAB.PENDING,
+  all: TAB.ALL,
+  monthly: TAB.MONTHLY,
 };
 
 const containerVariants = animations.container;
@@ -277,8 +288,12 @@ function GlobalBilling() {
   const { hasPermission } = useAuth();
   const canManageBilling = hasPermission('manage_billing');
 
-  // Today first, because that is what the desk is looking at most of the time.
-  const [tab, setTab] = useState(TAB.TODAY);
+  // Today first, because that is what the desk is looking at most of the time —
+  // unless another screen asked for a particular tab. The Dashboard's Pending
+  // Payments card does: without that it landed on today's takings, which cannot
+  // answer the question the card just raised.
+  const location = useLocation();
+  const [tab, setTab] = useState(() => TAB_BY_NAME[location.state?.tab] ?? TAB.TODAY);
   // Computed once per mount rather than per render, so the range cannot shift
   // underneath a comparison mid-render. A clinic open past midnight sees the
   // day roll over on its next visit to the screen, which is the same behaviour
@@ -526,6 +541,12 @@ function GlobalBilling() {
               sx={{ minHeight: 48, fontSize: 13 }}
             />
             <Tab
+              icon={<PendingIcon sx={{ fontSize: 18 }} />}
+              label="Pending"
+              iconPosition="start"
+              sx={{ minHeight: 48, fontSize: 13 }}
+            />
+            <Tab
               icon={<ReceiptLongIcon sx={{ fontSize: 18 }} />}
               label="All Transactions"
               iconPosition="start"
@@ -564,6 +585,14 @@ function GlobalBilling() {
             label="This month"
             emptyHint="Nothing has been charged or received so far this month."
           />
+        </motion.div>
+      )}
+
+      {/* Everything still owed, whoever owes it. Where the Dashboard's Pending
+          Payments card lands. */}
+      {tab === TAB.PENDING && (
+        <motion.div {...itemOnMount}>
+          <PendingBilling items={items} />
         </motion.div>
       )}
 
