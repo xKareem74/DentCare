@@ -275,9 +275,14 @@ function Reports() {
   );
 
   const loadData = useCallback(async () => {
-    const patients = await getPatientsAsync();
-    const allBillingItems = await getAllBillingItemsAsync();
-    const allAppointments = await getAppointmentsAsync();
+    // Together. On the desktop these three are in-process and the difference is
+    // invisible; over the LAN each one is its own HTTP request, so asking for
+    // them in turn makes a tablet wait three round trips instead of one.
+    const [patients, allBillingItems, allAppointments] = await Promise.all([
+      getPatientsAsync(),
+      getAllBillingItemsAsync(),
+      getAppointmentsAsync(),
+    ]);
 
     // Filter data by date range
     const billingItems = allBillingItems.filter((item) => isInRange(chargeDate(item)));
@@ -367,23 +372,33 @@ function Reports() {
         }
       : {};
 
-    const productionRows = await getProductionByProcedureAsync(rangeArgs);
+    // Five independent queries over the same period, asked for together. Taken
+    // in turn they were five HTTP round trips to anyone using the app from a
+    // tablet, on the slowest screen in the app.
+    const [
+      productionRows,
+      // Work that was completed and never charged for. Previously this simply
+      // made the two production figures disagree by an amount nobody could see.
+      unbilledTreatments,
+      // Money in against money out, month by month. The app recorded both and
+      // never once put them beside each other.
+      monthlyFinancials,
+      labExpenseOverlap,
+      // Money by the day it actually arrived, read from the payments table.
+      // This used to bucket fully-paid invoices by the day the charge was
+      // raised, so a March invoice settled in September was reported as March
+      // income — and part payments never appeared at all.
+      revenueByDate,
+    ] = await Promise.all([
+      getProductionByProcedureAsync(rangeArgs),
+      getUnbilledTreatmentsAsync(rangeArgs),
+      getMonthlyFinancialsAsync(rangeArgs),
+      getLabExpenseOverlapAsync(rangeArgs),
+      getRevenueByDateAsync(rangeArgs),
+    ]);
+
     const productionByProcedure = productionRows.slice(0, 10);
-
-    // Work that was completed and never charged for. Previously this simply
-    // made the two production figures disagree by an amount nobody could see.
-    const unbilledTreatments = await getUnbilledTreatmentsAsync(rangeArgs);
-
-    // Money in against money out, month by month. The app recorded both and
-    // never once put them beside each other.
-    const monthlyFinancials = await getMonthlyFinancialsAsync(rangeArgs);
-    const labExpenseOverlap = await getLabExpenseOverlapAsync(rangeArgs);
-
-    // Money by the day it actually arrived, read from the payments table.
-    // This used to bucket fully-paid invoices by the day the charge was raised,
-    // so a March invoice settled in September was reported as March income —
-    // and part payments never appeared at all.
-    const collectionDays = (await getRevenueByDateAsync(rangeArgs)).map((row) => ({
+    const collectionDays = revenueByDate.map((row) => ({
       date: row.date,
       collected: row.total,
       fromPatients: row.patient,
@@ -470,9 +485,13 @@ function Reports() {
         }
       };
 
-      const patients = await getPatientsAsync();
-      const allBilling = await getAllBillingItemsAsync();
-      const allAppointments = await getAppointmentsAsync();
+      // Together, for the same reason as loadData above: over the LAN these are
+      // three HTTP round trips, not three function calls.
+      const [patients, allBilling, allAppointments] = await Promise.all([
+        getPatientsAsync(),
+        getAllBillingItemsAsync(),
+        getAppointmentsAsync(),
+      ]);
 
       // Patients section
       // Patients who joined in the period. This used to count anyone whose last
