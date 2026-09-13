@@ -361,7 +361,11 @@ function MonthRow({ month, onExport }) {
                                 fontWeight: 600,
                                 fontSize: 12,
                               }}
-                              onClick={() => navigate(`/patients/${item.patient_id}`)}
+                              onClick={() =>
+                                navigate(`/patients/${item.patient_id}`, {
+                                  state: { tab: 'billing' },
+                                })
+                              }
                             >
                               {item.patient_name || `#${item.patient_id}`}
                             </Button>

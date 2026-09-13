@@ -16,7 +16,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isValid, differenceInYears } from 'date-fns';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CakeIcon from '@mui/icons-material/Cake';
@@ -64,6 +64,9 @@ const tabItems = [
   { label: 'Notes', shortLabel: 'Notes', value: 'notes', icon: <StickyNote2Icon /> },
 ];
 
+/** The tabs another screen may ask to open the patient on. */
+const TAB_VALUES = new Set(tabItems.map((item) => item.value));
+
 // Generate consistent color based on name
 function PatientDetail() {
   const { patientId } = useParams();
@@ -72,7 +75,14 @@ function PatientDetail() {
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const { hasPermission } = useAuth();
   const canDeletePatient = hasPermission('delete_patient');
-  const [tab, setTab] = useState('info');
+  // Overview unless the screen that sent you here asked for something else.
+  // Clicking an unpaid bill in Billing used to open this patient on Overview,
+  // leaving you to find the Billing tab yourself — the answer was one click
+  // further away than the question.
+  const location = useLocation();
+  const [tab, setTab] = useState(() =>
+    TAB_VALUES.has(location.state?.tab) ? location.state.tab : 'info'
+  );
   const [patient, setPatient] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });

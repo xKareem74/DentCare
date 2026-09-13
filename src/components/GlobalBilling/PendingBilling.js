@@ -281,7 +281,9 @@ function PendingBilling({ items = [] }) {
                         key={item.id}
                         hover
                         {...clickable(
-                          () => item.patient_id && navigate(`/patients/${item.patient_id}`),
+                          () =>
+                            item.patient_id &&
+                            navigate(`/patients/${item.patient_id}`, { state: { tab: 'billing' } }),
                           item.patient_name ? `Open ${item.patient_name}` : undefined
                         )}
                         sx={{ cursor: item.patient_id ? 'pointer' : 'default' }}

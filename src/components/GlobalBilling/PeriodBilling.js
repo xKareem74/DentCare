@@ -311,7 +311,11 @@ function PeriodBilling({ items = [], start, end, label, emptyHint }) {
                       <TableRow
                         key={p.id}
                         hover
-                        {...clickable(() => p.patient_id && navigate(`/patients/${p.patient_id}`))}
+                        {...clickable(
+                          () =>
+                            p.patient_id &&
+                            navigate(`/patients/${p.patient_id}`, { state: { tab: 'billing' } })
+                        )}
                         sx={{ cursor: p.patient_id ? 'pointer' : 'default' }}
                       >
                         <TableCell>
@@ -435,7 +439,9 @@ function PeriodBilling({ items = [], start, end, label, emptyHint }) {
                         key={item.id}
                         hover
                         {...clickable(
-                          () => item.patient_id && navigate(`/patients/${item.patient_id}`)
+                          () =>
+                            item.patient_id &&
+                            navigate(`/patients/${item.patient_id}`, { state: { tab: 'billing' } })
                         )}
                         sx={{ cursor: item.patient_id ? 'pointer' : 'default' }}
                       >

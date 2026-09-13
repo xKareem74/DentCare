@@ -15,7 +15,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import PendingBilling, { ageInDays, pendingItems, OVERDUE_DAYS } from '../PendingBilling';
 
 /** A day, N days before today, as the database stores it. */
@@ -148,5 +148,30 @@ describe('the screen', () => {
   it('says so plainly when nothing is owed', () => {
     open([charge({ paid_amount: 400, status: 'paid' })]);
     expect(screen.getByText(/Nothing outstanding/i)).toBeInTheDocument();
+  });
+
+  it('opens the patient on their bills, not their overview', async () => {
+    const user = userEvent.setup();
+    // Pressing an unpaid bill and landing on Overview leaves the answer one
+    // click further away than the question that was just asked.
+    let seen = null;
+    const Spy = () => {
+      seen = useLocation();
+      return <div>patient page</div>;
+    };
+    render(
+      <MemoryRouter initialEntries={['/billing']}>
+        <Routes>
+          <Route path="/billing" element={<PendingBilling items={[charge()]} />} />
+          <Route path="/patients/:id" element={<Spy />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('button', { name: /Open Omar Said/i }));
+
+    expect(await screen.findByText('patient page')).toBeInTheDocument();
+    expect(seen.pathname).toBe('/patients/3');
+    expect(seen.state).toEqual({ tab: 'billing' });
   });
 });

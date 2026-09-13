@@ -959,7 +959,11 @@ function GlobalBilling() {
                                         fontSize: 12,
                                         display: 'block',
                                       }}
-                                      onClick={() => navigate(`/patients/${item.patient_id}`)}
+                                      onClick={() =>
+                                        navigate(`/patients/${item.patient_id}`, {
+                                          state: { tab: 'billing' },
+                                        })
+                                      }
                                     >
                                       {item.patient_name || `#${item.patient_id}`}
                                     </Button>
