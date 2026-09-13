@@ -13,12 +13,20 @@
  * what the insurer sends *later*. Any design that ties them together breaks the
  * moment something is partial — and partial is why anyone opens this twice.
  *
- * So they are separated. A tick box asks whether insurance is involved at all,
- * which for most charges it is not, and everything about insurers stays hidden
- * until it is ticked. Under it, one field says how the charge divides. Below a
- * line, "Paying now" gives each payer a box that knows nothing about the other:
- * type £50 from the patient and the insurer's side does not move, because a
- * part payment from one says nothing about what the other is doing.
+ * So: one amount box per payer, and they know nothing about each other. Type
+ * £50 from the patient and the insurer's side does not move, because a part
+ * payment from one says nothing about what the other is doing. A tick box asks
+ * whether insurance is involved at all — for most charges it is not — and the
+ * insurer's row stays hidden until it is ticked.
+ *
+ * The division is not a field you fill in. An insurer paying £300 is proof they
+ * were covering £300, so the coverage follows the payment; typing that figure
+ * twice was the last thing this form still asked for. The link runs one way and
+ * upwards only — setting coverage records nothing, and an insurer who covers
+ * £300 but has sent £120 stays covering £300, because lowering it would move
+ * £180 of their debt onto the patient. That case is the only one the payment
+ * cannot express, so the coverage sits behind a "change" link rather than in
+ * everybody's way.
  *
  * Each box carries its own method — the patient pays cash at the desk, the
  * insurer's money comes in as a claim — and each is recorded as its own
@@ -178,6 +186,9 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
   // something that does not apply.
   const [insured, setInsured] = useState(false);
   const [coverage, setCoverage] = useState('');
+  // Hidden behind a link: paying £300 already says they cover £300, so the only
+  // time this is needed is a claim part paid.
+  const [editingCoverage, setEditingCoverage] = useState(false);
   const [patientAmount, setPatientAmount] = useState('');
   const [insurerAmount, setInsurerAmount] = useState('');
   const [patientMethod, setPatientMethod] = useState('cash');
@@ -225,6 +236,7 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
     // the way.
     setInsured(suggested > 0 || num(item.claim_paid_amount) > 0);
     setCoverage(suggested > 0 ? suggested.toFixed(2) : '');
+    setEditingCoverage(false);
     // The patient's box opens with what they owe — the payment the desk takes
     // twenty times a day, one press to record. The insurer's stays empty:
     // their money usually has not arrived yet, and a prefilled box that gets
@@ -250,18 +262,29 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
   const nothingEntered = num(patientAmount) <= 0 && num(insurerAmount) <= 0;
 
   /**
-   * How the charge divides, from the coverage box — and nothing else.
+   * How the charge divides.
    *
-   * The two payment boxes below are deliberately not wired into this, or into
-   * each other. They were, briefly: typing in one filled the other with the
-   * remainder, on the assumption that what one side is not paying the other is.
-   * That holds only when both settle in full at the same moment. The instant
-   * anything is partial it is wrong — £50 from the patient concluded the
-   * insurer was sending the other £350 — and partial payments are the whole
-   * reason someone opens this dialog twice.
+   * One link between the halves, and it runs one way only: an insurer paying
+   * £300 is proof they were covering at least £300, so the coverage follows
+   * the payment. That is what stops the same number being typed twice, which
+   * is all the separate coverage field was really asking for.
+   *
+   * It never runs backwards — setting coverage does not record a payment — and
+   * the patient's box moves nothing at all. A two-way link cannot survive a
+   * part payment: tying the boxes together meant £50 from the patient
+   * concluded the insurer was sending the other £350, and part payments are
+   * most of the reason anyone opens this twice.
+   *
+   * Raising only, never lowering. An insurer who covers £300 and sends £120 is
+   * still covering £300; dropping it to £120 would move £180 of their debt
+   * onto the patient's bill.
    */
+  const coverageFromPayment = round2(alreadyInsurer + num(insurerAmount));
+  const effectiveCoverage = insured
+    ? Math.min(net, Math.max(num(coverage), coverageFromPayment))
+    : 0;
   const split = insured
-    ? previewSplit(item, coverage)
+    ? previewSplit(item, effectiveCoverage)
     : {
         net,
         coverage: 0,
@@ -329,8 +352,9 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
         </Typography>
       </DialogTitle>
       <DialogContent>
-        <Stack spacing={2.5} sx={{ mt: 1 }}>
-          {/* What the charge is, and how it splits. */}
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          {/* Where this charge stands, moving as you type, so the answer to
+              "where does this leave us" is never a sum done in your head. */}
           <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline">
               <Typography variant="body2" color="text.secondary">
@@ -340,65 +364,24 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
                 {formatCurrency(split.net)}
               </Typography>
             </Stack>
-            {discount > 0 && (
-              <Typography variant="caption" color="text.secondary">
-                {formatCurrency(total)} before the discount
-              </Typography>
-            )}
+            <Typography variant="caption" color="text.secondary">
+              After this — patient owes{' '}
+              <strong>{formatCurrency(Math.max(0, split.patientOwes - num(patientAmount)))}</strong>
+              {insured && (
+                <>
+                  {' · '}
+                  {insurerName} owes{' '}
+                  <strong>
+                    {formatCurrency(Math.max(0, split.insurerOwes - num(insurerAmount)))}
+                  </strong>
+                </>
+              )}
+            </Typography>
           </Box>
-
-          {/* How the charge divides. Above the line, because it describes the
-              bill rather than any money arriving — and hidden entirely unless
-              there is an insurer, which is most charges. */}
-          <Box>
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={insured}
-                  // Not once an insurer has actually paid on it. Unticking then
-                  // would drop the coverage to zero and strand that payment
-                  // outside every total.
-                  disabled={alreadyInsurer > 0}
-                  onChange={(e) => {
-                    setInsured(e.target.checked);
-                    if (!e.target.checked) setInsurerAmount('');
-                  }}
-                />
-              }
-              label="This charge is covered by insurance"
-            />
-            {insured && (
-              <Stack spacing={1} sx={{ pl: 4, pt: 0.5 }}>
-                <TextField
-                  label={`${insurerName} covers`}
-                  type="number"
-                  size="small"
-                  value={coverage}
-                  onChange={(e) => setCoverage(e.target.value)}
-                  sx={{ maxWidth: 220 }}
-                  InputProps={{
-                    startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
-                  }}
-                />
-                <Typography variant="caption" color="text.secondary">
-                  Patient&apos;s share {formatCurrency(Math.max(0, split.net - split.coverage))}
-                </Typography>
-              </Stack>
-            )}
-          </Box>
-
-          <Divider />
-
-          <Typography
-            variant="caption"
-            sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10 }}
-          >
-            Paying now
-          </Typography>
 
           {/* Two boxes that know nothing about each other. That independence is
-              the point: a partial payment from one side says nothing about what
-              the other is doing. */}
+              the point: a part payment from one side says nothing about what the
+              other is doing. */}
           <PayerRow
             title="Patient"
             owes={split.patientOwes}
@@ -407,33 +390,83 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
             method={patientMethod}
             onMethod={setPatientMethod}
           />
-          {insured && (
-            <PayerRow
-              title={insurerName}
-              owes={split.insurerOwes}
-              amount={insurerAmount}
-              onAmount={setInsurerAmount}
-              method={insurerMethod}
-              onMethod={setInsurerMethod}
-              hint="Leave empty until the claim is actually paid"
-            />
-          )}
 
-          <Box sx={{ px: 0.5 }}>
-            <Stack direction="row" justifyContent="space-between">
-              <Typography variant="caption" color="text.secondary">
-                After this, still owed
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                patient {formatCurrency(Math.max(0, split.patientOwes - num(patientAmount)))}
-                {insured
-                  ? ` · ${insurerName} ${formatCurrency(
-                      Math.max(0, split.insurerOwes - num(insurerAmount))
-                    )}`
-                  : ''}
-              </Typography>
-            </Stack>
+          <Box>
+            <FormControlLabel
+              sx={{ ml: -1 }}
+              control={
+                <Checkbox
+                  size="small"
+                  checked={insured}
+                  // Not once an insurer has actually paid on it. Unticking then
+                  // would drop the coverage to zero and strand that payment
+                  // outside every total.
+                  disabled={alreadyInsurer > 0}
+                  onChange={(e) => {
+                    setInsured(e.target.checked);
+                    if (!e.target.checked) {
+                      setInsurerAmount('');
+                      setCoverage('');
+                    }
+                  }}
+                />
+              }
+              // Fixed wording. A label that rewrites itself when you tick it
+              // makes you re-read the thing you just decided.
+              label={<Typography variant="body2">Covered by insurance</Typography>}
+            />
           </Box>
+
+          {insured && (
+            <>
+              <PayerRow
+                title={insurerName}
+                owes={split.insurerOwes > 0 ? split.insurerOwes : remaining}
+                amount={insurerAmount}
+                onAmount={setInsurerAmount}
+                method={insurerMethod}
+                onMethod={setInsurerMethod}
+                hint="Leave empty until the claim is actually paid"
+              />
+
+              {/* The coverage, which most of the time nobody needs to touch —
+                  paying £300 says they cover £300. It is here for the case the
+                  payment cannot express: covering £300 and having sent £120 so
+                  far. */}
+              {editingCoverage ? (
+                <TextField
+                  label={`${insurerName} covers, in total`}
+                  type="number"
+                  size="small"
+                  autoFocus
+                  value={coverage}
+                  onChange={(e) => setCoverage(e.target.value)}
+                  onBlur={() => setEditingCoverage(false)}
+                  sx={{ maxWidth: 260 }}
+                  InputProps={{
+                    startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
+                  }}
+                  helperText="Set this higher than the payment if more is still to come"
+                />
+              ) : (
+                <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mt: -1 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Covering {formatCurrency(split.coverage)} of {formatCurrency(split.net)}
+                  </Typography>
+                  <Button
+                    size="small"
+                    sx={{ minWidth: 0, p: 0.25, fontSize: 11 }}
+                    onClick={() => {
+                      setCoverage(split.coverage ? split.coverage.toFixed(2) : '');
+                      setEditingCoverage(true);
+                    }}
+                  >
+                    change
+                  </Button>
+                </Stack>
+              )}
+            </>
+          )}
 
           {remaining <= 0 && (
             <Alert severity="success" sx={{ borderRadius: 2 }}>
@@ -443,23 +476,24 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
 
           <Divider />
 
-          <DateField
-            label="Date received"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            fullWidth
-            size="small"
-            InputLabelProps={{ shrink: true }}
-            helperText="When the money arrived, which may not be today"
-          />
-          <TextField
-            label="Reference"
-            size="small"
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-            fullWidth
-            helperText="Receipt or transaction number, if there is one"
-          />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+            <DateField
+              label="Date received"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              size="small"
+              sx={{ flex: 1 }}
+              InputLabelProps={{ shrink: true }}
+            />
+            <TextField
+              label="Reference"
+              size="small"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              sx={{ flex: 1 }}
+              placeholder="Receipt or transaction no."
+            />
+          </Stack>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3 }}>

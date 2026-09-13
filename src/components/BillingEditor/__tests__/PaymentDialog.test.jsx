@@ -238,16 +238,51 @@ describe('recording', () => {
     });
   });
 
-  it('saves a corrected split before the payments clamped against it', async () => {
+  it('takes the coverage from the payment, so the figure is typed once', async () => {
     const user = userEvent.setup();
     open(charge());
     await user.click(insuranceTick());
-    await user.type(screen.getByLabelText(/axa covers/i), '300');
+    // No separate coverage field touched: an insurer paying £300 is proof they
+    // were covering £300. Typing it twice was the complaint.
+    await retype(user, await insurerBox(), '300');
 
     await user.click(record());
 
     await waitFor(() => expect(updated).toHaveLength(1));
     expect(updated[0]).toMatchObject({ insurance_portion: 300, patient_portion: 100 });
+  });
+
+  it('lets the coverage be set higher than the payment, for a part-paid claim', async () => {
+    const user = userEvent.setup();
+    open(charge());
+    await user.click(insuranceTick());
+    await retype(user, await insurerBox(), '120');
+
+    await user.click(screen.getByRole('button', { name: /change/i }));
+    await retype(user, screen.getByLabelText(/axa covers, in total/i), '300');
+
+    await user.click(record());
+
+    await waitFor(() => expect(updated).toHaveLength(1));
+    // £300 covered, £120 of it received: the other £180 stays owed by AXA
+    // rather than landing on the patient.
+    expect(updated[0]).toMatchObject({ insurance_portion: 300, patient_portion: 100 });
+    expect(recorded.find((p) => p.payer === 'insurer')).toMatchObject({ amount: 120 });
+  });
+
+  it('will not let the coverage drop below what a payment already proves', async () => {
+    const user = userEvent.setup();
+    open(charge());
+    await user.click(insuranceTick());
+    await retype(user, await insurerBox(), '300');
+
+    await user.click(screen.getByRole('button', { name: /change/i }));
+    await retype(user, screen.getByLabelText(/axa covers, in total/i), '50');
+
+    await user.click(record());
+
+    await waitFor(() => expect(updated).toHaveLength(1));
+    expect(updated[0]).toMatchObject({ insurance_portion: 300 });
   });
 
   it('says so rather than silently taking less than was typed', async () => {
