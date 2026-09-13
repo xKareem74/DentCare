@@ -136,8 +136,15 @@ function PeriodBilling({ items = [], start, end, label, emptyHint }) {
 
   const loadPayments = useCallback(async () => {
     setLoading(true);
-    setPayments(await getPaymentsInRangeAsync({ start, end }));
-    setLoading(false);
+    try {
+      setPayments(await getPaymentsInRangeAsync({ start, end }));
+    } finally {
+      // In a finally, so anything that goes wrong above leaves a screen saying
+      // "nothing here" rather than a spinner that turns for ever. A stuck
+      // spinner is the worst of both: it reports no error and never finishes,
+      // so there is nothing to act on and nothing to read.
+      setLoading(false);
+    }
   }, [start, end]);
 
   useEffect(() => {

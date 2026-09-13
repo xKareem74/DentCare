@@ -52,8 +52,16 @@ export default function ChangePassword() {
     }
 
     setLoading(true);
-    const result = await changePassword(currentPassword, newPassword);
-    setLoading(false);
+    let result;
+    try {
+      result = await changePassword(currentPassword, newPassword);
+    } catch (e) {
+      result = { success: false, error: e?.message || 'Could not change the password.' };
+    } finally {
+      // This screen is the only way past a forced password change, so a button
+      // stuck on "Saving…" here locks the user out of the app entirely.
+      setLoading(false);
+    }
 
     if (!result.success) {
       setError(result.error || 'Failed to change password. Please try again.');

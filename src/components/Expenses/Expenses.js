@@ -94,18 +94,22 @@ function Expenses() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const dateRange = getDateRange();
-    const [expensesData, categoriesData, summaryData, total] = await Promise.all([
-      getExpensesAsync(dateRange),
-      getExpenseCategoriesAsync(),
-      getExpenseSummaryAsync(dateRange),
-      getTotalExpensesAsync(dateRange),
-    ]);
-    setExpenses(expensesData);
-    setCategories(categoriesData);
-    setSummary(summaryData);
-    setTotalExpenses(total);
-    setLoading(false);
+    try {
+      const dateRange = getDateRange();
+      const [expensesData, categoriesData, summaryData, total] = await Promise.all([
+        getExpensesAsync(dateRange),
+        getExpenseCategoriesAsync(),
+        getExpenseSummaryAsync(dateRange),
+        getTotalExpensesAsync(dateRange),
+      ]);
+      setExpenses(expensesData);
+      setCategories(categoriesData);
+      setSummary(summaryData);
+      setTotalExpenses(total);
+    } finally {
+      // A spinner that never stops reports no error and never finishes.
+      setLoading(false);
+    }
   }, [datePreset]);
 
   useEffect(() => {

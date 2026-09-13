@@ -78,6 +78,9 @@ const itemVariants = animations.item;
 const itemOnMount = animations.itemOnMount;
 const headerVariants = animations.header;
 
+/** A read whose failure should dim one card, not empty the whole screen. */
+const safely = (promise, fallback) => promise.then((v) => v ?? fallback).catch(() => fallback);
+
 function Dashboard() {
   // One shared definition — see src/theme/statusTokens.js.
   const getStatusColor = useStatusStyles().appointment;
@@ -107,7 +110,52 @@ function Dashboard() {
   const [pendingReminders, setPendingReminders] = useState([]);
 
   const loadData = async () => {
-    const patients = await getPatientsAsync();
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+
+    // Asked for all at once. These twelve reads have nothing to do with one
+    // another, and waiting for each before starting the next made the screen
+    // people open most often pay twelve round trips end to end before it drew
+    // anything.
+    const [
+      patients,
+      procTemplates,
+      completedToday,
+      weeklyRevenue,
+      todayApts,
+      todayCount,
+      pendingBilling,
+      lowStock,
+      labCount,
+      overdue,
+      reminders,
+      recent,
+    ] = await Promise.all([
+      safely(getPatientsAsync(), []),
+      safely(getProcedureTemplatesAsync(), []),
+      safely(getCompletedAppointmentsTodayAsync(), 0),
+      safely(
+        getWeeklyRevenueAsync({
+          start: format(startOfWeek(now, { weekStartsOn: 0 }), 'yyyy-MM-dd'),
+          end: format(endOfWeek(now, { weekStartsOn: 0 }), 'yyyy-MM-dd'),
+        }),
+        0
+      ),
+      safely(getAppointmentsAsync(todayStr), []),
+      safely(getTodayAppointmentCountAsync(), 0),
+      safely(getPendingBillingTotalAsync(), 0),
+      safely(getLowStockItemsAsync(), []),
+      safely(getPendingLabRequestCountAsync(), 0),
+      safely(getOverdueBillingPatientsAsync(30), { patientCount: 0, totalAmount: 0 }),
+      safely(getAllPendingRemindersAsync(), []),
+      // Asked for already sorted and limited, rather than by loading every
+      // appointment and every charge in the clinic and throwing nearly all of
+      // it away — on the screen people open most often.
+      safely(getRecentActivityAsync(10), { appointments: [], payments: [], patients: [] }),
+    ]);
+
     const map = {};
     patients.forEach((p) => {
       map[p.id] = p;
@@ -115,72 +163,23 @@ function Dashboard() {
     setPatientsMap(map);
 
     // Register procedure templates for correct category-based colors
-    const procTemplates = await getProcedureTemplatesAsync();
     registerProcedureColors(procTemplates);
 
-    // Get completed appointments today
-    let completedToday = 0;
-    try {
-      completedToday = (await getCompletedAppointmentsTodayAsync()) || 0;
-    } catch (e) {
-      completedToday = 0;
-    }
-
-    // Get weekly revenue
-    let weeklyRevenue = 0;
-    try {
-      const now = new Date();
-      const weekStart = startOfWeek(now, { weekStartsOn: 0 });
-      const weekEnd = endOfWeek(now, { weekStartsOn: 0 });
-      weeklyRevenue =
-        (await getWeeklyRevenueAsync({
-          start: format(weekStart, 'yyyy-MM-dd'),
-          end: format(weekEnd, 'yyyy-MM-dd'),
-        })) || 0;
-    } catch (e) {
-      weeklyRevenue = 0;
-    }
-
-    const d = new Date();
-    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const todayApts = await getAppointmentsAsync(todayStr);
-
     setStats({
-      todayAppointments: await getTodayAppointmentCountAsync(),
-      pendingBilling: await getPendingBillingTotalAsync(),
+      todayAppointments: todayCount,
+      pendingBilling,
       upcomingAppointments: todayApts,
       completedToday,
       weeklyRevenue,
     });
 
-    // Load additional data
-    const lowStock = await getLowStockItemsAsync();
     setLowStockItems(lowStock);
-
-    const labCount = await getPendingLabRequestCountAsync();
     setPendingLabRequests(labCount);
-
-    try {
-      const overdue = await getOverdueBillingPatientsAsync(30);
-      setOverdueBalances(overdue);
-    } catch {
-      /* ignore */
-    }
-
-    try {
-      const reminders = await getAllPendingRemindersAsync();
-      setPendingReminders(reminders || []);
-    } catch {
-      /* ignore */
-    }
+    setOverdueBalances(overdue);
+    setPendingReminders(reminders);
 
     // Build activity feed from recent data
     try {
-      // Asked for already sorted and limited, rather than by loading every
-      // appointment and every charge in the clinic and throwing nearly all of
-      // it away — on the screen people open most often.
-      const recent = await getRecentActivityAsync(10);
-
       const activities = [];
 
       recent.appointments.forEach((apt) => {

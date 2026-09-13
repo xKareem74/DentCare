@@ -171,22 +171,32 @@ function PatientList() {
 
   const loadPatients = useCallback(async () => {
     setLoading(true);
-    // Two filters are their own query rather than a client-side sieve over the
-    // ordinary list. The archive is excluded from every normal view, so seeing
-    // it means asking for it; and "lapsed" depends on appointment history the
-    // patient list does not carry.
-    let patientsData;
-    if (filter === 'archived') {
-      patientsData = await getArchivedPatientsAsync();
-    } else if (filter === 'lapsed') {
-      patientsData = await getLapsedPatientsAsync(lapsedMonths);
-    } else {
-      patientsData = await getPatientsAsync();
+    try {
+      // Two filters are their own query rather than a client-side sieve over
+      // the ordinary list. The archive is excluded from every normal view, so
+      // seeing it means asking for it; and "lapsed" depends on appointment
+      // history the patient list does not carry.
+      const patientsQuery =
+        filter === 'archived'
+          ? getArchivedPatientsAsync()
+          : filter === 'lapsed'
+            ? getLapsedPatientsAsync(lapsedMonths)
+            : getPatientsAsync();
+
+      // Started together: the procedure list has nothing to do with the
+      // patients, and waiting for one before asking for the other only adds
+      // its round trip to the time before anything appears.
+      const [patientsData, proceduresData] = await Promise.all([
+        patientsQuery,
+        getProcedureTemplatesAsync(),
+      ]);
+      setPatients(patientsData);
+      setProcedures(proceduresData);
+    } finally {
+      // See PeriodBilling: a spinner that never stops reports no error and
+      // never finishes, which leaves nothing to act on and nothing to read.
+      setLoading(false);
     }
-    const proceduresData = await getProcedureTemplatesAsync();
-    setPatients(patientsData);
-    setProcedures(proceduresData);
-    setLoading(false);
   }, [filter, lapsedMonths]);
 
   useEffect(() => {

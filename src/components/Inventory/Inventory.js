@@ -72,11 +72,19 @@ function Inventory() {
 
   const loadData = async () => {
     setLoading(true);
-    const data = await getInventoryItemsAsync();
-    setItems(data);
-    const lowStock = await getLowStockItemsAsync();
-    setLowStockCount(lowStock.length);
-    setLoading(false);
+    try {
+      // Together: the low-stock count is its own query and has no need to wait
+      // for the full list to come back first.
+      const [data, lowStock] = await Promise.all([
+        getInventoryItemsAsync(),
+        getLowStockItemsAsync(),
+      ]);
+      setItems(data);
+      setLowStockCount(lowStock.length);
+    } finally {
+      // A spinner that never stops reports no error and never finishes.
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

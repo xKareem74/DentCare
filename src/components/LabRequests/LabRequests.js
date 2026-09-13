@@ -106,15 +106,19 @@ function LabRequests() {
 
   const loadData = async () => {
     setLoading(true);
-    const [requestsData, labsData, patientsData] = await Promise.all([
-      getLabRequestsAsync(),
-      getLabsAsync(),
-      getPatientsAsync(),
-    ]);
-    setRequests(requestsData);
-    setLabs(labsData);
-    setPatients(patientsData);
-    setLoading(false);
+    try {
+      const [requestsData, labsData, patientsData] = await Promise.all([
+        getLabRequestsAsync(),
+        getLabsAsync(),
+        getPatientsAsync(),
+      ]);
+      setRequests(requestsData);
+      setLabs(labsData);
+      setPatients(patientsData);
+    } finally {
+      // A spinner that never stops reports no error and never finishes.
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

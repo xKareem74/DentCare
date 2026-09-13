@@ -162,8 +162,16 @@ function UserDialog({ open, onClose, user = null, onSave }) {
       userData.password = formData.password;
     }
 
-    const result = await onSave(userData);
-    setLoading(false);
+    let result;
+    try {
+      result = await onSave(userData);
+    } catch (e) {
+      result = { success: false, error: e?.message || 'Could not save this user.' };
+    } finally {
+      // Lowered whatever happened, so a failed save leaves a button you can
+      // press again rather than one stuck saying "Saving…".
+      setLoading(false);
+    }
 
     if (result.success) {
       onClose();

@@ -45,8 +45,16 @@ export default function Login() {
     }
     setError('');
     setLoading(true);
-    const result = await login(username.trim(), password, staySignedIn);
-    setLoading(false);
+    let result;
+    try {
+      result = await login(username.trim(), password, staySignedIn);
+    } catch (e) {
+      result = { success: false, error: e?.message || 'Could not sign in. Please try again.' };
+    } finally {
+      // Being unable to sign in is bad; being unable to sign in *and* left with
+      // a button stuck on "Signing in…" gives you nothing to try next.
+      setLoading(false);
+    }
     if (result.success) {
       navigate('/', { replace: true });
     } else {
