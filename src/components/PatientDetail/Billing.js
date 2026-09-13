@@ -11,6 +11,7 @@ import {
   outstanding as outstandingFor,
   collected as collectedFor,
   insurerCollected as insurerCollectedFor,
+  anythingOwed,
 } from '../../../public/billing-math';
 import {
   Alert,
@@ -55,7 +56,6 @@ import {
   getPaymentPlansAsync,
   deletePaymentPlanAsync,
   updateBillingItemAsync,
-  recordPayment,
   getPaymentsAsync,
   deletePaymentAsync,
   refundPaymentAsync,
@@ -63,8 +63,8 @@ import {
   getPatientByIdAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
-import { gradients } from '../../theme';
 import BillingEditor from '../BillingEditor/BillingEditor';
+import PaymentDialog from '../BillingEditor/PaymentDialog';
 import PaymentPlanEditor, { PaymentPlanCard } from '../BillingEditor/PaymentPlanEditor';
 import ClaimStatusControl from '../BillingEditor/ClaimStatusControl';
 import ConfirmDialog from '../Common/ConfirmDialog';
@@ -73,7 +73,6 @@ import { printInvoice, invoiceNumberFor } from '../Invoice/InvoiceTemplate';
 import { printReceipt } from '../Invoice/ReceiptTemplate';
 import { downloadInvoicePDF } from '../../utils/pdfUtils';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
-import DateField from '../Common/DateField';
 
 function formatDate(dateStr) {
   if (!dateStr) return '';
@@ -188,20 +187,14 @@ function Billing({ patientId }) {
   const [editItem, setEditItem] = useState(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
-  const [paymentAmount, setPaymentAmount] = useState('');
   // The date money arrived and how it was taken are recorded now, rather than
   // inferred from when the bill was raised.
-  const [paymentDate, setPaymentDate] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [paymentReference, setPaymentReference] = useState('');
   // Who is handing over the money. Every payment taken here was filed as the
   // patient's, so an insurer settling a claim had to be recorded on a separate
   // screen that asks for no date and no method.
-  const [paymentPayer, setPaymentPayer] = useState('patient');
   // What insurance covers on this charge. It was only editable from Edit
   // Charge, so recording a payment on a charge whose split had not been set
   // meant paying first and correcting the split afterwards.
-  const [paymentCoverage, setPaymentCoverage] = useState('');
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
   // What has actually been paid against each charge. Every payment was already
   // stored with its date, method and who took it; nothing ever showed them, so
@@ -329,100 +322,11 @@ function Billing({ patientId }) {
     setDeleteDialog({ open: false, id: null });
   };
 
+  /** Open the payment dialog on this charge. The dialog works out who owes
+   *  what and does the writing; this only says which charge. */
   const handlePayment = (item) => {
     setSelectedItem(item);
-    setPaymentDate(today);
-    setPaymentMethod('cash');
-    setPaymentReference('');
-    // Open on whoever still owes something. If the patient's share is settled
-    // and only the claim is outstanding, this is an insurer payment.
-    const insurerOwes = insurerOutstandingFor(item);
-    const payer = outstandingFor(item) <= 0 && insurerOwes > 0 ? 'insurer' : 'patient';
-    setPaymentPayer(payer);
-    setPaymentAmount((payer === 'insurer' ? insurerOwes : outstandingFor(item)).toFixed(2));
-    // Prefill from the charge, or from the patient's policy when the charge
-    // has no split yet, so the usual case is one keystroke away.
-    const existing = parseFloat(item.insurance_portion || 0);
-    const suggested =
-      existing > 0
-        ? existing
-        : patientInsurance?.coverage_percent > 0
-          ? Math.round(
-              (parseFloat(item.amount || 0) - parseFloat(item.discount || 0)) *
-                (patientInsurance.coverage_percent / 100) *
-                100
-            ) / 100
-          : 0;
-    setPaymentCoverage(suggested > 0 ? suggested.toFixed(2) : '');
     setPaymentOpen(true);
-  };
-
-  // Switching payer re-aims the amount at what that payer still owes, using the
-  // coverage currently showing rather than what is stored - the two move
-  // together while the dialog is open.
-  const previewSplit = (item, coverageText) => {
-    if (!item) return { patientOwes: 0, insurerOwes: 0 };
-    const net = Math.max(0, parseFloat(item.amount || 0) - parseFloat(item.discount || 0));
-    // Never below what the insurer has already paid: dropping the split under
-    // money already received would strand that payment outside every total.
-    const alreadyClaimed = parseFloat(item.claim_paid_amount || 0) || 0;
-    const coverage = Math.min(Math.max(alreadyClaimed, parseFloat(coverageText || 0) || 0), net);
-    const patientOwes = Math.max(0, net - coverage - (parseFloat(item.paid_amount || 0) || 0));
-    const insurerOwes = Math.max(0, coverage - (parseFloat(item.claim_paid_amount || 0) || 0));
-    return { patientOwes, insurerOwes, coverage, net };
-  };
-
-  const handlePayerChange = (payer) => {
-    setPaymentPayer(payer);
-    const { patientOwes, insurerOwes } = previewSplit(selectedItem, paymentCoverage);
-    setPaymentAmount((payer === 'insurer' ? insurerOwes : patientOwes).toFixed(2));
-  };
-
-  const handleCoverageChange = (value) => {
-    setPaymentCoverage(value);
-    const { patientOwes, insurerOwes } = previewSplit(selectedItem, value);
-    setPaymentAmount((paymentPayer === 'insurer' ? insurerOwes : patientOwes).toFixed(2));
-  };
-
-  const handlePaymentSubmit = async () => {
-    if (!selectedItem || !paymentAmount) return;
-    const billingId = selectedItem.id;
-    setPaymentOpen(false);
-
-    // Save a changed split before the payment, so the charge already knows what
-    // the insurer owes when the amount is clamped against it.
-    const { coverage, net } = previewSplit(selectedItem, paymentCoverage);
-    const storedCoverage = parseFloat(selectedItem.insurance_portion || 0) || 0;
-    if (Math.abs(coverage - storedCoverage) > 0.004) {
-      await updateBillingItemAsync(billingId, {
-        insurance_portion: coverage,
-        patient_portion: Math.max(0, net - coverage),
-        // Whoever was already covering this charge keeps it: a patient can
-        // change insurer, and the claim stays owed by the company that was
-        // covering them when the work was done.
-        insurer_id:
-          coverage > 0 ? selectedItem.insurer_id || patientInsurance?.insurer_id || null : null,
-      });
-    }
-
-    // The database clamps the amount and derives the status; passing one
-    // here would only be a guess it overrides.
-    // Awaited: reloading before the write landed showed the old balance, which
-    // reads as the payment having been lost.
-    await recordPayment(billingId, {
-      amount: parseFloat(paymentAmount),
-      paid_at: paymentDate,
-      method: paymentMethod,
-      reference: paymentReference.trim() || null,
-      payer: paymentPayer,
-    });
-    await Promise.all([loadItems(), loadPlans()]);
-    if (openHistory === billingId) loadPayments(billingId);
-    setSelectedItem(null);
-    setPaymentAmount('');
-    setPaymentReference('');
-    setPaymentCoverage('');
-    setPaymentPayer('patient');
   };
 
   const handlePrint = async (item) => {
@@ -723,7 +627,7 @@ function Billing({ patientId }) {
                       />
 
                       <Stack direction="row" spacing={0.5} alignItems="center">
-                        {item.status !== 'paid' && (
+                        {anythingOwed(item) && (
                           <Button
                             size="small"
                             variant="outlined"
@@ -985,170 +889,19 @@ function Billing({ patientId }) {
         </MenuItem>
       </Menu>
 
-      {/* Payment dialog */}
-      <Dialog
+      <PaymentDialog
         open={paymentOpen}
-        onClose={() => setPaymentOpen(false)}
-        PaperProps={{ sx: { borderRadius: 3 } }}
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>Record Payment</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2.5} sx={{ mt: 1, minWidth: 320 }}>
-            <Stack direction="row" spacing={2}>
-              <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2, flex: 1 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                  Total
-                </Typography>
-                <Typography variant="h6" fontWeight={600}>
-                  {formatCurrency(parseFloat(selectedItem?.amount || 0))}
-                </Typography>
-              </Box>
-              {parseFloat(selectedItem?.paid_amount || 0) > 0 && (
-                <Box sx={{ p: 2, bgcolor: 'success.soft', borderRadius: 2, flex: 1 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                    Already Paid
-                  </Typography>
-                  <Typography variant="h6" fontWeight={600} color="success.main">
-                    {formatCurrency(parseFloat(selectedItem?.paid_amount || 0))}
-                  </Typography>
-                </Box>
-              )}
-            </Stack>
-            {selectedItem?.insurance_portion > 0 && (
-              <Stack direction="row" spacing={2}>
-                <Box sx={{ p: 2, bgcolor: 'primary.soft', borderRadius: 2, flex: 1 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                    Insurance
-                  </Typography>
-                  <Typography variant="h6" fontWeight={600} color="primary.main">
-                    {formatCurrency(parseFloat(selectedItem.insurance_portion))}
-                  </Typography>
-                </Box>
-                <Box sx={{ p: 2, bgcolor: 'success.soft', borderRadius: 2, flex: 1 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                    Patient
-                  </Typography>
-                  <Typography variant="h6" fontWeight={600} color="success.main">
-                    {formatCurrency(parseFloat(selectedItem.patient_portion || 0))}
-                  </Typography>
-                </Box>
-              </Stack>
-            )}
-            {/* Both debts, live against whatever coverage is showing, so the
-                split can be corrected here instead of in a second visit to
-                Edit Charge. */}
-            <Stack direction="row" spacing={2}>
-              <Box sx={{ p: 2, bgcolor: 'warning.softBorder', borderRadius: 2, flex: 1 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                  Patient still owes
-                </Typography>
-                <Typography variant="h5" fontWeight={700} color="warning.dark">
-                  {formatCurrency(previewSplit(selectedItem, paymentCoverage).patientOwes)}
-                </Typography>
-              </Box>
-              {previewSplit(selectedItem, paymentCoverage).insurerOwes > 0 && (
-                <Box sx={{ p: 2, bgcolor: 'primary.soft', borderRadius: 2, flex: 1 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                    Insurer still owes
-                  </Typography>
-                  <Typography variant="h5" fontWeight={700} color="primary.main">
-                    {formatCurrency(previewSplit(selectedItem, paymentCoverage).insurerOwes)}
-                  </Typography>
-                </Box>
-              )}
-            </Stack>
-
-            <TextField
-              label="Insurance covers"
-              type="number"
-              value={paymentCoverage}
-              onChange={(e) => handleCoverageChange(e.target.value)}
-              fullWidth
-              InputProps={{
-                startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
-              }}
-              helperText={
-                patientInsurance?.coverage_percent > 0
-                  ? `${patientInsurance.insurer_name || 'Insurer'} covers ${
-                      patientInsurance.coverage_percent
-                    }% — change it here if this charge is different`
-                  : 'Leave empty if the patient is paying the whole charge'
-              }
-            />
-
-            <TextField
-              label="Paid by"
-              value={paymentPayer}
-              onChange={(e) => handlePayerChange(e.target.value)}
-              select
-              SelectProps={{ native: true }}
-              fullWidth
-              helperText={
-                paymentPayer === 'insurer'
-                  ? 'Settles the claim, not the patient’s share'
-                  : 'Money taken from the patient'
-              }
-            >
-              <option value="patient">The patient</option>
-              <option value="insurer">
-                {patientInsurance?.insurer_name || 'The insurance company'}
-              </option>
-            </TextField>
-
-            <TextField
-              label="Payment Amount"
-              type="number"
-              value={paymentAmount}
-              onChange={(e) => setPaymentAmount(e.target.value)}
-              fullWidth
-              InputProps={{
-                startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
-              }}
-            />
-            <DateField
-              label="Date Received"
-              value={paymentDate}
-              onChange={(e) => setPaymentDate(e.target.value)}
-              fullWidth
-              InputLabelProps={{ shrink: true }}
-              helperText="When the money arrived, which may not be today"
-            />
-            <TextField
-              label="Method"
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              select
-              SelectProps={{ native: true }}
-              fullWidth
-            >
-              <option value="cash">Cash</option>
-              <option value="card">Card</option>
-              <option value="transfer">Bank transfer</option>
-              <option value="cheque">Cheque</option>
-              <option value="insurance">Insurance</option>
-              <option value="other">Other</option>
-            </TextField>
-            <TextField
-              label="Reference"
-              value={paymentReference}
-              onChange={(e) => setPaymentReference(e.target.value)}
-              fullWidth
-              helperText="Receipt or transaction number, if there is one"
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 3 }}>
-          <Button onClick={() => setPaymentOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={handlePaymentSubmit}
-            disabled={!paymentAmount || parseFloat(paymentAmount) <= 0}
-            sx={{ background: gradients.secondary, '&:hover': { background: gradients.secondary } }}
-          >
-            Record Payment
-          </Button>
-        </DialogActions>
-      </Dialog>
+        item={selectedItem}
+        patientInsurance={patientInsurance}
+        onClose={() => {
+          setPaymentOpen(false);
+          setSelectedItem(null);
+        }}
+        onRecorded={async () => {
+          await Promise.all([loadItems(), loadPlans()]);
+          if (openHistory === selectedItem?.id) loadPayments(selectedItem.id);
+        }}
+      />
 
       {/* Delete confirmation */}
       <ConfirmDialog

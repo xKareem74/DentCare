@@ -127,6 +127,19 @@ function statusFor(item) {
 }
 
 /**
+ * Is there still money to collect on this line, from anybody?
+ *
+ * statusFor() answers only for the patient, which is right for the chip on a
+ * row and wrong for deciding whether a payment can be recorded. A charge
+ * fully covered by insurance has a patient share of zero, so it reads as paid
+ * from the moment it is raised — and the screens hid the Record payment button
+ * behind that, leaving no way to record the claim when it arrived.
+ */
+function anythingOwed(item) {
+  return outstanding(item) > 0 || insurerOutstanding(item) > 0;
+}
+
+/**
  * Work out the effect of a payment without applying it.
  *
  * Clamped to what is still owed, so a double-submitted payment cannot push a
@@ -247,6 +260,7 @@ module.exports = {
   totalInsurerOutstanding,
   totalInsurerCollected,
   statusFor,
+  anythingOwed,
   applyPayment,
   totalOutstanding,
   totalCollected,

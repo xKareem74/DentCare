@@ -11,6 +11,7 @@ import {
   collected as collectedFor,
   insurerCollected as insurerCollectedFor,
   insurerOutstanding as insurerOutstandingFor,
+  anythingOwed,
 } from '../../../public/billing-math';
 import {
   Box,
@@ -21,10 +22,6 @@ import {
   Checkbox,
   Chip,
   Collapse,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
   FormControl,
   Grid,
@@ -66,8 +63,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import MonthlyBreakdown from './MonthlyBreakdown';
 import PeriodBilling, { localDay, currentMonthRange } from './PeriodBilling';
 import PendingBilling from './PendingBilling';
+import PaymentDialog from '../BillingEditor/PaymentDialog';
 import { motion } from 'framer-motion';
-import { gradients, animations, colors } from '../../theme';
+import { animations, colors } from '../../theme';
 import {
   getAllBillingItemsAsync,
   getInsuranceClaimSummaryAsync,
@@ -317,7 +315,6 @@ function GlobalBilling() {
 
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
-  const [paymentAmount, setPaymentAmount] = useState('');
 
   const [claimSummary, setClaimSummary] = useState({ count: 0, outstanding: 0 });
 
@@ -426,19 +423,10 @@ function GlobalBilling() {
     exportCSV(rows);
   };
 
+  /** Open the payment dialog on this charge. It works out who owes what. */
   const handlePayment = (item) => {
     setSelectedItem(item);
-    setPaymentAmount(outstandingFor(item).toFixed(2));
     setPaymentOpen(true);
-  };
-
-  const handlePaymentSubmit = async () => {
-    if (!selectedItem || !paymentAmount) return;
-    await updateBillingStatus(selectedItem.id, null, parseFloat(paymentAmount));
-    loadData();
-    setPaymentOpen(false);
-    setSelectedItem(null);
-    setPaymentAmount('');
   };
 
   const clearFilters = () => {
@@ -1077,7 +1065,7 @@ function GlobalBilling() {
                                 />
                               </TableCell>
                               <TableCell align="center">
-                                {item.status !== 'paid' ? (
+                                {anythingOwed(item) ? (
                                   canManageBilling ? (
                                     <Tooltip title="Record payment">
                                       <IconButton
@@ -1137,110 +1125,15 @@ function GlobalBilling() {
             </motion.div>
 
             {/* Payment dialog */}
-            <Dialog
+            <PaymentDialog
               open={paymentOpen}
-              onClose={() => setPaymentOpen(false)}
-              PaperProps={{ sx: { borderRadius: 3 } }}
-            >
-              <DialogTitle sx={{ fontWeight: 700 }}>Record Payment</DialogTitle>
-              <DialogContent>
-                <Stack spacing={2.5} sx={{ mt: 1, minWidth: 320 }}>
-                  <Box sx={{ p: 2, bgcolor: 'background.default', borderRadius: 2 }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                      Patient
-                    </Typography>
-                    <Typography variant="subtitle1" fontWeight={600}>
-                      {selectedItem?.patient_name}
-                    </Typography>
-                    {selectedItem?.description && (
-                      <Typography variant="body2" color="text.secondary">
-                        {selectedItem.description}
-                      </Typography>
-                    )}
-                  </Box>
-                  <Stack direction="row" spacing={2}>
-                    <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2, flex: 1 }}>
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                        Total
-                      </Typography>
-                      <Typography variant="h6" fontWeight={600}>
-                        {fmtAmt(selectedItem?.amount)}
-                      </Typography>
-                    </Box>
-                    {parseFloat(selectedItem?.paid_amount || 0) > 0 && (
-                      <Box sx={{ p: 2, bgcolor: 'success.soft', borderRadius: 2, flex: 1 }}>
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                          Already Paid
-                        </Typography>
-                        <Typography variant="h6" fontWeight={600} color="#059669">
-                          {fmtAmt(selectedItem?.paid_amount)}
-                        </Typography>
-                      </Box>
-                    )}
-                  </Stack>
-                  {parseFloat(selectedItem?.insurance_portion || 0) > 0 && (
-                    <Stack direction="row" spacing={2}>
-                      <Box sx={{ p: 2, bgcolor: 'primary.soft', borderRadius: 2, flex: 1 }}>
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                          Insurance
-                        </Typography>
-                        <Typography variant="h6" fontWeight={600} color="#4F46E5">
-                          {fmtAmt(selectedItem?.insurance_portion)}
-                        </Typography>
-                      </Box>
-                      <Box sx={{ p: 2, bgcolor: 'success.soft', borderRadius: 2, flex: 1 }}>
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                          Patient Portion
-                        </Typography>
-                        <Typography variant="h6" fontWeight={600} color="#059669">
-                          {fmtAmt(selectedItem?.patient_portion)}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                  )}
-                  <Box sx={{ p: 2, bgcolor: 'warning.softBorder', borderRadius: 2 }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                      Remaining Balance
-                    </Typography>
-                    <Typography variant="h5" fontWeight={700} color="#b45309">
-                      {fmtAmt(
-                        Math.max(
-                          0,
-                          parseFloat(selectedItem?.amount || 0) -
-                            parseFloat(selectedItem?.paid_amount || 0)
-                        )
-                      )}
-                    </Typography>
-                  </Box>
-                  <TextField
-                    label="Payment Amount"
-                    type="number"
-                    value={paymentAmount}
-                    onChange={(e) => setPaymentAmount(e.target.value)}
-                    fullWidth
-                    InputProps={{
-                      startAdornment: (
-                        <InputAdornment position="start">{currencySymbol()}</InputAdornment>
-                      ),
-                    }}
-                  />
-                </Stack>
-              </DialogContent>
-              <DialogActions sx={{ px: 3, pb: 3 }}>
-                <Button onClick={() => setPaymentOpen(false)}>Cancel</Button>
-                <Button
-                  variant="contained"
-                  onClick={handlePaymentSubmit}
-                  disabled={!paymentAmount || parseFloat(paymentAmount) <= 0}
-                  sx={{
-                    background: gradients.secondary,
-                    '&:hover': { background: gradients.secondary },
-                  }}
-                >
-                  Record Payment
-                </Button>
-              </DialogActions>
-            </Dialog>
+              item={selectedItem}
+              onClose={() => {
+                setPaymentOpen(false);
+                setSelectedItem(null);
+              }}
+              onRecorded={loadData}
+            />
 
             {/* Bulk mark paid confirm */}
             <ConfirmDialog
