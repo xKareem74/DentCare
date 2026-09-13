@@ -8,17 +8,24 @@
  * record "the insurance paid £200" you touched three controls in the right
  * order and watched a number move underneath you twice.
  *
- * So the two payers get a box each, and the two add up to the bill: type what
- * one side handed over and the other fills itself in. Whatever is in a box is
- * money that arrived, recorded as its own payment with its own method — the
- * patient pays cash at the desk, the insurer's money comes in as a claim.
+ * The trouble was that there are three numbers here and the form kept trying
+ * to be two: how the charge *divides*, what the patient hands over *now*, and
+ * what the insurer sends *later*. Any design that ties them together breaks the
+ * moment something is partial — and partial is why anyone opens this twice.
  *
- * One asymmetry, and it is the one to remember. An *empty* insurer box means
- * "nothing from them right now", so it leaves the charge's split alone —
- * otherwise taking the patient's share while a claim was outstanding would
- * slide the insurer's share onto the patient's bill. A complement of zero is
- * written as 0.00 for exactly that reason: blank and zero mean opposite things
- * here, and must not look alike.
+ * So they are separated. A tick box asks whether insurance is involved at all,
+ * which for most charges it is not, and everything about insurers stays hidden
+ * until it is ticked. Under it, one field says how the charge divides. Below a
+ * line, "Paying now" gives each payer a box that knows nothing about the other:
+ * type £50 from the patient and the insurer's side does not move, because a
+ * part payment from one says nothing about what the other is doing.
+ *
+ * Each box carries its own method — the patient pays cash at the desk, the
+ * insurer's money comes in as a claim — and each is recorded as its own
+ * payment, which is what they are. The patient's box opens filled with what
+ * they owe, since that is the payment the desk takes all day; the insurer's
+ * opens empty, because a prefilled box recorded without being read is a claim
+ * marked paid that never was.
  *
  * This replaces two dialogs. The one on the Billing list had no payer control
  * at all, so every payment recorded there was booked as the patient's, and its
@@ -32,11 +39,13 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
   Stack,
   TextField,
   Typography,
@@ -95,22 +104,32 @@ export function previewSplit(item, coverageText) {
 }
 
 /** One payer's row: how much they are handing over, and how. */
-function PayerRow({ title, amount, onAmount, method, onMethod, hint }) {
+function PayerRow({ title, owes, amount, onAmount, method, onMethod, hint }) {
+  const over = num(amount) > owes + 0.004;
   return (
     <Box>
-      <Typography
-        variant="caption"
-        sx={{
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          letterSpacing: 0.5,
-          fontSize: 10,
-          display: 'block',
-          mb: 1,
-        }}
-      >
-        {title}
-      </Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 1 }}>
+        <Typography
+          variant="caption"
+          sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10 }}
+        >
+          {title}
+        </Typography>
+        <Stack direction="row" spacing={1} alignItems="baseline">
+          <Typography variant="caption" color="text.secondary">
+            owes {formatCurrency(owes)}
+          </Typography>
+          {owes > 0 && (
+            <Button
+              size="small"
+              sx={{ minWidth: 0, p: 0.25, fontSize: 11 }}
+              onClick={() => onAmount(owes.toFixed(2))}
+            >
+              all of it
+            </Button>
+          )}
+        </Stack>
+      </Stack>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
         <TextField
           label="Amount"
@@ -125,7 +144,10 @@ function PayerRow({ title, amount, onAmount, method, onMethod, hint }) {
           InputProps={{
             startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
           }}
-          helperText={hint || ' '}
+          // Silent clamping is how a receptionist records £300, sees £200 go
+          // in, and has no idea why.
+          error={over}
+          helperText={over ? `Only ${formatCurrency(owes)} is owed` : hint || ' '}
         />
         <TextField
           label="Method"
@@ -151,6 +173,11 @@ function PayerRow({ title, amount, onAmount, method, onMethod, hint }) {
 
 function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
   const [insurance, setInsurance] = useState(patientInsurance || null);
+  // Most charges have no insurance on them at all, and showing a split, an
+  // insurer row and a second method to those is three controls asking about
+  // something that does not apply.
+  const [insured, setInsured] = useState(false);
+  const [coverage, setCoverage] = useState('');
   const [patientAmount, setPatientAmount] = useState('');
   const [insurerAmount, setInsurerAmount] = useState('');
   const [patientMethod, setPatientMethod] = useState('cash');
@@ -193,11 +220,17 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
 
     setDate(localToday());
     setReference('');
-    // Both sides filled in, adding up to what is left on the bill. Whatever is
-    // in a box is money that arrived — so clear the insurer's box when the
-    // claim has not been paid yet.
+    // Ticked when this charge already has a split, or when the patient has a
+    // policy that would give it one. Otherwise the insurance half stays out of
+    // the way.
+    setInsured(suggested > 0 || num(item.claim_paid_amount) > 0);
+    setCoverage(suggested > 0 ? suggested.toFixed(2) : '');
+    // The patient's box opens with what they owe — the payment the desk takes
+    // twenty times a day, one press to record. The insurer's stays empty:
+    // their money usually has not arrived yet, and a prefilled box that gets
+    // recorded without being read is a claim marked paid that never was.
     setPatientAmount(start.patientOwes > 0 ? start.patientOwes.toFixed(2) : '');
-    setInsurerAmount(start.insurerOwes > 0 ? start.insurerOwes.toFixed(2) : '');
+    setInsurerAmount('');
   }, [item, insurance]);
 
   useEffect(() => {
@@ -217,39 +250,24 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
   const nothingEntered = num(patientAmount) <= 0 && num(insurerAmount) <= 0;
 
   /**
-   * The two boxes are one number split in two, so typing in one fills the
-   * other: what the patient is not paying, the insurer is.
+   * How the charge divides, from the coverage box — and nothing else.
    *
-   * Emptying a box is the exception, and it is the important one. An empty
-   * insurer box means "nothing from them right now" — the claim is still
-   * outstanding — so it leaves the charge's split alone rather than sliding
-   * their share onto the patient's bill.
+   * The two payment boxes below are deliberately not wired into this, or into
+   * each other. They were, briefly: typing in one filled the other with the
+   * remainder, on the assumption that what one side is not paying the other is.
+   * That holds only when both settle in full at the same moment. The instant
+   * anything is partial it is wrong — £50 from the patient concluded the
+   * insurer was sending the other £350 — and partial payments are the whole
+   * reason someone opens this dialog twice.
    */
-  const typeInto = (side) => (value) => {
-    const setMine = side === 'patient' ? setPatientAmount : setInsurerAmount;
-    const setOther = side === 'patient' ? setInsurerAmount : setPatientAmount;
-    setMine(value);
-    if (value === '') return;
-    // Written as 0.00 rather than left blank. Blank is the deliberate "nothing
-    // from them right now" that protects an outstanding claim; a complement of
-    // zero means the opposite — this side really is covering none of it — and
-    // the two must not look the same.
-    setOther(round2(Math.max(0, remaining - num(value))).toFixed(2));
-  };
-
-  // What the charge will be split as once this is recorded. Shown, because
-  // moving a share between payers silently is how a patient ends up owing
-  // money an insurer was covering.
-  const nextCoverage =
-    insurerAmount === ''
-      ? round2(num(item.insurance_portion))
-      : round2(alreadyInsurer + num(insurerAmount));
-  const split = {
-    net,
-    coverage: nextCoverage,
-    patientOwes: round2(Math.max(0, net - nextCoverage - alreadyPatient)),
-    insurerOwes: round2(Math.max(0, nextCoverage - alreadyInsurer)),
-  };
+  const split = insured
+    ? previewSplit(item, coverage)
+    : {
+        net,
+        coverage: 0,
+        patientOwes: round2(Math.max(0, net - alreadyPatient)),
+        insurerOwes: 0,
+      };
 
   const handleRecord = async () => {
     setSaving(true);
@@ -329,48 +347,90 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
             )}
           </Box>
 
-          {/* One box each, and they add up to the bill: type what one side
-              handed over and the other fills itself in. There is no separate
-              "insurance covers" field — the number you put in the insurer's box
-              is both what they paid and what they were covering. */}
+          {/* How the charge divides. Above the line, because it describes the
+              bill rather than any money arriving — and hidden entirely unless
+              there is an insurer, which is most charges. */}
+          <Box>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={insured}
+                  // Not once an insurer has actually paid on it. Unticking then
+                  // would drop the coverage to zero and strand that payment
+                  // outside every total.
+                  disabled={alreadyInsurer > 0}
+                  onChange={(e) => {
+                    setInsured(e.target.checked);
+                    if (!e.target.checked) setInsurerAmount('');
+                  }}
+                />
+              }
+              label="This charge is covered by insurance"
+            />
+            {insured && (
+              <Stack spacing={1} sx={{ pl: 4, pt: 0.5 }}>
+                <TextField
+                  label={`${insurerName} covers`}
+                  type="number"
+                  size="small"
+                  value={coverage}
+                  onChange={(e) => setCoverage(e.target.value)}
+                  sx={{ maxWidth: 220 }}
+                  InputProps={{
+                    startAdornment: <Typography sx={{ mr: 0.5 }}>{currencySymbol()}</Typography>,
+                  }}
+                />
+                <Typography variant="caption" color="text.secondary">
+                  Patient&apos;s share {formatCurrency(Math.max(0, split.net - split.coverage))}
+                </Typography>
+              </Stack>
+            )}
+          </Box>
+
+          <Divider />
+
+          <Typography
+            variant="caption"
+            sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10 }}
+          >
+            Paying now
+          </Typography>
+
+          {/* Two boxes that know nothing about each other. That independence is
+              the point: a partial payment from one side says nothing about what
+              the other is doing. */}
           <PayerRow
             title="Patient"
+            owes={split.patientOwes}
             amount={patientAmount}
-            onAmount={typeInto('patient')}
+            onAmount={setPatientAmount}
             method={patientMethod}
             onMethod={setPatientMethod}
           />
-          <PayerRow
-            title={insurerName}
-            amount={insurerAmount}
-            onAmount={typeInto('insurer')}
-            method={insurerMethod}
-            onMethod={setInsurerMethod}
-            hint="Leave empty if the claim has not been paid yet"
-          />
+          {insured && (
+            <PayerRow
+              title={insurerName}
+              owes={split.insurerOwes}
+              amount={insurerAmount}
+              onAmount={setInsurerAmount}
+              method={insurerMethod}
+              onMethod={setInsurerMethod}
+              hint="Leave empty until the claim is actually paid"
+            />
+          )}
 
           <Box sx={{ px: 0.5 }}>
-            <Stack direction="row" justifyContent="space-between">
-              <Typography variant="caption" color="text.secondary">
-                Left on this bill
-              </Typography>
-              <Typography
-                variant="caption"
-                fontWeight={700}
-                sx={{ fontVariantNumeric: 'tabular-nums' }}
-              >
-                {formatCurrency(remaining)}
-              </Typography>
-            </Stack>
-            {/* Said out loud, because moving a share from one payer to the other
-                silently is how a patient ends up owing money an insurer covers. */}
             <Stack direction="row" justifyContent="space-between">
               <Typography variant="caption" color="text.secondary">
                 After this, still owed
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                patient {formatCurrency(Math.max(0, split.patientOwes - num(patientAmount)))} ·{' '}
-                {insurerName} {formatCurrency(Math.max(0, split.insurerOwes - num(insurerAmount)))}
+                patient {formatCurrency(Math.max(0, split.patientOwes - num(patientAmount)))}
+                {insured
+                  ? ` · ${insurerName} ${formatCurrency(
+                      Math.max(0, split.insurerOwes - num(insurerAmount))
+                    )}`
+                  : ''}
               </Typography>
             </Stack>
           </Box>

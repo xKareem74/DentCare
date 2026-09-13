@@ -1,23 +1,25 @@
 /**
- * Two boxes that add up to the bill, and a button that appears whenever
- * anyone owes.
+ * Recording money, in whatever amounts it actually arrives.
  *
- * The reported symptom: record part of an insurance payment, and there is no
- * way to record the rest. The cause was not the money — the database clamps and
- * accepts a second payment quite happily — it was the word "paid". A bill's
- * status only ever meant *the patient is square*, and both screens hid the
- * Record payment button behind it. A charge fully covered by insurance has a
- * patient share of zero, so it read as paid from the moment it was raised.
+ * Two bugs and a design, in order.
  *
- * The dialog then asked the same question three times: a coverage box that
- * rewrote the amount, a payer dropdown that rewrote it again, and one amount
- * box for two different debts. Now there are two boxes, they fill each other
- * in, and what is in a box is money that arrived.
+ * The button first: a bill's status only ever meant *the patient is square*,
+ * and both billing screens hid Record payment behind it. A charge fully covered
+ * by insurance has a patient share of zero, so it read as paid from the moment
+ * it was raised — no way to record the claim when it came, no way to record the
+ * rest of one part paid. The database was always willing; the button was not
+ * there.
  *
- * The one asymmetry worth knowing: an *empty* insurer box means "nothing from
- * them right now", so it leaves the charge's split alone. Without that,
- * recording the patient's share while a claim is outstanding would quietly
- * slide the insurer's share onto the patient's bill.
+ * Then the form. There are three numbers here — how the charge divides, what
+ * the patient hands over now, what the insurer sends later — and every attempt
+ * to express them in two controls failed the same way. Wiring the two amount
+ * boxes together (what one side is not paying, the other is) is only true when
+ * both settle in full at the same moment: £50 from the patient concluded the
+ * insurer was sending the other £350. Partial payments are most of the reason
+ * this dialog exists.
+ *
+ * So the split is one field behind a tick box, and the two payment boxes are
+ * independent. These tests exist mostly to keep them independent.
  */
 
 import React from 'react';
@@ -72,6 +74,7 @@ const open = (item, props = {}) =>
 
 const patientBox = () => screen.findByLabelText(/amount patient/i);
 const insurerBox = () => screen.findByLabelText(/amount axa/i);
+const insuranceTick = () => screen.getByRole('checkbox', { name: /covered by insurance/i });
 const record = () => screen.getByRole('button', { name: /record payment/i });
 
 /** Replace a box's contents, the way a person retyping a figure would. */
@@ -82,8 +85,6 @@ const retype = async (user, box, value) => {
 
 describe('the button that opens this dialog', () => {
   it('is offered while the insurer still owes, though the patient is square', () => {
-    // The reported bug at its root: the screens asked status === 'paid', and a
-    // fully insured charge says "paid" from the moment it exists.
     expect(anythingOwed(charge({ insurance_portion: 400, claim_paid_amount: 200 }))).toBe(true);
   });
 
@@ -93,8 +94,8 @@ describe('the button that opens this dialog', () => {
   });
 });
 
-describe('what each side still owes', () => {
-  it('splits the charge by the coverage given', () => {
+describe('how the charge divides', () => {
+  it('splits by the coverage given', () => {
     const split = previewSplit(charge(), '300');
     expect(split.patientOwes).toBe(100);
     expect(split.insurerOwes).toBe(300);
@@ -113,73 +114,90 @@ describe('what each side still owes', () => {
   });
 
   it('will not push coverage below money the insurer already sent', () => {
-    // Otherwise that payment is stranded outside every total.
     expect(previewSplit(charge({ claim_paid_amount: 250 }), '100').coverage).toBe(250);
   });
 });
 
-describe('the two boxes', () => {
-  it('start split the way the charge is split', async () => {
+describe('the insurance tick box', () => {
+  it('is off for an ordinary charge, and hides the insurer entirely', async () => {
+    open(charge());
+    await waitFor(() => expect(insuranceTick()).not.toBeChecked());
+    expect(screen.queryByLabelText(/amount axa/i)).not.toBeInTheDocument();
+  });
+
+  it('is on when the charge already has a split', async () => {
     open(charge({ insurance_portion: 300, patient_portion: 100 }));
-    expect(await patientBox()).toHaveValue(100);
-    expect(await insurerBox()).toHaveValue(300);
+    await waitFor(() => expect(insuranceTick()).toBeChecked());
+    expect(await insurerBox()).toBeInTheDocument();
   });
 
-  it('fill each other in, so the two always add up to the bill', async () => {
+  it('reveals the insurer when ticked', async () => {
     const user = userEvent.setup();
     open(charge());
-    await retype(user, await patientBox(), '150');
-    expect(await insurerBox()).toHaveValue(250);
+    await user.click(insuranceTick());
+    expect(await insurerBox()).toBeInTheDocument();
   });
 
-  it('work the same way round', async () => {
-    const user = userEvent.setup();
-    open(charge());
-    await retype(user, await insurerBox(), '320');
-    expect(await patientBox()).toHaveValue(80);
-  });
-
-  it('offers insurance as the method for insurer money, without being asked', async () => {
-    open(charge());
-    expect(await screen.findByLabelText(/method axa/i)).toHaveValue('insurance');
-    expect(screen.getByLabelText(/method patient/i)).toHaveValue('cash');
+  it('cannot be turned off once an insurer has paid on the charge', async () => {
+    // Unticking would drop coverage to zero and strand that payment.
+    open(charge({ insurance_portion: 400, claim_paid_amount: 150 }));
+    await waitFor(() => expect(insuranceTick()).toBeChecked());
+    expect(insuranceTick()).toBeDisabled();
   });
 });
 
-describe('recording money', () => {
-  it('records both sides at once, each keeping its own method', async () => {
-    const user = userEvent.setup();
-    open(charge());
-    await retype(user, await patientBox(), '100');
-
-    await user.click(record());
-
-    await waitFor(() => expect(recorded).toHaveLength(2));
-    expect(recorded.find((p) => p.payer === 'patient')).toMatchObject({
-      amount: 100,
-      method: 'cash',
-    });
-    expect(recorded.find((p) => p.payer === 'insurer')).toMatchObject({
-      amount: 300,
-      method: 'insurance',
-    });
-  });
-
-  it('splits the charge to match what was typed', async () => {
-    const user = userEvent.setup();
-    open(charge());
-    await retype(user, await patientBox(), '100');
-
-    await user.click(record());
-
-    await waitFor(() => expect(updated).toHaveLength(1));
-    expect(updated[0]).toMatchObject({ insurance_portion: 300, patient_portion: 100 });
-  });
-
-  it('takes only the patient’s money when the claim has not arrived', async () => {
+describe('the two payment boxes are independent', () => {
+  it('leaves the insurer alone when the patient pays part of their share', async () => {
     const user = userEvent.setup();
     open(charge({ insurance_portion: 300, patient_portion: 100 }));
-    await retype(user, await insurerBox(), '');
+    await retype(user, await patientBox(), '50');
+
+    // The bug this replaced: £50 here filled the insurer's box with £350.
+    expect(await insurerBox()).toHaveValue(null);
+  });
+
+  it('leaves the patient alone when part of a claim arrives', async () => {
+    const user = userEvent.setup();
+    open(charge({ insurance_portion: 300, patient_portion: 100 }));
+    await retype(user, await insurerBox(), '120');
+
+    expect(await patientBox()).toHaveValue(100);
+  });
+
+  it('records a part payment as exactly that', async () => {
+    const user = userEvent.setup();
+    open(charge({ insurance_portion: 300, patient_portion: 100 }));
+    await retype(user, await patientBox(), '50');
+
+    await user.click(record());
+
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]).toMatchObject({ amount: 50, payer: 'patient' });
+  });
+
+  it('records part of a claim without touching the patient', async () => {
+    const user = userEvent.setup();
+    open(charge({ insurance_portion: 300, patient_portion: 100 }));
+    await retype(user, await patientBox(), '');
+    await retype(user, await insurerBox(), '120');
+
+    await user.click(record());
+
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]).toMatchObject({ amount: 120, payer: 'insurer' });
+  });
+});
+
+describe('what the dialog opens with', () => {
+  it('fills the patient’s box with what they owe, and leaves the insurer empty', async () => {
+    open(charge({ insurance_portion: 300, patient_portion: 100 }));
+    expect(await patientBox()).toHaveValue(100);
+    expect(await insurerBox()).toHaveValue(null);
+  });
+
+  it('takes only the patient’s money when nothing else is typed', async () => {
+    const user = userEvent.setup();
+    open(charge({ insurance_portion: 300, patient_portion: 100 }));
 
     await user.click(record());
 
@@ -187,48 +205,74 @@ describe('recording money', () => {
     expect(recorded[0]).toMatchObject({ amount: 100, payer: 'patient' });
   });
 
-  it('leaves the insurer’s share alone when their box is emptied', async () => {
+  it('fills a box with the whole balance when asked', async () => {
     const user = userEvent.setup();
     open(charge({ insurance_portion: 300, patient_portion: 100 }));
-    await retype(user, await insurerBox(), '');
+
+    const buttons = await screen.findAllByRole('button', { name: /all of it/i });
+    await user.click(buttons[buttons.length - 1]);
+
+    expect(await insurerBox()).toHaveValue(300);
+  });
+
+  it('offers insurance as the method for insurer money, without being asked', async () => {
+    open(charge({ insurance_portion: 300 }));
+    expect(await screen.findByLabelText(/method axa/i)).toHaveValue('insurance');
+    expect(screen.getByLabelText(/method patient/i)).toHaveValue('cash');
+  });
+});
+
+describe('recording', () => {
+  it('takes both sides at once when both are filled in', async () => {
+    const user = userEvent.setup();
+    open(charge({ insurance_portion: 300, patient_portion: 100 }));
+    await retype(user, await insurerBox(), '300');
 
     await user.click(record());
 
-    // The trap this avoids: treating an empty box as "they cover nothing" would
-    // move £300 of an outstanding claim onto the patient's bill.
-    await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(updated).toHaveLength(0);
+    await waitFor(() => expect(recorded).toHaveLength(2));
+    expect(recorded.find((p) => p.payer === 'patient')).toMatchObject({ amount: 100 });
+    expect(recorded.find((p) => p.payer === 'insurer')).toMatchObject({
+      amount: 300,
+      method: 'insurance',
+    });
   });
 
-  it('lets the patient pay the whole thing after all', async () => {
+  it('saves a corrected split before the payments clamped against it', async () => {
     const user = userEvent.setup();
-    open(charge({ insurance_portion: 300, patient_portion: 100 }));
-    await retype(user, await patientBox(), '400');
+    open(charge());
+    await user.click(insuranceTick());
+    await user.type(screen.getByLabelText(/axa covers/i), '300');
 
     await user.click(record());
 
     await waitFor(() => expect(updated).toHaveLength(1));
-    expect(updated[0]).toMatchObject({ insurance_portion: 0 });
-    expect(recorded).toEqual([expect.objectContaining({ amount: 400, payer: 'patient' })]);
+    expect(updated[0]).toMatchObject({ insurance_portion: 300, patient_portion: 100 });
   });
 
-  it('records the rest of a part-paid claim', async () => {
+  it('says so rather than silently taking less than was typed', async () => {
     const user = userEvent.setup();
-    // The case that had no button at all: £400 fully insured, £150 received.
-    open(charge({ insurance_portion: 400, patient_portion: 0, claim_paid_amount: 150 }));
-    expect(await insurerBox()).toHaveValue(250);
-
-    await user.click(record());
-
-    await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]).toMatchObject({ amount: 250, payer: 'insurer' });
+    open(charge());
+    await retype(user, await patientBox(), '900');
+    expect(await screen.findByText(/Only .*400.* is owed/)).toBeInTheDocument();
   });
 
   it('will not record anything when both boxes are empty', async () => {
     const user = userEvent.setup();
     open(charge());
     await retype(user, await patientBox(), '');
-    await retype(user, await insurerBox(), '');
     expect(record()).toBeDisabled();
+  });
+
+  it('records the rest of a part-paid claim', async () => {
+    const user = userEvent.setup();
+    // The case that had no button at all: £400 fully insured, £150 received.
+    open(charge({ insurance_portion: 400, patient_portion: 0, claim_paid_amount: 150 }));
+    await retype(user, await insurerBox(), '250');
+
+    await user.click(record());
+
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]).toMatchObject({ amount: 250, payer: 'insurer' });
   });
 });
