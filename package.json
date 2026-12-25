@@ -11,7 +11,7 @@
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win",
-    "postinstall": "electron-builder install-app-deps",
+    "postinstall": "install-electron",
     "generate-icon": "node scripts/create-icon.js",
     "test": "jest",
     "test:watch": "jest --watch",
@@ -105,6 +105,7 @@
   "build": {
     "appId": "com.dentcare.app",
     "productName": "DentCare",
+    "npmRebuild": false,
     "copyright": "Copyright © 2026 DentCare",
     "directories": {
       "output": "dist",
