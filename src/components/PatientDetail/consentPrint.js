@@ -26,6 +26,10 @@ export function buildConsentHtml(record = {}, patient = {}, clinicInfo = {}) {
   const rtl = isArabicBody(record.body);
   const patientName = `${patient.first_name || ''} ${patient.last_name || ''}`.trim();
 
+  const label = rtl
+    ? { patient: 'المريض', procedure: 'الإجراء', teeth: 'الأسنان' }
+    : { patient: 'Patient', procedure: 'Procedure', teeth: 'Teeth' };
+
   const font = rtl ? "'Tahoma','Arial Unicode MS',sans-serif" : "'Segoe UI',Arial,sans-serif";
 
   return `<!doctype html>
@@ -50,14 +54,14 @@ export function buildConsentHtml(record = {}, patient = {}, clinicInfo = {}) {
   <h1>${escapeHtml(record.title)}</h1>
   <div class="clinic">${escapeHtml(clinic)}${clinicInfo.phone ? ` — ${escapeHtml(clinicInfo.phone)}` : ''}</div>
   <div class="meta">
-    <div><strong>Patient:</strong> ${escapeHtml(patientName)}${patient.patient_code ? ` (${escapeHtml(patient.patient_code)})` : ''}</div>
-    ${record.procedure_name ? `<div><strong>Procedure:</strong> ${escapeHtml(record.procedure_name)}</div>` : ''}
-    ${record.tooth_numbers ? `<div><strong>Teeth:</strong> ${escapeHtml(record.tooth_numbers)}</div>` : ''}
+    <div><strong>${label.patient}:</strong> ${escapeHtml(patientName)}${patient.patient_code ? ` (${escapeHtml(patient.patient_code)})` : ''}</div>
+    ${record.procedure_name ? `<div><strong>${label.procedure}:</strong> ${escapeHtml(record.procedure_name)}</div>` : ''}
+    ${record.tooth_numbers ? `<div><strong>${label.teeth}:</strong> ${escapeHtml(record.tooth_numbers)}</div>` : ''}
   </div>
   <div class="body">${escapeHtml(record.body)}</div>
   <div class="sign">
     ${(rtl ? ['الاسم', 'التوقيع', 'التاريخ'] : ['Name', 'Signature', 'Date'])
-      .map((label) => `<div><div class="line"></div><div class="label">${label}</div></div>`)
+      .map((line) => `<div><div class="line"></div><div class="label">${line}</div></div>`)
       .join('')}
   </div>
 </body>

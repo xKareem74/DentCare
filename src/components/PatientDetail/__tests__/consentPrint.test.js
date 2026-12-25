@@ -66,6 +66,8 @@ describe('buildConsentHtml', () => {
     );
     expect(ar).toContain('dir="rtl"');
     expect(ar).toContain('Tahoma');
+    expect(ar).toContain('المريض:');
+    expect(ar).not.toContain('Patient:');
     expect(buildConsentHtml(record, patient, clinic)).toContain('dir="ltr"');
   });
 
