@@ -25,7 +25,7 @@ import GridViewIcon from '@mui/icons-material/GridView';
 import TeethPickerDialog from '../Common/TeethPickerDialog';
 import PatientPicker from '../Common/PatientPicker';
 
-import { getLabPriceAsync } from '../../services/database';
+import { getLabPriceAsync, getProvidersAsync } from '../../services/database';
 import DateField from '../Common/DateField';
 import { bidiInputProps, bidiFieldSx } from '../../utils/bidi';
 
@@ -166,6 +166,11 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
   const [errors, setErrors] = useState({});
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [selectedLab, setSelectedLab] = useState(null);
+  const [dentists, setDentists] = useState([]);
+
+  useEffect(() => {
+    if (open) getProvidersAsync().then((rows) => setDentists(rows || []));
+  }, [open]);
 
   useEffect(() => {
     if (request) {
@@ -180,6 +185,7 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
         due_date: request.due_date || format(addDays(new Date(), 14), 'yyyy-MM-dd'),
         status: request.status || 'pending',
         special_instructions: request.special_instructions || '',
+        provider_id: request.provider_id || '',
         cost: request.cost !== null && request.cost !== undefined ? String(request.cost) : '',
       });
       const patient = patients.find((p) => p.id === request.patient_id);
@@ -377,6 +383,28 @@ function LabRequestEditor({ open, onClose, onSave, request, labs, patients }) {
               />
             </Grid>
           </Grid>
+
+          <TextField
+            select
+            label="Dentist"
+            value={form.provider_id || ''}
+            onChange={handleChange('provider_id')}
+            helperText={
+              request
+                ? 'Whose case this is'
+                : 'Whose case this is. Left blank, it is the dentist seen today.'
+            }
+            fullWidth
+          >
+            <MenuItem value="">Not said</MenuItem>
+            {dentists
+              .filter((d) => d.is_active !== 0 || d.id === form.provider_id)
+              .map((d) => (
+                <MenuItem key={d.id} value={d.id}>
+                  {d.name}
+                </MenuItem>
+              ))}
+          </TextField>
 
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 6 }}>

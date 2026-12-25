@@ -10,7 +10,7 @@ import {
   chargeDate,
   recentMonths,
 } from '../../utils/dateRange';
-import { printHtml } from '../../utils/printHtml';
+import { escapeHtml, printHtml } from '../../utils/printHtml';
 import { documentName } from '../../utils/documentName';
 import {
   round2,
@@ -93,6 +93,7 @@ import EmptyState from '../Common/EmptyState';
 import { useDataSync } from '../../hooks/useDataSync';
 import DateField from '../Common/DateField';
 import { useAuth } from '../../contexts/AuthContext';
+import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import DentistPay from './DentistPay';
 import PatientAvatar from '../Common/PatientAvatar';
 import PageBar from '../Layout/PageBar';
@@ -167,6 +168,7 @@ function Reports() {
   const [activeTab, setActiveTab] = useState(TAB.OVERVIEW);
   const onPay = activeTab === TAB.PAY;
   // What each dentist earns is between them and whoever runs the clinic.
+  const { clinicInfo } = useClinicInfoContext();
   const canSeePay = useAuth().hasPermission('manage_expenses');
 
   // Collapsed by default: it is a prompt to go and bill something, not a list
@@ -744,7 +746,7 @@ function Reports() {
         </head>
         <body>
           <div class="header">
-            <h1>DentCare Clinic Report</h1>
+            <h1>${escapeHtml(clinicInfo.name || 'Clinic')} report</h1>
             <p>Generated on ${format(new Date(), "MMMM d, yyyy 'at' h:mm a")}</p>
           </div>
           

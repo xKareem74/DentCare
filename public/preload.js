@@ -265,6 +265,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getDentistPayTerms: () => ipcRenderer.invoke('db-get-dentist-pay-terms'),
     getDentistPayReport: (month) => ipcRenderer.invoke('db-get-dentist-pay-report', month),
     addDentistPayout: (payout) => ipcRenderer.invoke('db-add-dentist-payout', payout),
+    setLabRequestDentist: (id, providerId) =>
+      ipcRenderer.invoke('db-set-lab-request-dentist', id, providerId),
     deleteDentistPayout: (id) => ipcRenderer.invoke('db-delete-dentist-payout', id),
     getConsentForms: (patientId) => ipcRenderer.invoke('db-get-consent-forms', patientId),
     addConsentForm: (form) => ipcRenderer.invoke('db-add-consent-form', form),
@@ -513,7 +515,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // JSON export in services/backup.js.
   backupDatabase: () => ipcRenderer.invoke('backup-database'),
   chooseBackupToRestore: () => ipcRenderer.invoke('choose-backup-to-restore'),
+  unlockChosenBackup: (password) => ipcRenderer.invoke('unlock-chosen-backup', password),
   restoreChosenBackup: () => ipcRenderer.invoke('restore-chosen-backup'),
+  setBackupPassword: (password) => ipcRenderer.invoke('set-backup-password', password),
+  getDiskProtection: () => ipcRenderer.invoke('get-disk-protection'),
+  openDiskProtection: () => ipcRenderer.invoke('open-disk-protection'),
 
   // Automatic backups: pick a folder once, then it looks after itself.
   chooseBackupFolder: () => ipcRenderer.invoke('choose-backup-folder'),

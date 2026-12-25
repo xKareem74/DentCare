@@ -24,6 +24,7 @@ import {
   deleteDentistPayoutAsync,
   getDentistPayReportAsync,
   setDentistPayAsync,
+  setLabRequestDentistAsync,
   updateBillingItemAsync,
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
@@ -38,7 +39,7 @@ const monthName = (key) => format(parseISO(`${key}-01`), 'MMMM yyyy');
 
 const describeTerms = (d) => {
   if (d.pay_type === 'percent') {
-    return `${d.rate}% of ${d.basis === 'done' ? 'work done' : 'money collected'}`;
+    return `${d.rate}% of ${d.basis === 'done' ? 'work done' : 'money collected'}, after lab costs`;
   }
   if (d.pay_type === 'salary') return `Salary of ${formatCurrency(d.rate)} a month`;
   return 'Pay not set';
@@ -103,8 +104,8 @@ function TermsDialog({ dentist, month, onClose }) {
               onChange={(e) => setBasis(e.target.value)}
               helperText={
                 basis === 'collected'
-                  ? 'They earn when the patient or insurer pays.'
-                  : 'They earn as soon as the work is charged, paid or not.'
+                  ? 'They earn when the patient or insurer pays. Lab costs come off first.'
+                  : 'They earn as soon as the work is charged, paid or not. Lab costs come off first.'
               }
             >
               <MenuItem value="collected">Money collected</MenuItem>
@@ -186,8 +187,10 @@ function PayoutDialog({ dentist, month, onClose }) {
             }}
             helperText={
               over
-                ? `More than the ${formatCurrency(Math.max(0, dentist.owed))} still owed for this month`
-                : ' '
+                ? `More than the ${formatCurrency(Math.max(0, dentist.owed))} still owed`
+                : dentist.earlier > 0
+                  ? `Includes ${formatCurrency(dentist.earlier)} from earlier months`
+                  : ' '
             }
           />
           <DateField label="Paid on" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -246,6 +249,8 @@ function Dentist({ dentist, onTerms, onPay, onUndo }) {
   const [open, setOpen] = useState(false);
   const d = dentist;
   const hasPay = d.pay_type !== 'none';
+  const share = d.pay_type === 'percent';
+  const details = share ? d.lines.length + d.lab_lines.length : 0;
   return (
     <Box sx={{ py: 2, borderTop: '1px solid', borderColor: 'divider' }}>
       <Stack
@@ -259,14 +264,21 @@ function Dentist({ dentist, onTerms, onPay, onUndo }) {
           </Typography>
           <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{describeTerms(d)}</Typography>
         </Box>
-        {(hasPay || d.paid > 0) && (
+        {(hasPay || d.paid > 0 || d.earlier !== 0) && (
           <Stack direction="row" spacing={2.5} flexWrap="wrap" useFlexGap>
             {d.pay_type === 'percent' && (
               <Amount label={d.basis === 'done' ? 'Work done' : 'Collected'} value={d.base} />
             )}
+            {d.lab > 0 && <Amount label="Lab costs" value={-d.lab} />}
             <Amount label="Earned" value={d.earned} />
+            {d.earlier !== 0 && <Amount label="From earlier months" value={d.earlier} />}
             <Amount label="Paid" value={d.paid} />
-            <Amount label="Still owed" value={d.owed} strong />
+            {d.paid_later > 0 && <Amount label="Paid since" value={d.paid_later} />}
+            {d.owed < 0 ? (
+              <Amount label="Comes off next month" value={-d.owed} strong />
+            ) : (
+              <Amount label="Still owed" value={d.owed} strong />
+            )}
           </Stack>
         )}
         <Stack direction="row" spacing={1}>
@@ -280,7 +292,7 @@ function Dentist({ dentist, onTerms, onPay, onUndo }) {
           </Button>
         </Stack>
       </Stack>
-      {(d.pay_type === 'percent' ? d.lines : []).length + d.payouts.length > 0 && (
+      {details + d.payouts.length > 0 && (
         <>
           <Button size="small" onClick={() => setOpen(!open)} aria-expanded={open} sx={{ mt: 0.5 }}>
             {open ? 'Hide details' : 'Show details'}
@@ -292,6 +304,12 @@ function Dentist({ dentist, onTerms, onPay, onUndo }) {
                   <Line key={l.id} amount={l.amount}>
                     {niceDate(l.date)}, <bdi>{l.patient_name}</bdi>, {l.description}
                     {l.amount < 0 ? ' (money given back)' : ''}
+                  </Line>
+                ))}
+              {share &&
+                d.lab_lines.map((l) => (
+                  <Line key={`lab-${l.id}`} amount={-l.amount}>
+                    {niceDate(l.date)}, <bdi>{l.patient_name}</bdi>, lab cost for {l.description}
                   </Line>
                 ))}
               {d.payouts.map((p) => (
@@ -383,18 +401,19 @@ function DentistPay() {
       {byShare && unassigned.length > 0 && (
         <Section
           title="Whose work was this?"
-          hint="These charges don't say which dentist did the work, so they count for nobody yet."
+          hint="These don't say which dentist they belong to, so they count for nobody yet."
         >
           {unassigned.map((u) => (
             <Stack
-              key={u.billing_id}
+              key={u.lab_request_id ? `lab-${u.lab_request_id}` : u.billing_id}
               direction={{ xs: 'column', sm: 'row' }}
               alignItems={{ xs: 'stretch', sm: 'center' }}
               spacing={2}
               sx={{ py: 1.25, borderTop: '1px solid', borderColor: 'divider' }}
             >
               <Typography sx={{ flex: 1, fontSize: 14 }}>
-                {niceDate(u.date)}, <bdi>{u.patient_name}</bdi>, {u.description},{' '}
+                {niceDate(u.date)}, <bdi>{u.patient_name}</bdi>,{' '}
+                {u.lab_request_id ? `lab cost for ${u.description}` : u.description},{' '}
                 {formatCurrency(u.amount)}
               </Typography>
               <TextField
@@ -404,7 +423,11 @@ function DentistPay() {
                 value=""
                 onChange={async (e) => {
                   try {
-                    await updateBillingItemAsync(u.billing_id, { provider_id: e.target.value });
+                    if (u.lab_request_id) {
+                      await setLabRequestDentistAsync(u.lab_request_id, e.target.value);
+                    } else {
+                      await updateBillingItemAsync(u.billing_id, { provider_id: e.target.value });
+                    }
                   } catch (err) {
                     setError(err.message);
                   }

@@ -71,9 +71,6 @@ export const downloadBackup = async () => {
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 
-  // Save last backup date
-  localStorage.setItem('lastBackupDate', new Date().toISOString());
-
   return true;
 };
 
@@ -107,11 +104,6 @@ export const validateBackup = (backup) => {
   };
 };
 
-// Get last backup date from localStorage
-export const getLastBackupDate = () => {
-  return localStorage.getItem('lastBackupDate');
-};
-
 // Import backup from file - reads file and returns parsed data
 export const readBackupFile = (file) => {
   return new Promise((resolve, reject) => {
@@ -137,12 +129,5 @@ export const readBackupFile = (file) => {
 // Add an exported file to the current data. Anything already here is skipped,
 // so importing the same file twice changes nothing the second time.
 export const importExportedData = async (backup) => {
-  const results = await importBackupDataAsync(backup.data);
-  localStorage.setItem('lastRestoreDate', new Date().toISOString());
-  return results;
-};
-
-// Get last restore date
-export const getLastRestoreDate = () => {
-  return localStorage.getItem('lastRestoreDate');
+  return importBackupDataAsync(backup.data);
 };

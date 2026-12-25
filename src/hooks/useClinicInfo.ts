@@ -10,11 +10,11 @@ interface UseClinicInfoReturn {
 }
 
 const defaultClinicInfo: ClinicInfo = {
-  name: 'DentCare Clinic',
+  name: '',
   doctorName: '',
-  address: '123 Main Street',
-  phone: '555-0100',
-  email: 'info@dentcare.com',
+  address: '',
+  phone: '',
+  email: '',
 };
 
 export function useClinicInfo(): UseClinicInfoReturn {

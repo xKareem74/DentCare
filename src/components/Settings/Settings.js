@@ -3,7 +3,6 @@ import { usePatientTags } from '../../hooks/usePatientTags';
 import ClinicHoursFields from './ClinicHoursFields';
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_SYMBOL } from '../../utils/currency';
 import {
-  FormControlLabel,
   Alert,
   Box,
   Button,
@@ -41,13 +40,11 @@ import {
   Typography,
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import BackupIcon from '@mui/icons-material/Backup';
 import DevicesIcon from '@mui/icons-material/Devices';
 import RestoreIcon from '@mui/icons-material/Restore';
 import SaveIcon from '@mui/icons-material/Save';
 import SettingsIcon from '@mui/icons-material/Settings';
 import BusinessIcon from '@mui/icons-material/Business';
-import StorageIcon from '@mui/icons-material/Storage';
 import InfoIcon from '@mui/icons-material/Info';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
@@ -56,7 +53,6 @@ import FolderIcon from '@mui/icons-material/Folder';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import EmailIcon from '@mui/icons-material/Email';
 import SendIcon from '@mui/icons-material/Send';
-import WarningIcon from '@mui/icons-material/Warning';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -74,17 +70,13 @@ import LockResetIcon from '@mui/icons-material/LockReset';
 import TimerIcon from '@mui/icons-material/Timer';
 import { motion } from 'framer-motion';
 import { currencySymbol, formatCurrency } from '../../utils/currency';
-import { format, parseISO, differenceInDays } from 'date-fns';
 import { useLocation } from 'react-router-dom';
 import { gradients, colors, animations } from '../../theme';
+import ConfirmDialog from '../Common/ConfirmDialog';
+import BackupCard from './BackupCard';
+import DiskProtection from './DiskProtection';
 import { useThemeMode } from '../../contexts/ThemeContext';
-import {
-  downloadBackup,
-  getLastBackupDate,
-  readBackupFile,
-  importExportedData,
-  getLastRestoreDate,
-} from '../../services/backup';
+import { downloadBackup, readBackupFile, importExportedData } from '../../services/backup';
 import {
   getDatabasePathAsync,
   isDatabaseAvailable,
@@ -114,15 +106,6 @@ const itemVariants = animations.item;
 // entrance run, so they must animate themselves in. See theme.js.
 const itemOnMount = animations.itemOnMount;
 
-// Backup reminder interval options (in days)
-const REMINDER_OPTIONS = [
-  { value: 0, label: 'Never' },
-  { value: 1, label: 'Daily' },
-  { value: 7, label: 'Weekly' },
-  { value: 14, label: 'Every 2 weeks' },
-  { value: 30, label: 'Monthly' },
-];
-
 function Settings() {
   const fileInputRef = useRef(null);
   const { mode, toggleTheme } = useThemeMode();
@@ -139,10 +122,8 @@ function Settings() {
   const [pendingBackup, setPendingBackup] = useState(null);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
   // The full backup folder someone has chosen, waiting for them to confirm.
-  const [fullRestore, setFullRestore] = useState(null);
   const [message, setMessage] = useState(null);
   const [isRestoring, setIsRestoring] = useState(false);
-  const [backupReminderDays, setBackupReminderDays] = useState(7);
   const [appVersion, setAppVersion] = useState('1.0.0');
   const [dataPath, setDataPath] = useState('');
 
@@ -262,16 +243,6 @@ function Settings() {
     }
   };
 
-  const lastBackup = getLastBackupDate();
-  const lastRestore = getLastRestoreDate();
-
-  // Calculate days since last backup
-  const daysSinceBackup = lastBackup ? differenceInDays(new Date(), parseISO(lastBackup)) : null;
-
-  // Check if backup reminder should be shown
-  const showBackupWarning =
-    backupReminderDays > 0 && (daysSinceBackup === null || daysSinceBackup >= backupReminderDays);
-
   // Get app info on mount
   useEffect(() => {
     // Get database path asynchronously
@@ -309,14 +280,11 @@ function Settings() {
       try {
         const ipc = window.electronAPI?.database;
         if (!ipc) return;
-        const [timeoutVal, reminderVal, recallVal] = await Promise.all([
+        const [timeoutVal, recallVal] = await Promise.all([
           ipc.getSetting('session_timeout_minutes'),
-          ipc.getSetting('backup_reminder_days'),
           ipc.getSetting('default_recall_months'),
         ]);
         if (timeoutVal !== null && timeoutVal !== undefined) setSessionTimeout(Number(timeoutVal));
-        if (reminderVal !== null && reminderVal !== undefined)
-          setBackupReminderDays(Number(reminderVal));
         if (recallVal !== null && recallVal !== undefined) setRecallMonths(Number(recallVal));
       } catch {
         /* keep defaults */
@@ -572,83 +540,12 @@ function Settings() {
     loadProcedures();
   };
 
+  const [deletingProcedure, setDeletingProcedure] = useState(null);
   const handleDeleteProcedure = async (procedure) => {
-    if (window.confirm(`Delete procedure "${procedure.name}"?`)) {
-      await deleteProcedureTemplate(procedure.id);
-      setMessage({ type: 'success', text: 'Procedure deleted' });
-      loadProcedures();
-    }
-  };
-
-  const handleBackupReminderChange = (event) => {
-    const value = Number(event.target.value);
-    setBackupReminderDays(value);
-    window.electronAPI?.database?.setSetting?.('backup_reminder_days', String(value));
-  };
-
-  // Full backup: the database plus the image folders. The JSON export below
-  // covers only eight of the twenty-one tables, so it cannot be the thing
-  // people rely on to not lose records.
-  // Automatic backup schedule
-  const [backupSchedule, setBackupSchedule] = useState({
-    folder: '',
-    enabled: false,
-    everyDays: 1,
-    keep: 7,
-    lastAt: null,
-  });
-
-  useEffect(() => {
-    window.electronAPI
-      ?.getBackupSchedule?.()
-      .then(setBackupSchedule)
-      .catch(() => {});
-  }, []);
-
-  const saveBackupSchedule = async (next) => {
-    setBackupSchedule(next);
-    try {
-      await window.electronAPI?.setBackupSchedule?.(next);
-    } catch (error) {
-      setMessage({ type: 'error', text: 'Could not save the backup schedule: ' + error.message });
-    }
-  };
-
-  const handleChooseBackupFolder = async () => {
-    const result = await window.electronAPI?.chooseBackupFolder?.();
-    if (!result || result.canceled) return;
-    // Choosing a folder is the only setup step, so turn it on at the same time.
-    saveBackupSchedule({ ...backupSchedule, folder: result.path, enabled: true });
-    setMessage({
-      type: 'success',
-      text: `Automatic backups are on. The first one will be taken shortly, into ${result.path}.`,
-    });
-  };
-
-  const handleFullBackup = async () => {
-    if (!window.electronAPI?.backupDatabase) {
-      setMessage({
-        type: 'warning',
-        text: 'Full backup is only available in the desktop app. Use Export Data (JSON) here.',
-      });
-      return;
-    }
-    try {
-      const result = await window.electronAPI.backupDatabase();
-      if (result.canceled) return;
-      if (!result.success) {
-        setMessage({ type: 'error', text: 'Backup failed: ' + (result.error || 'unknown error') });
-        return;
-      }
-      const rows = Object.values(result.tables || {}).reduce((sum, n) => sum + n, 0);
-      setMessage({
-        type: 'success',
-        text: `Backup saved to ${result.path} (${rows} records and ${result.photoFiles || 0} photos).`,
-      });
-      localStorage.setItem('lastBackupDate', new Date().toISOString());
-    } catch (error) {
-      setMessage({ type: 'error', text: 'Backup failed: ' + error.message });
-    }
+    setDeletingProcedure(null);
+    await deleteProcedureTemplate(procedure.id);
+    setMessage({ type: 'success', text: 'Procedure deleted' });
+    loadProcedures();
   };
 
   const handleBackup = async () => {
@@ -656,50 +553,10 @@ function Settings() {
       await downloadBackup();
       setMessage({
         type: 'success',
-        text: 'Data exported. This file leaves out photos, notes, expenses, stock, lab work, payment plans and settings. Use Back Up Everything for a complete copy.',
+        text: 'Data exported. This file leaves out photos, notes, expenses, stock, lab work, payment plans and settings. Use Back up now for a complete copy.',
       });
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to export data: ' + error.message });
-    }
-  };
-
-  const handleChooseFullRestore = async () => {
-    if (!window.electronAPI?.chooseBackupToRestore) {
-      setMessage({
-        type: 'warning',
-        text: 'A full backup can only be restored on the main clinic computer.',
-      });
-      return;
-    }
-    try {
-      const chosen = await window.electronAPI.chooseBackupToRestore();
-      if (chosen.canceled) return;
-      if (!chosen.success) {
-        setMessage({ type: 'error', text: chosen.error });
-        return;
-      }
-      setFullRestore(chosen);
-    } catch (error) {
-      setMessage({ type: 'error', text: 'Could not open that backup: ' + error.message });
-    }
-  };
-
-  const handleFullRestoreConfirm = async () => {
-    setIsRestoring(true);
-    try {
-      const result = await window.electronAPI.restoreChosenBackup();
-      if (!result.success) {
-        setMessage({ type: 'error', text: 'Restore failed: ' + result.error });
-        return;
-      }
-      localStorage.setItem('lastRestoreDate', new Date().toISOString());
-      // Every screen is holding the old records. Start again from sign-in.
-      window.location.reload();
-    } catch (error) {
-      setMessage({ type: 'error', text: 'Restore failed: ' + error.message });
-    } finally {
-      setIsRestoring(false);
-      setFullRestore(null);
     }
   };
 
@@ -889,26 +746,6 @@ function Settings() {
             {/* General Settings Tab */}
             {activeTab === 0 && (
               <>
-                {/* Backup Warning Alert */}
-                {showBackupWarning && (
-                  <motion.div {...itemOnMount}>
-                    <Alert
-                      severity="warning"
-                      icon={<WarningIcon />}
-                      action={
-                        <Button color="inherit" size="small" onClick={handleBackup}>
-                          Backup Now
-                        </Button>
-                      }
-                      sx={{ mb: 3, borderRadius: 2 }}
-                    >
-                      {daysSinceBackup === null
-                        ? "You haven't created a backup yet. It's recommended to backup your data regularly."
-                        : `It's been ${daysSinceBackup} day${daysSinceBackup !== 1 ? 's' : ''} since your last backup.`}
-                    </Alert>
-                  </motion.div>
-                )}
-
                 {message && (
                   <motion.div {...itemOnMount}>
                     <Alert
@@ -1057,232 +894,20 @@ function Settings() {
                     </motion.div>
                   </Grid>
 
-                  {/* Data Backup */}
                   <Grid size={{ xs: 12, md: 6 }}>
-                    <motion.div
-                      {...itemOnMount}
-                      // Let the card fill its grid cell, so a shorter card in a row does
-                      // not leave a gap beneath it.
-                      style={{ height: '100%' }}
-                    >
-                      <Card sx={{ borderRadius: 3, height: '100%' }}>
-                        <CardContent sx={{ p: 0 }}>
-                          <Box sx={{ p: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                            <Stack direction="row" spacing={1.5} alignItems="center">
-                              <Box
-                                sx={{
-                                  width: 36,
-                                  height: 36,
-                                  borderRadius: 2,
-                                  background: 'transparent',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                }}
-                              >
-                                <StorageIcon sx={{ color: '#5B616E', fontSize: 18 }} />
-                              </Box>
-                              <Box>
-                                <Typography variant="subtitle1" fontWeight={700}>
-                                  Data Backup
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary">
-                                  Export and restore your data
-                                </Typography>
-                              </Box>
-                            </Stack>
-                          </Box>
-
-                          <Box sx={{ p: 2.5 }}>
-                            <Stack spacing={1.5} sx={{ mb: 2 }}>
-                              {lastBackup && (
-                                <Alert
-                                  severity="info"
-                                  sx={{ borderRadius: 2, py: 0.5 }}
-                                  icon={false}
-                                >
-                                  <Typography variant="body2">
-                                    <strong>Last backup:</strong>{' '}
-                                    {format(parseISO(lastBackup), 'MMM d, yyyy h:mm a')}
-                                  </Typography>
-                                </Alert>
-                              )}
-                              {lastRestore && (
-                                <Alert
-                                  severity="success"
-                                  sx={{ borderRadius: 2, py: 0.5 }}
-                                  icon={false}
-                                >
-                                  <Typography variant="body2">
-                                    <strong>Last restore:</strong>{' '}
-                                    {format(parseISO(lastRestore), 'MMM d, yyyy h:mm a')}
-                                  </Typography>
-                                </Alert>
-                              )}
-                            </Stack>
-
-                            <Stack spacing={2}>
-                              <Button
-                                variant="contained"
-                                startIcon={<BackupIcon />}
-                                onClick={handleFullBackup}
-                                fullWidth
-                                sx={{
-                                  background: gradients.secondary,
-                                  '&:hover': { background: gradients.secondary },
-                                }}
-                              >
-                                Back Up Everything
-                              </Button>
-                              <Button
-                                variant="outlined"
-                                startIcon={<RestoreIcon />}
-                                onClick={handleChooseFullRestore}
-                                fullWidth
-                              >
-                                Restore a Full Backup
-                              </Button>
-                              <Divider sx={{ my: 1 }} />
-
-                              <Box>
-                                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
-                                  Automatic backups
-                                </Typography>
-                                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                                  {backupSchedule.folder
-                                    ? `Saving to ${backupSchedule.folder}`
-                                    : 'Choose a folder and DentCare will back itself up without being asked. A USB stick or a synced folder works well.'}
-                                </Typography>
-
-                                <Stack spacing={2}>
-                                  <Button
-                                    variant="outlined"
-                                    onClick={handleChooseBackupFolder}
-                                    fullWidth
-                                  >
-                                    {backupSchedule.folder
-                                      ? 'Change Folder'
-                                      : 'Choose Backup Folder'}
-                                  </Button>
-
-                                  {backupSchedule.folder && (
-                                    <>
-                                      <FormControlLabel
-                                        control={
-                                          <Switch
-                                            checked={backupSchedule.enabled}
-                                            onChange={(e) =>
-                                              saveBackupSchedule({
-                                                ...backupSchedule,
-                                                enabled: e.target.checked,
-                                              })
-                                            }
-                                          />
-                                        }
-                                        label="Back up automatically"
-                                      />
-                                      <TextField
-                                        label="How often"
-                                        value={backupSchedule.everyDays}
-                                        onChange={(e) =>
-                                          saveBackupSchedule({
-                                            ...backupSchedule,
-                                            everyDays: Number(e.target.value),
-                                          })
-                                        }
-                                        select
-                                        SelectProps={{ native: true }}
-                                        size="small"
-                                        fullWidth
-                                      >
-                                        <option value={1}>Every day</option>
-                                        <option value={3}>Every 3 days</option>
-                                        <option value={7}>Every week</option>
-                                      </TextField>
-                                      <TextField
-                                        label="Backups to keep"
-                                        value={backupSchedule.keep}
-                                        onChange={(e) =>
-                                          saveBackupSchedule({
-                                            ...backupSchedule,
-                                            keep: Number(e.target.value),
-                                          })
-                                        }
-                                        select
-                                        SelectProps={{ native: true }}
-                                        size="small"
-                                        fullWidth
-                                        helperText="Older ones are deleted so the disk cannot fill up"
-                                      >
-                                        <option value={3}>Keep the last 3</option>
-                                        <option value={7}>Keep the last 7</option>
-                                        <option value={14}>Keep the last 14</option>
-                                        <option value={30}>Keep the last 30</option>
-                                      </TextField>
-                                      <Typography variant="caption" color="text.secondary">
-                                        {backupSchedule.lastAt
-                                          ? `Last automatic backup: ${new Date(backupSchedule.lastAt).toLocaleString()}`
-                                          : 'No automatic backup taken yet.'}
-                                      </Typography>
-                                    </>
-                                  )}
-                                </Stack>
-                              </Box>
-
-                              <Divider sx={{ '&::before, &::after': { borderColor: 'divider' } }}>
-                                <Typography variant="caption" color="text.secondary">
-                                  Partial copy, for moving records
-                                </Typography>
-                              </Divider>
-
-                              <Button variant="text" onClick={handleBackup} fullWidth>
-                                Export Data (JSON)
-                              </Button>
-
-                              <Button variant="text" onClick={handleRestoreClick} fullWidth>
-                                Import Data File (JSON)
-                              </Button>
-                              <input
-                                ref={fileInputRef}
-                                type="file"
-                                accept=".json"
-                                hidden
-                                onChange={handleFileSelect}
-                              />
-
-                              <Divider sx={{ my: 2 }} />
-
-                              {/* Backup Reminder Setting */}
-                              <Stack direction="row" spacing={2} alignItems="center">
-                                <NotificationsIcon sx={{ color: 'text.secondary', fontSize: 20 }} />
-                                <FormControl size="small" sx={{ minWidth: 160 }}>
-                                  <InputLabel>Remind me</InputLabel>
-                                  <Select
-                                    value={backupReminderDays}
-                                    label="Remind me"
-                                    onChange={handleBackupReminderChange}
-                                  >
-                                    {REMINDER_OPTIONS.map((option) => (
-                                      <MenuItem key={option.value} value={option.value}>
-                                        {option.label}
-                                      </MenuItem>
-                                    ))}
-                                  </Select>
-                                </FormControl>
-                              </Stack>
-
-                              <Typography
-                                variant="caption"
-                                color="text.secondary"
-                                sx={{ lineHeight: 1.5, mt: 2, display: 'block' }}
-                              >
-                                Backup includes all patients, appointments, billing records,
-                                treatment plans, prescriptions, and dental charts.
-                              </Typography>
-                            </Stack>
-                          </Box>
-                        </CardContent>
-                      </Card>
+                    <motion.div {...itemOnMount}>
+                      <BackupCard
+                        onMessage={setMessage}
+                        onExport={handleBackup}
+                        onImport={handleRestoreClick}
+                      />
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".json"
+                        hidden
+                        onChange={handleFileSelect}
+                      />
                     </motion.div>
                   </Grid>
 
@@ -1927,7 +1552,7 @@ function Settings() {
                                         aria-label="Delete procedure"
                                         size="small"
                                         color="error"
-                                        onClick={() => handleDeleteProcedure(proc)}
+                                        onClick={() => setDeletingProcedure(proc)}
                                       >
                                         <DeleteIcon fontSize="small" />
                                       </IconButton>
@@ -2207,6 +1832,7 @@ function Settings() {
             {activeTab === 6 && (
               <motion.div {...itemOnMount}>
                 <Stack spacing={3}>
+                  <DiskProtection />
                   {/* Session Timeout */}
                   <Paper sx={{ p: 3, borderRadius: 2 }}>
                     <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2 }}>
@@ -2500,53 +2126,15 @@ function Settings() {
           </Button>
         </DialogActions>
       </Dialog>
-      {/* Full restore: replaces everything, so say what goes and what comes back */}
-      <Dialog
-        open={Boolean(fullRestore)}
-        onClose={() => !isRestoring && setFullRestore(null)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>Restore this backup?</DialogTitle>
-        <DialogContent>
-          {fullRestore && (
-            <>
-              <Typography sx={{ mb: 2 }}>
-                Backup from{' '}
-                <strong>{format(parseISO(fullRestore.createdAt), 'd MMMM yyyy, h:mm a')}</strong>:{' '}
-                {fullRestore.patients} patients, {fullRestore.appointments} appointments,{' '}
-                {fullRestore.billing} charges, {fullRestore.payments} payments and{' '}
-                {fullRestore.photoFiles} photos.
-              </Typography>
-              <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
-                Everything in DentCare now will be replaced, including anything added since this
-                backup. A copy of the current data is saved first. Everyone will need to sign in
-                again, with the passwords from the backup.
-              </Alert>
-              {fullRestore.photoFiles < fullRestore.photos && (
-                <Alert severity="error" sx={{ borderRadius: 2 }}>
-                  This backup is missing {fullRestore.photos - fullRestore.photoFiles} of its{' '}
-                  {fullRestore.photos} photos. Backups made before version 1.5.1 did not include
-                  them.
-                </Alert>
-              )}
-            </>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 0 }}>
-          <Button onClick={() => setFullRestore(null)} disabled={isRestoring}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={handleFullRestoreConfirm}
-            disabled={isRestoring}
-          >
-            {isRestoring ? 'Restoring...' : 'Replace and Restore'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(deletingProcedure)}
+        onClose={() => setDeletingProcedure(null)}
+        onConfirm={() => handleDeleteProcedure(deletingProcedure)}
+        title={`Delete ${deletingProcedure?.name || 'this procedure'}?`}
+        message="It is taken off the price list. Charges already made stay as they are."
+        confirmText="Delete"
+        variant="danger"
+      />
       {/* Import Confirmation Dialog */}
       <Dialog open={restoreDialogOpen} onClose={handleRestoreCancel} maxWidth="sm" fullWidth>
         <DialogTitle>

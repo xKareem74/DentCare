@@ -38,6 +38,7 @@ import { COMPLETED_CROWN_DEFS } from '../../data/toothPatterns';
 import Tooth, { toothState, toothOpacity, highlightPath } from '../Common/Tooth';
 
 // Condition SVG icons (imported as raw SVG strings via asset/source)
+import ConfirmDialog from '../Common/ConfirmDialog';
 import healthySvg from '../../assets/conditions/healthy.svg';
 import fillingSvg from '../../assets/conditions/filling.svg';
 import crownSvg from '../../assets/conditions/crown.svg';
@@ -1010,14 +1011,14 @@ function DentalChart({ patientId, patient }) {
   }, [teethData, patientId]);
 
   // ---- Reset ----
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const handleReset = useCallback(() => {
-    if (window.confirm('Reset entire chart? This cannot be undone.')) {
-      saveHistory();
-      setTeethData({});
-      setSelectedTooth(null);
-      setHasChanges(true);
-      setSnackbar({ open: true, message: 'Chart reset', severity: 'info' });
-    }
+    setConfirmingReset(false);
+    saveHistory();
+    setTeethData({});
+    setSelectedTooth(null);
+    setHasChanges(true);
+    setSnackbar({ open: true, message: 'Chart reset', severity: 'info' });
   }, [saveHistory]);
 
   // ---- Hover handlers (debounced tooltip, ref for position) ----
@@ -1231,7 +1232,11 @@ function DentalChart({ patientId, patient }) {
             </IconButton>
           </Tooltip>
           <Tooltip title="Reset">
-            <IconButton size="small" onClick={handleReset} sx={{ color: 'error.main' }}>
+            <IconButton
+              size="small"
+              onClick={() => setConfirmingReset(true)}
+              sx={{ color: 'error.main' }}
+            >
               <RestartAltIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -1473,6 +1478,17 @@ function DentalChart({ patientId, patient }) {
           setPendingBridgeTooth(null);
         }}
         onSelect={handleBridgeRoleSelect}
+      />
+
+      <ConfirmDialog
+        open={confirmingReset}
+        onClose={() => setConfirmingReset(false)}
+        onConfirm={handleReset}
+        title="Clear the whole chart?"
+        message="Every mark on every tooth is removed."
+        confirmText="Clear chart"
+        cancelText="Keep it"
+        variant="danger"
       />
 
       {/* Snackbar */}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { clickable } from '../../utils/clickable';
+import { detailsLine } from '../../utils/clinicDetails';
 import { downloadCsv } from '../../utils/csv';
 import { usePatientTags } from '../../hooks/usePatientTags';
 import {
@@ -209,9 +210,9 @@ function PatientList() {
   const handleAddAppointment = (patient) => setBookFor({ patient_id: patient.id });
 
   const handlePrintSummary = (patient) => {
-    const clinicName = clinicInfo.name || 'DentCare Clinic';
-    const clinicAddress = clinicInfo.address || '123 Dental Street';
-    const clinicPhone = clinicInfo.phone || '(555) 123-4567';
+    const clinicName = clinicInfo.name || 'Dental Clinic';
+    const clinicAddress = clinicInfo.address || '';
+    const clinicPhone = clinicInfo.phone || '';
 
     const printContent = `
       <!DOCTYPE html>
@@ -239,7 +240,7 @@ function PatientList() {
         <body>
           <div class="header">
             <h1>${clinicName}</h1>
-            <p>${clinicAddress} • ${clinicPhone}</p>
+            <p>${detailsLine(clinicAddress, clinicPhone)}</p>
           </div>
           
           <div class="patient-name">${patient.first_name} ${patient.last_name}</div>

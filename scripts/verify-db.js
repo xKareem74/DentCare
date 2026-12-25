@@ -3204,6 +3204,39 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
     db.deleteDentistPayout(payout);
     check('undoing it undoes both', [of('2033-01', share).owed, spent()].join(), '240,0');
 
+    // Lab costs come off before the percentage, in the month the case went out.
+    db.setDentistPay({ provider_id: share, from_month: '2034-01', pay_type: 'percent', rate: 40 });
+    const owedBefore = of('2034-01', share).earlier;
+    check('earlier months are carried forward', owedBefore, 330);
+    const job = db.addLabRequest({ patient_id: pat, request_type: 'Crown', cost: 200, sent_date: '2034-01-05', provider_id: share });
+    check('a lab bill before the patient pays', of('2034-01', share).earned, -80);
+    const crown = db.addBillingItem(pat, { description: 'Lab crown', amount: 1000, service_date: '2034-02-01', provider_id: share });
+    db.recordPayment(crown, { amount: 1000, paid_at: '2034-02-03' });
+    const feb = of('2034-02', share);
+    check('  ...is set against the next month', [feb.earlier, feb.earned, feb.owed], [250, 400, 650]);
+    check('  ...so in all it is 40% of what is left', feb.owed - owedBefore, 0.4 * (1000 - 200));
+    check('a salary is not touched by lab costs', of('2034-01', fixed).lab, 0);
+    db.updateLabRequest(job, { ...db.getLabRequestById(job), provider_id: undefined, cost: 100 });
+    check('editing a request keeps its dentist', of('2034-01', share).earned, -40);
+    db.setLabRequestDentist(job, null);
+    check('a lab bill with no dentist is asked about',
+      db.getDentistPayReport('2034-01').unassigned.map((r) => r.lab_request_id).join(), String(job));
+    const all = db.addDentistPayout({ provider_id: share, month: '2034-02', amount: of('2034-02', share).owed });
+    check('paying it all settles the old months too',
+      [of('2034-02', share).owed, of('2034-01', share).owed, of('2033-02', share).owed], [0, 0, 0]);
+    db.deleteDentistPayout(all);
+
+    const thisMonth = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7);
+    const later = `${Number(thisMonth.slice(0, 4)) + 1}-06`;
+    const leaver = db.addProvider({ name: 'Dr Leaver' });
+    db.setDentistPay({ provider_id: leaver, from_month: thisMonth, pay_type: 'salary', rate: 1000 });
+    db.updateProvider(leaver, { is_active: 0 });
+    check('a salary still owed shows after they leave', of(thisMonth, leaver).owed, 1000);
+    check('  ...and stops growing', of(later, leaver).owed, 1000);
+    check('  ...and they cannot be deleted', /still owed/.test(attempt(() => db.deleteProvider(leaver))), true);
+    db.updateProvider(leaver, { is_active: 1 });
+    check('turned off by mistake, it carries on', of(later, leaver).owed > 1000, true);
+
     visit('2033-03-01', '10:00', share);
     visit('2033-03-01', '11:00', fixed);
     const unsure = db.addBillingItem(pat, {

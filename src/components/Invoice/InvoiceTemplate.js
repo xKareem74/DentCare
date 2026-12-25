@@ -1,16 +1,10 @@
 import { printHtml, escapeHtml } from '../../utils/printHtml';
 import { documentName, patientFullName } from '../../utils/documentName';
 import { currencySymbol } from '../../utils/currency';
+import { detailsLine, realClinicDetails } from '../../utils/clinicDetails';
 import { issueDocumentNumberAsync } from '../../services/database';
 import { invoiceTotals, netAmount } from '../../../public/billing-math';
 import { format, parseISO, isValid } from 'date-fns';
-
-const defaultClinicInfo = {
-  name: 'DentCare Clinic',
-  address: '123 Main Street',
-  phone: '555-0100',
-  email: 'info@dentcare.com',
-};
 
 const money = (value) => `${currencySymbol()}${parseFloat(value || 0).toFixed(2)}`;
 
@@ -49,7 +43,7 @@ export const generateInvoiceHTML = (
   invoiceNumber = null,
   clinicInfo = null
 ) => {
-  const clinic = { ...defaultClinicInfo, ...clinicInfo };
+  const clinic = realClinicDetails(clinicInfo);
   const today = format(new Date(), 'd MMMM yyyy');
   // No fallback number. A made-up one was worse than none: it looked like a
   // reference the clinic could look up, and it could not.
@@ -248,10 +242,10 @@ export const generateInvoiceHTML = (
     <body>
       <div class="header">
         <div class="clinic-info">
-          <h1>${escapeHtml(clinic.name)}</h1>
-          <p>${escapeHtml(clinic.address)}</p>
-          <p>Phone: ${escapeHtml(clinic.phone)}</p>
-          <p>Email: ${escapeHtml(clinic.email)}</p>
+          <h1>${escapeHtml(clinic.name || 'Dental Clinic')}</h1>
+          ${clinic.address ? `<p>${escapeHtml(clinic.address)}</p>` : ''}
+          ${clinic.phone ? `<p>Phone: ${escapeHtml(clinic.phone)}</p>` : ''}
+          ${clinic.email ? `<p>Email: ${escapeHtml(clinic.email)}</p>` : ''}
         </div>
         <div class="invoice-info">
           <h2>INVOICE</h2>
@@ -322,12 +316,12 @@ export const generateInvoiceHTML = (
             ? 'Please make payment at your next visit or contact us for payment options.'
             : 'This invoice is settled in full. No payment is due.'
         }</p>
-        <p>Thank you for choosing ${escapeHtml(clinic.name)}!</p>
+        <p>Thank you for choosing ${escapeHtml(clinic.name || 'us')}!</p>
       </div>
 
       <div class="footer">
         <p>This invoice was generated on ${today}</p>
-        <p>${escapeHtml(clinic.name)} • ${escapeHtml(clinic.phone)} • ${escapeHtml(clinic.email)}</p>
+        <p>${escapeHtml(detailsLine(clinic.name, clinic.phone, clinic.email))}</p>
       </div>
     </body>
     </html>

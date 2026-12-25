@@ -2,13 +2,14 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { getClinicInfoAsync, setClinicInfoAsync } from '../services/database';
 import { setCurrencySymbol, DEFAULT_CURRENCY_SYMBOL } from '../utils/currency';
 import { DEFAULT_HOURS } from '../utils/clinicHours';
+import { realClinicDetails } from '../utils/clinicDetails';
 
 const defaultClinicInfo = {
-  name: 'DentCare Clinic',
+  name: '',
   doctorName: '',
-  address: '123 Main Street',
-  phone: '555-0100',
-  email: 'info@dentcare.com',
+  address: '',
+  phone: '',
+  email: '',
   // Digits only, no plus. Turns a locally-stored patient number into the
   // international form a wa.me link needs.
   countryCode: '',
@@ -32,7 +33,7 @@ export function ClinicInfoProvider({ children }) {
   const loadClinicInfo = useCallback(async () => {
     try {
       const info = await getClinicInfoAsync();
-      const merged = { ...defaultClinicInfo, ...(info || {}) };
+      const merged = realClinicDetails({ ...defaultClinicInfo, ...(info || {}) });
       if (info) setClinicInfo(merged);
       // Push into the currency module, which print templates and plain
       // functions read without going through React.

@@ -23,6 +23,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import BlockIcon from '@mui/icons-material/Block';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -297,9 +298,9 @@ function SortableStepItem({
               </Tooltip>
             )}
             {step.status !== 'cancelled' && step.status !== 'completed' && (
-              <Tooltip title="Cancel">
-                <IconButton size="small" onClick={onCancel} sx={{ color: 'error.dark' }}>
-                  <DeleteIcon fontSize="small" />
+              <Tooltip title="Cancel this treatment">
+                <IconButton size="small" onClick={onCancel}>
+                  <BlockIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
             )}

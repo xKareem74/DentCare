@@ -31,6 +31,7 @@ import {
 import { useDataSync } from '../../hooks/useDataSync';
 import PageBar from '../Layout/PageBar';
 import WaitingRoom from '../WaitingRoom/WaitingRoom';
+import BackupNotice from './BackupNotice';
 import SetupChecklist from './SetupChecklist';
 import FinishVisitDialog from '../Common/FinishVisitDialog';
 import ConfirmDialog from '../Common/ConfirmDialog';
@@ -261,6 +262,7 @@ function Dashboard() {
       {/* On a new install there is nothing to show below, and this says why and
           what to do about it. Removes itself once the clinic is set up. */}
       <SetupChecklist />
+      <BackupNotice />
 
       <Box
         sx={{

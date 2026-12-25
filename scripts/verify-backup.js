@@ -82,7 +82,7 @@ const jsonExport = () => ({
   console.log('\n--- a backup holds everything ---');
   const taken = await backup(home);
   check('the photo is in the backup', taken.photoFiles, 1);
-  const seen = backups.inspectBackup({ db, userDataPath: home, folder: taken.path, appVersion: '1.5.1' });
+  const seen = await backups.inspectBackup({ db, userDataPath: home, folder: taken.path, appVersion: '1.5.1' });
   check('looking inside reports the contents', [seen.patients, seen.billing, seen.photos, seen.photoFiles], [1, 2, 1, 1]);
   check('looking inside leaves nothing behind', inData(home, 'restore-staging'), false);
 
@@ -142,6 +142,54 @@ const jsonExport = () => ({
   check('photo paths follow the new computer', image.file_path.startsWith(path.join(other, 'data')));
   check('the photo opens there', Boolean(db.getPatientImageData(image.id)));
   check('its own backup folder is kept', db.getSetting('auto_backup_folder'), 'D:\\Backups');
+
+  console.log('\n--- locked with a password ---');
+  {
+    const crypto = require('../public/backup-crypto.js');
+    const lock = await crypto.makeKey('Nile river 42');
+    const everyFile = (dir) =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? everyFile(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+    const locked = await backups.writeBackup({ db, userDataPath: other, destination: store, appVersion: '1.8.1', lock });
+    const files = everyFile(locked.path);
+    const all = Buffer.concat(files.map((f) => fs.readFileSync(f)));
+    check('no name, table or photo can be read in it',
+      ['منى', 'SQLite format', 'patients', 'xray', 'PNG'].filter((s) => all.includes(Buffer.from(s))), []);
+    check('nor told from the file names', files.some((f) => /xray|\.png|\.db$/.test(f)), false);
+    const readable = () => ['backup-work', 'restore-open', 'restore-staging'].filter((d) => inData(other, d));
+    check('no readable copy is left on this computer', readable(), []);
+    const look = (more, folder = locked.path) =>
+      backups.inspectBackup({ db, userDataPath: other, folder, appVersion: '1.8.1', ...more });
+    check('it asks for the password', /needs its password/.test(await attempt(() => look({}))));
+    check('a wrong one is refused', /not the password/.test(await attempt(() => look({ password: 'nile river 42' }))));
+    const inside = await look({ password: 'Nile river 42' });
+    check('the right one opens it', [inside.patients, inside.photoFiles], [1, 1]);
+    check('this computer does not need to ask', (await look({ lock })).patients, 1);
+    check('nothing readable is left after looking', readable(), []);
+
+    const altered = path.join(store, 'altered');
+    fs.cpSync(locked.path, altered, { recursive: true });
+    const target = path.join(altered, 'database.enc');
+    const bytes = fs.readFileSync(target);
+    bytes[Math.floor(bytes.length / 2)] ^= 1;
+    fs.writeFileSync(target, bytes);
+    check('one changed bit is noticed', /damaged/.test(await attempt(() => look({ lock }, altered))));
+    fs.rmSync(path.join(altered, 'photos'), { recursive: true });
+    fs.copyFileSync(path.join(locked.path, 'database.enc'), target);
+    db.addPatient({ first_name: 'After', last_name: 'Backup' });
+    check('a missing photo stops the restore', /damaged/.test(
+      await attempt(() => backups.restoreBackup({ db, userDataPath: other, folder: altered, appVersion: '1.8.1', lock }))));
+    check('and changes nothing', names(), ['After', 'منى']);
+
+    await backups.restoreBackup({ db, userDataPath: other, folder: locked.path, appVersion: '1.8.1', password: 'Nile river 42' });
+    check('it restores', [names(), money()], [['منى'], before]);
+    check('and the photo opens', Boolean(db.getPatientImageData(db.getPatientImages(mona)[0].id)));
+    check('nothing readable is left after restoring', readable(), []);
+
+    fs.mkdirSync(path.join(other, 'data', 'restore-open'));
+    backups.recoverInterruptedRestore(other);
+    check('a power cut leaves nothing readable either', readable(), []);
+  }
 
   console.log('\n--- importing a JSON export ---');
   db.closeDatabase();

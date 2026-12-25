@@ -28,10 +28,7 @@ import {
   setSettingAsync,
 } from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
-
-// The values that ship in the code. A clinic still carrying one of these has
-// not been through Settings, whatever else is filled in.
-const PLACEHOLDERS = ['DentCare Clinic', '123 Main Street', '555-0100', 'info@dentcare.com'];
+import { realClinicDetails } from '../../utils/clinicDetails';
 
 const DISMISSED_KEY = 'setup_checklist_dismissed';
 
@@ -70,10 +67,9 @@ function SetupChecklist() {
 
   if (!counts || dismissed) return null;
 
-  const clinicNamed =
-    Boolean(clinicInfo?.name) &&
-    !PLACEHOLDERS.includes(clinicInfo.name) &&
-    !PLACEHOLDERS.includes(clinicInfo.address);
+  // Both, because both go on every invoice.
+  const { name, address } = realClinicDetails(clinicInfo);
+  const clinicNamed = Boolean(name && address);
 
   const steps = [
     {

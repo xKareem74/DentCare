@@ -1,4 +1,4 @@
-import { validateBackup, getLastBackupDate, getLastRestoreDate } from '../backup';
+import { validateBackup } from '../backup';
 
 describe('backup service', () => {
   beforeEach(() => {
@@ -72,32 +72,6 @@ describe('backup service', () => {
         prescriptions: 0,
         procedureTemplates: 1,
       });
-    });
-  });
-
-  describe('getLastBackupDate', () => {
-    it('should return null when no backup date is stored', () => {
-      expect(getLastBackupDate()).toBeNull();
-    });
-
-    it('should return stored backup date', () => {
-      const date = '2024-01-15T10:30:00.000Z';
-      localStorage.setItem('lastBackupDate', date);
-
-      expect(getLastBackupDate()).toBe(date);
-    });
-  });
-
-  describe('getLastRestoreDate', () => {
-    it('should return null when no restore date is stored', () => {
-      expect(getLastRestoreDate()).toBeNull();
-    });
-
-    it('should return stored restore date', () => {
-      const date = '2024-01-15T10:30:00.000Z';
-      localStorage.setItem('lastRestoreDate', date);
-
-      expect(getLastRestoreDate()).toBe(date);
     });
   });
 });

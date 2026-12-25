@@ -33,6 +33,7 @@ import PrescriptionEditor from '../PrescriptionEditor/PrescriptionEditor';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import { downloadPDF, shareToWhatsApp } from '../../utils/pdfUtils';
+import { detailsLine } from '../../utils/clinicDetails';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { pdfFileName } from '../../utils/documentName';
 
@@ -203,10 +204,10 @@ function Prescriptions({ patientId, patientName, patient }) {
   // Print multiple prescriptions
   const handlePrintMultiple = (prescriptionsToPrint) => {
     const previousFocus = document.activeElement;
-    const clinicName = clinicInfo.name || 'DentCare Clinic';
+    const clinicName = clinicInfo.name || 'Dental Clinic';
     const doctorName = clinicInfo.doctorName || '';
-    const clinicAddress = clinicInfo.address || '123 Dental Street';
-    const clinicPhone = clinicInfo.phone || '(555) 123-4567';
+    const clinicAddress = clinicInfo.address || '';
+    const clinicPhone = clinicInfo.phone || '';
 
     const prescriptionsHtml = prescriptionsToPrint
       .map(
@@ -334,7 +335,7 @@ function Prescriptions({ patientId, patientName, patient }) {
             <div>
               <h1>${clinicName}</h1>
               ${doctorName ? `<div class="doctor-name">${doctorName}</div>` : ''}
-              <p>${clinicAddress} • ${clinicPhone}</p>
+              <p>${detailsLine(clinicAddress, clinicPhone)}</p>
             </div>
             <div class="header-right">
               <strong>PRESCRIPTION</strong><br>
@@ -354,8 +355,8 @@ function Prescriptions({ patientId, patientName, patient }) {
               ${doctorName || 'Prescriber Signature'}
             </div>
             <div class="footer-note">
-              Valid for 30 days from issue date.<br>
-              Contact: ${clinicPhone}
+              Valid for 30 days from issue date.
+              ${clinicPhone ? `<br>Contact: ${clinicPhone}` : ''}
             </div>
           </div>
         </body>
@@ -393,10 +394,10 @@ function Prescriptions({ patientId, patientName, patient }) {
 
   // Generate prescription HTML for PDF
   const generatePrescriptionHTML = (prescriptionsToPrint) => {
-    const clinicName = clinicInfo.name || 'DentCare Clinic';
+    const clinicName = clinicInfo.name || 'Dental Clinic';
     const doctorName = clinicInfo.doctorName || '';
-    const clinicAddress = clinicInfo.address || '123 Dental Street';
-    const clinicPhone = clinicInfo.phone || '(555) 123-4567';
+    const clinicAddress = clinicInfo.address || '';
+    const clinicPhone = clinicInfo.phone || '';
 
     const prescriptionsHtml = prescriptionsToPrint
       .map(
@@ -512,7 +513,7 @@ function Prescriptions({ patientId, patientName, patient }) {
             <div>
               <h1>${clinicName}</h1>
               ${doctorName ? `<div class="doctor-name">${doctorName}</div>` : ''}
-              <p>${clinicAddress} • ${clinicPhone}</p>
+              <p>${detailsLine(clinicAddress, clinicPhone)}</p>
             </div>
             <div style="text-align: right;">
               <strong>PRESCRIPTION</strong><br>

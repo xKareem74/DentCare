@@ -17,16 +17,10 @@
 import { printHtml, escapeHtml } from '../../utils/printHtml';
 import { documentName, patientFullName } from '../../utils/documentName';
 import { currencySymbol } from '../../utils/currency';
+import { detailsLine, realClinicDetails } from '../../utils/clinicDetails';
 import { issueDocumentNumberAsync } from '../../services/database';
 import { outstanding, netAmount } from '../../../public/billing-math';
 import { format, parseISO, isValid } from 'date-fns';
-
-const defaultClinicInfo = {
-  name: 'DentCare Clinic',
-  address: '123 Main Street',
-  phone: '555-0100',
-  email: 'info@dentcare.com',
-};
 
 const money = (value) => `${currencySymbol()}${parseFloat(value || 0).toFixed(2)}`;
 
@@ -76,7 +70,7 @@ export const generateReceiptHTML = (
   receiptNumber = null,
   clinicInfo = null
 ) => {
-  const clinic = { ...defaultClinicInfo, ...clinicInfo };
+  const clinic = realClinicDetails(clinicInfo);
   const isRefund = payment?.kind === 'refund';
   const amount = parseFloat(payment?.amount || 0);
 
@@ -190,10 +184,10 @@ export const generateReceiptHTML = (
     <body>
       <div class="header">
         <div class="clinic-info">
-          <h1>${escapeHtml(clinic.name)}</h1>
-          <p>${escapeHtml(clinic.address)}</p>
-          <p>Phone: ${escapeHtml(clinic.phone)}</p>
-          <p>Email: ${escapeHtml(clinic.email)}</p>
+          <h1>${escapeHtml(clinic.name || 'Dental Clinic')}</h1>
+          ${clinic.address ? `<p>${escapeHtml(clinic.address)}</p>` : ''}
+          ${clinic.phone ? `<p>Phone: ${escapeHtml(clinic.phone)}</p>` : ''}
+          ${clinic.email ? `<p>Email: ${escapeHtml(clinic.email)}</p>` : ''}
         </div>
         <div class="receipt-info">
           <h2>${title}</h2>
@@ -229,7 +223,7 @@ export const generateReceiptHTML = (
 
       <div class="footer">
         <p>Thank you.</p>
-        <p>${escapeHtml(clinic.name)} • ${escapeHtml(clinic.phone)} • ${escapeHtml(clinic.email)}</p>
+        <p>${escapeHtml(detailsLine(clinic.name, clinic.phone, clinic.email))}</p>
       </div>
     </body>
     </html>

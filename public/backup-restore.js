@@ -5,9 +5,12 @@
  * against real files. Nothing here talks to a window or a dialog.
  *
  * A backup is a folder: database.db, patients/ (the photos) and manifest.json.
+ * With a backup password it is database.enc, index.enc (which photo is which),
+ * photos/1.enc and so on, and a manifest that says only when it was made.
  */
 const fs = require('fs');
 const path = require('path');
+const { makeKey, keyCheck, lockFile, unlockFile } = require('./backup-crypto.js');
 
 const DB_FILE = 'database.db';
 const PHOTO_DIR = 'patients';
@@ -25,13 +28,70 @@ function countFiles(dir) {
     .reduce((n, e) => n + (e.isDirectory() ? countFiles(path.join(dir, e.name)) : 1), 0);
 }
 
+function listFiles(dir, prefix = '') {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const name = prefix ? `${prefix}/${e.name}` : e.name;
+    return e.isDirectory() ? listFiles(path.join(dir, e.name), name) : [name];
+  });
+}
+
 const remove = (target) => fs.rmSync(target, { recursive: true, force: true });
 
-async function writeBackup({ db, userDataPath, destination, appVersion }) {
+/** Everything a plain backup holds, unreadable without the password. */
+async function writeLocked({ db, userDataPath, target, appVersion, lock }) {
+  // The readable copy is made on this computer and never on the USB stick,
+  // where even a deleted file can be brought back.
+  const work = path.join(dataDir(userDataPath), 'backup-work');
+  remove(work);
+  fs.mkdirSync(work, { recursive: true });
+  try {
+    const plainDb = path.join(work, DB_FILE);
+    await db.backupDatabaseTo(plainDb);
+    await lockFile(plainDb, path.join(target, 'database.enc'), lock.key, 'database');
+
+    const photoRoot = path.join(dataDir(userDataPath), PHOTO_DIR);
+    const photos = listFiles(photoRoot);
+    for (const [i, name] of photos.entries()) {
+      await lockFile(
+        path.join(photoRoot, ...name.split('/')),
+        path.join(target, 'photos', `${i + 1}.enc`),
+        lock.key,
+        `photo:${name}`
+      );
+    }
+
+    const tables = db.getDatabaseTableCounts();
+    const plainIndex = path.join(work, 'index.json');
+    fs.writeFileSync(plainIndex, JSON.stringify({ photos, tables }));
+    await lockFile(plainIndex, path.join(target, 'index.enc'), lock.key, 'index');
+    fs.writeFileSync(
+      path.join(target, 'manifest.json'),
+      JSON.stringify(
+        {
+          createdAt: new Date().toISOString(),
+          appVersion,
+          locked: true,
+          salt: lock.salt.toString('hex'),
+          check: keyCheck(lock.key),
+        },
+        null,
+        2
+      )
+    );
+    return { success: true, path: target, tables, photoFiles: photos.length, locked: true };
+  } finally {
+    remove(work);
+  }
+}
+
+/** `lock` is a { key, salt } from backup-crypto, or nothing for a plain copy. */
+async function writeBackup({ db, userDataPath, destination, appVersion, lock = null }) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const target = path.join(destination, `dentcare-backup-${stamp}`);
   fs.mkdirSync(target, { recursive: true });
   try {
+    if (lock) return await writeLocked({ db, userDataPath, target, appVersion, lock });
     await db.backupDatabaseTo(path.join(target, DB_FILE));
 
     // Photos live beside the database, under data/. This used to copy from the
@@ -73,7 +133,10 @@ function pruneBackups(destination, keep) {
 }
 
 function newerThan(a, b) {
-  const parts = (v) => String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  const parts = (v) =>
+    String(v || '0')
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
   const [x, y] = [parts(a), parts(b)];
   for (let i = 0; i < 3; i++) {
     if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
@@ -87,6 +150,82 @@ function readManifest(folder) {
   } catch {
     return {};
   }
+}
+
+const DAMAGED = 'This backup is damaged and cannot be read. Nothing was changed.';
+
+const isLocked = (folder) => readManifest(folder).locked === true;
+
+/**
+ * The key for a locked backup: this computer's own if it fits, otherwise the
+ * one the password makes.
+ */
+async function keyFor(folder, { password, lock } = {}) {
+  const { salt, check } = readManifest(folder);
+  if (!salt || !check) throw new Error(DAMAGED);
+  if (lock && keyCheck(lock.key) === check) return lock;
+  if (!password) {
+    throw Object.assign(new Error('This backup needs its password.'), { needsPassword: true });
+  }
+  const made = await makeKey(password, Buffer.from(salt, 'hex'));
+  if (keyCheck(made.key) !== check) {
+    throw Object.assign(new Error('That is not the password for this backup.'), {
+      needsPassword: true,
+    });
+  }
+  return made;
+}
+
+/**
+ * A readable copy of a backup, on this computer, for as long as `use` needs it.
+ * A plain backup is used where it is.
+ */
+async function withReadable({ userDataPath, folder, appVersion, password, lock, photos }, use) {
+  if (!isLocked(folder)) return use(folder, {});
+  assertNotNewer(readManifest(folder), appVersion);
+  const found = await keyFor(folder, { password, lock });
+  const open = path.join(dataDir(userDataPath), 'restore-open');
+  remove(open);
+  fs.mkdirSync(open, { recursive: true });
+  try {
+    let index;
+    try {
+      const plainIndex = path.join(open, 'index.json');
+      await unlockFile(path.join(folder, 'index.enc'), plainIndex, found.key, 'index');
+      index = JSON.parse(fs.readFileSync(plainIndex, 'utf8'));
+      await unlockFile(
+        path.join(folder, 'database.enc'),
+        path.join(open, DB_FILE),
+        found.key,
+        'database'
+      );
+      for (const [i, name] of (photos ? index.photos : []).entries()) {
+        const to = path.join(open, PHOTO_DIR, ...name.split('/'));
+        await unlockFile(
+          path.join(folder, 'photos', `${i + 1}.enc`),
+          to,
+          found.key,
+          `photo:${name}`
+        );
+      }
+    } catch (err) {
+      if (err.code === 'ENOSPC') {
+        throw new Error('There is not enough space on this computer to open the backup.');
+      }
+      throw new Error(DAMAGED);
+    }
+    fs.copyFileSync(path.join(folder, 'manifest.json'), path.join(open, 'manifest.json'));
+    return await use(open, { photoFiles: index.photos.length, lock: found });
+  } finally {
+    remove(open);
+  }
+}
+
+function assertNotNewer(manifest, appVersion) {
+  if (!newerThan(manifest.appVersion, appVersion)) return;
+  throw new Error(
+    `This backup was made by DentCare ${manifest.appVersion}, which is newer than this one (${appVersion}). Update DentCare first.`
+  );
 }
 
 /**
@@ -103,11 +242,7 @@ function stage({ db, userDataPath, folder, appVersion }) {
     );
   }
   const manifest = readManifest(folder);
-  if (newerThan(manifest.appVersion, appVersion)) {
-    throw new Error(
-      `This backup was made by DentCare ${manifest.appVersion}, which is newer than this one (${appVersion}). Update DentCare first.`
-    );
-  }
+  assertNotNewer(manifest, appVersion);
 
   const staging = path.join(dataDir(userDataPath), 'restore-staging');
   remove(staging);
@@ -119,7 +254,7 @@ function stage({ db, userDataPath, folder, appVersion }) {
       handle = db.openDatabaseFile(path.join(staging, DB_FILE));
       if (handle.pragma('integrity_check', { simple: true }) !== 'ok') throw new Error('damaged');
     } catch {
-      throw new Error('This backup is damaged and cannot be read. Nothing was changed.');
+      throw new Error(DAMAGED);
     }
 
     const tables = handle
@@ -153,11 +288,13 @@ function stage({ db, userDataPath, folder, appVersion }) {
 }
 
 /** What is in this backup, without touching the live data. */
-function inspectBackup(options) {
-  const { staging, handle, summary } = stage(options);
-  handle.close();
-  remove(staging);
-  return summary;
+async function inspectBackup(options) {
+  return withReadable({ ...options, photos: false }, (folder, { photoFiles, lock }) => {
+    const { staging, handle, summary } = stage({ ...options, folder });
+    handle.close();
+    remove(staging);
+    return { ...summary, photoFiles: photoFiles ?? summary.photoFiles, lock: lock || null };
+  });
 }
 
 /** Things in the backup that belong to another time or another computer. */
@@ -185,10 +322,7 @@ function adaptStagedDatabase({ handle, tables, db, userDataPath }) {
       for (const row of handle.prepare('SELECT id, file_path FROM patient_images').all()) {
         const found = /[\\/]patients[\\/](\d+[\\/]images[\\/].+)$/.exec(row.file_path || '');
         if (!found) continue;
-        move.run(
-          path.join(dataDir(userDataPath), PHOTO_DIR, ...found[1].split(/[\\/]/)),
-          row.id
-        );
+        move.run(path.join(dataDir(userDataPath), PHOTO_DIR, ...found[1].split(/[\\/]/)), row.id);
       }
     }
   })();
@@ -215,6 +349,8 @@ function putBack(data) {
  */
 function recoverInterruptedRestore(userDataPath) {
   const data = dataDir(userDataPath);
+  // Readable copies left by the same power cut.
+  for (const dir of ['backup-work', 'restore-open']) remove(path.join(data, dir));
   if (fs.existsSync(path.join(data, DB_FILE))) return false;
   if (!fs.existsSync(path.join(data, 'restore-old', DB_FILE))) return false;
   putBack(data);
@@ -228,7 +364,13 @@ function recoverInterruptedRestore(userDataPath) {
  * then swap. The swap is a set of renames on one disk, and any failure puts the
  * original files back.
  */
-async function restoreBackup({ db, userDataPath, folder, appVersion }) {
+async function restoreBackup(options) {
+  return withReadable({ ...options, photos: true }, (folder, { lock }) =>
+    restoreReadable({ ...options, folder }).then((result) => ({ ...result, lock: lock || null }))
+  );
+}
+
+async function restoreReadable({ db, userDataPath, folder, appVersion }) {
   const data = dataDir(userDataPath);
   const staged = stage({ db, userDataPath, folder, appVersion });
   const { staging, handle, summary } = staged;
@@ -296,5 +438,6 @@ module.exports = {
   pruneBackups,
   inspectBackup,
   restoreBackup,
+  isLocked,
   recoverInterruptedRestore,
 };

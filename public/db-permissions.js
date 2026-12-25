@@ -157,6 +157,7 @@ const DB_METHODS = {
   getDentistPayReport: perm('manage_expenses'),
   addDentistPayout: permW('manage_expenses'),
   deleteDentistPayout: permW('manage_expenses'),
+  setLabRequestDentist: permW('manage_expenses'),
   addConsentForm: W,
   updateConsentForm: W,
   deleteConsentForm: permW('delete_patient'),

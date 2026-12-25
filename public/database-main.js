@@ -1226,6 +1226,18 @@ function migrateSchema() {
       });
   }
 
+  // Whose case each lab bill was for: it comes off before their percentage.
+  if (!columnExists('lab_requests', 'provider_id')) {
+    db.prepare('ALTER TABLE lab_requests ADD COLUMN provider_id INTEGER').run();
+    const set = db.prepare('UPDATE lab_requests SET provider_id = ? WHERE id = ?');
+    db.prepare('SELECT id, patient_id, substr(created_at, 1, 10) AS day FROM lab_requests')
+      .all()
+      .forEach((row) => {
+        const provider = dentistOnDay(row.patient_id, row.day);
+        if (provider) set.run(provider, row.id);
+      });
+  }
+
   // Columns may have changed; force getTableColumns() to re-read the schema.
   tableColumnsCache.clear();
 }
@@ -4536,8 +4548,8 @@ function addLabRequest(request) {
   const createdAt = new Date().toISOString();
   const result = db
     .prepare(
-      `INSERT INTO lab_requests (patient_id, lab_id, request_type, teeth, shade, shade_map, material, due_date, status, special_instructions, cost, sent_date, received_date, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO lab_requests (patient_id, lab_id, request_type, teeth, shade, shade_map, material, due_date, status, special_instructions, cost, sent_date, received_date, provider_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       toNumber(request.patient_id),
@@ -4554,6 +4566,12 @@ function addLabRequest(request) {
       request.cost || null,
       request.sent_date || null,
       request.received_date || null,
+      // Not said at all, as opposed to left blank: work it out.
+      request.provider_id === undefined
+        ? dentistOnDay(request.patient_id, localDateStr())
+        : request.provider_id
+          ? toNumber(request.provider_id)
+          : null,
       createdAt
     );
   return result.lastInsertRowid;
@@ -4578,6 +4596,13 @@ function updateLabRequest(id, request) {
     request.received_date || null,
     toNumber(id)
   );
+  // Only when said: a caller that does not know about it must not clear it.
+  if (request.provider_id !== undefined) {
+    db.prepare('UPDATE lab_requests SET provider_id = ? WHERE id = ?').run(
+      request.provider_id ? toNumber(request.provider_id) : null,
+      toNumber(id)
+    );
+  }
 }
 
 function deleteLabRequest(id) {
@@ -5279,9 +5304,13 @@ function updateProvider(id, provider) {
   if (!provider || typeof provider !== 'object') return 0;
   const { columns, values } = collectFields('providers', provider, ['created_at']);
   if (columns.length === 0) return 0;
+  const now = db.prepare('SELECT is_active FROM providers WHERE id = ?').get(toNumber(id));
+  const wasActive = 'is_active' in provider ? now?.is_active !== 0 : Boolean(provider.is_active);
   const result = db
     .prepare(`UPDATE providers SET ${columns.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`)
     .run(...values, toNumber(id));
+  if (wasActive && !provider.is_active) dentistPay.dentistLeft(id);
+  if (!wasActive && provider.is_active) dentistPay.dentistReturned(id);
   return result.changes;
 }
 
@@ -5290,6 +5319,11 @@ function deleteProvider(id) {
   if (db.prepare('SELECT 1 FROM dentist_payouts WHERE provider_id = ?').get(toNumber(id))) {
     throw new Error(
       'Payments to this dentist are on record. Edit them and turn off Active instead.'
+    );
+  }
+  if (dentistPay.owedNow(id) !== 0) {
+    throw new Error(
+      'This dentist is still owed money. Settle it in Reports, or edit them and turn off Active.'
     );
   }
   db.prepare('DELETE FROM dentist_pay WHERE provider_id = ?').run(toNumber(id));

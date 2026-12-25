@@ -7,10 +7,12 @@ const {
   dialog,
   shell,
 } = require('electron');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const nodemailer = require('nodemailer');
 const backups = require('./backup-restore.js');
+const { MIN_PASSWORD, makeKey } = require('./backup-crypto.js');
 const { authorise, methodForChannel, roleHas } = require('./db-permissions.js');
 
 // Auto-reload the renderer when webpack rebuilds (dev only).
@@ -994,6 +996,11 @@ handleWrite('db-add-dentist-payout', (event, payout) => {
   return dbModule.addDentistPayout({ ...payout, created_by: currentSessionUserId });
 });
 
+handleWrite('db-set-lab-request-dentist', (event, id, providerId) => {
+  if (!dbModule) return null;
+  return dbModule.setLabRequestDentist(id, providerId);
+});
+
 handleWrite('db-delete-dentist-payout', (event, id) => {
   if (!dbModule) return null;
   return dbModule.deleteDentistPayout(id);
@@ -1135,21 +1142,55 @@ handleWrite('db-delete-appointment-series', (event, seriesId, fromDate) => {
 // Write a complete backup into `destination`, as a timestamped folder.
 // Shared by the Settings button and the scheduler below, so a manual and an
 // automatic backup are the same thing.
+let backingUp = false;
 async function writeBackup(destination) {
   if (!dbModule) return { success: false, error: 'Database not available' };
+  if (backingUp || restoring) {
+    return { success: false, busy: true, error: 'A backup or restore is already running.' };
+  }
+  backingUp = true;
   try {
     const result = await backups.writeBackup({
       db: dbModule,
       userDataPath: app.getPath('userData'),
       destination,
       appVersion: app.getVersion(),
+      // Throws if there is a password this computer can no longer read. A backup
+      // the clinic believes is locked must never be written unlocked.
+      lock: readBackupLock(),
     });
+    dbModule.setSetting('last_backup_at', new Date().toISOString());
     log('info', `[Backup] Written to ${result.path} (${result.photoFiles} photos)`);
     return result;
   } catch (err) {
     log('error', `[Backup] ${err.message}`);
     return { success: false, error: err.message };
+  } finally {
+    backingUp = false;
   }
+}
+
+// The key made from the backup password, so automatic backups can use it with
+// nobody there to type it. Windows locks the file to this user account. It is
+// kept out of the database because the database is what gets backed up.
+const backupLockFile = () => path.join(app.getPath('userData'), 'backup-key.bin');
+
+function readBackupLock() {
+  if (!fs.existsSync(backupLockFile())) return null;
+  try {
+    const saved = JSON.parse(safeStorage.decryptString(fs.readFileSync(backupLockFile())));
+    return { key: Buffer.from(saved.key, 'hex'), salt: Buffer.from(saved.salt, 'hex') };
+  } catch {
+    throw new Error('The backup password has to be set again on this computer, in Settings.');
+  }
+}
+
+function saveBackupLock(lock) {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('Windows could not store the password safely on this computer.');
+  }
+  const text = JSON.stringify({ key: lock.key.toString('hex'), salt: lock.salt.toString('hex') });
+  fs.writeFileSync(backupLockFile(), safeStorage.encryptString(text));
 }
 
 // Keep only the newest `keep` backups. Daily backups that include patient
@@ -1216,17 +1257,23 @@ async function runScheduledBackupIfDue() {
     // A USB stick that is not plugged in, or a folder since deleted. Say so
     // and try again next hour rather than failing silently forever.
     log('warn', `[Backup] Automatic backup skipped: ${settings.folder} is not reachable`);
+    dbModule.setSetting(
+      'auto_backup_last_error',
+      `The backup folder could not be found: ${settings.folder}`
+    );
     return;
   }
 
   const result = await writeBackup(settings.folder);
   if (result.success) {
     dbModule.setSetting('auto_backup_last_at', new Date().toISOString());
+    dbModule.setSetting('auto_backup_last_error', '');
     dbModule.setSetting('auto_backup_last_path', result.path);
     pruneBackups(settings.folder, settings.keep);
     const win = BrowserWindow.getAllWindows()[0];
     if (win && !win.isDestroyed()) win.webContents.send('backup-completed', result);
-  } else {
+  } else if (!result.busy) {
+    dbModule.setSetting('auto_backup_last_error', result.error);
     log('error', `[Backup] Automatic backup failed: ${result.error}`);
   }
 }
@@ -1245,7 +1292,12 @@ function startBackupScheduler() {
 ipcMain.handle('get-backup-schedule', () => {
   requireSession('get-backup-schedule');
   const settings = readBackupSettings();
-  return settings || { folder: '', enabled: false, everyDays: 1, keep: 7, lastAt: null };
+  return {
+    ...(settings || { folder: '', enabled: false, everyDays: 1, keep: 7, lastAt: null }),
+    lastBackupAt: dbModule?.getSetting('last_backup_at') || settings?.lastAt || null,
+    lastError: dbModule?.getSetting('auto_backup_last_error') || '',
+    locked: fs.existsSync(backupLockFile()),
+  };
 });
 
 // Registered directly rather than through handleWrite: that wrapper resolves a
@@ -1258,8 +1310,34 @@ ipcMain.handle('set-backup-schedule', (event, settings) => {
   dbModule.setSetting('auto_backup_enabled', settings.enabled ? 'true' : 'false');
   dbModule.setSetting('auto_backup_every_days', String(settings.everyDays || 1));
   dbModule.setSetting('auto_backup_keep', String(settings.keep || 7));
+  dbModule.setSetting('auto_backup_last_error', '');
   log('info', `[Backup] Schedule updated: ${settings.enabled ? 'on' : 'off'}`);
+  // Now, if one is due, rather than some time in the next hour: whoever set it
+  // up is still here to see whether it worked.
+  setTimeout(() => {
+    runScheduledBackupIfDue().catch((e) => log('error', `[Backup] ${e.message}`));
+  }, 1000);
   return { success: true };
+});
+
+ipcMain.handle('set-backup-password', async (event, password) => {
+  requireSession('set-backup-password');
+  assertBackupPermission('Setting the backup password');
+  if (password === null) {
+    fs.rmSync(backupLockFile(), { force: true });
+    log('info', '[Backup] Password removed');
+    return { success: true };
+  }
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
+    return { success: false, error: `Use at least ${MIN_PASSWORD} characters.` };
+  }
+  try {
+    saveBackupLock(await makeKey(password));
+    log('info', '[Backup] Password set');
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 function assertBackupPermission(what = 'Changing the backup schedule') {
@@ -1285,8 +1363,37 @@ ipcMain.handle('backup-database', async (event) => {
 // Restoring is two steps so the screen can show what is in the backup before
 // anything is replaced. The folder is remembered here, not sent back by the
 // renderer, so only a folder someone picked in the dialog can be restored.
-let chosenRestoreFolder = null;
+let chosenRestore = null;
 let restoring = false;
+
+async function openChosenBackup(folder, password) {
+  chosenRestore = null;
+  let lock = null;
+  try {
+    lock = readBackupLock();
+  } catch {
+    /* then the password is asked for */
+  }
+  try {
+    const { lock: used, ...summary } = await backups.inspectBackup({
+      db: dbModule,
+      userDataPath: app.getPath('userData'),
+      folder,
+      appVersion: app.getVersion(),
+      password,
+      lock,
+    });
+    chosenRestore = { folder, lock: used };
+    return { success: true, folder, ...summary };
+  } catch (err) {
+    if (err.needsPassword) {
+      chosenRestore = { folder, waiting: true };
+      return { success: false, needsPassword: true, error: password ? err.message : '' };
+    }
+    log('warn', `[Restore] Refused ${folder}: ${err.message}`);
+    return { success: false, error: err.message };
+  }
+}
 
 ipcMain.handle('choose-backup-to-restore', async (event) => {
   requireSession('choose-backup-to-restore');
@@ -1298,37 +1405,44 @@ ipcMain.handle('choose-backup-to-restore', async (event) => {
     properties: ['openDirectory'],
   });
   if (chosen.canceled || !chosen.filePaths.length) return { canceled: true };
-  chosenRestoreFolder = null;
-  try {
-    const summary = backups.inspectBackup({
-      db: dbModule,
-      userDataPath: app.getPath('userData'),
-      folder: chosen.filePaths[0],
-      appVersion: app.getVersion(),
-    });
-    chosenRestoreFolder = chosen.filePaths[0];
-    return { success: true, folder: chosenRestoreFolder, ...summary };
-  } catch (err) {
-    log('warn', `[Restore] Refused ${chosen.filePaths[0]}: ${err.message}`);
-    return { success: false, error: err.message };
-  }
+  return openChosenBackup(chosen.filePaths[0]);
+});
+
+ipcMain.handle('unlock-chosen-backup', async (event, password) => {
+  requireSession('unlock-chosen-backup');
+  assertBackupPermission('Restoring a backup');
+  if (!chosenRestore?.waiting) return { success: false, error: 'Choose a backup first.' };
+  return openChosenBackup(chosenRestore.folder, String(password || ''));
 });
 
 ipcMain.handle('restore-chosen-backup', async () => {
   requireSession('restore-chosen-backup');
   assertBackupPermission('Restoring a backup');
-  if (!chosenRestoreFolder) return { success: false, error: 'Choose a backup first.' };
-  if (restoring) return { success: false, error: 'A restore is already running.' };
+  if (!chosenRestore || chosenRestore.waiting) {
+    return { success: false, error: 'Choose a backup first.' };
+  }
+  if (restoring || backingUp) {
+    return { success: false, error: 'A backup or restore is already running. Try again shortly.' };
+  }
   restoring = true;
-  const folder = chosenRestoreFolder;
-  chosenRestoreFolder = null;
+  const { folder, lock } = chosenRestore;
+  chosenRestore = null;
   try {
-    const result = await backups.restoreBackup({
+    const { lock: used, ...result } = await backups.restoreBackup({
       db: dbModule,
       userDataPath: app.getPath('userData'),
       folder,
       appVersion: app.getVersion(),
+      lock,
     });
+    // A new computer goes on locking its backups with the same password.
+    if (used && !fs.existsSync(backupLockFile())) {
+      try {
+        saveBackupLock(used);
+      } catch (e) {
+        log('warn', `[Backup] Could not keep the backup password: ${e.message}`);
+      }
+    }
     log('info', `[Restore] Restored ${folder}. Previous data kept in ${result.safetyCopy}`);
 
     // The accounts may be different ones now, so nobody stays signed in: not
@@ -1358,6 +1472,38 @@ ipcMain.handle('choose-backup-folder', async (event) => {
   });
   if (chosen.canceled || !chosen.filePaths.length) return { canceled: true };
   return { canceled: false, path: chosen.filePaths[0] };
+});
+
+// --- Is this computer's disk encrypted? ---
+//
+// The database is only as private as the disk it is on. Windows can lock the
+// whole disk, and knows whether it has; this asks, without administrator rights.
+ipcMain.handle('get-disk-protection', () => {
+  requireSession('get-disk-protection');
+  if (process.platform !== 'win32') return 'unknown';
+  const drive = path.parse(app.getPath('userData')).root.replace(/[^A-Za-z:]/g, '');
+  const ask = `(New-Object -ComObject Shell.Application).NameSpace('${drive}').Self.ExtendedProperty('System.Volume.BitLockerProtection')`;
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', ask],
+      { timeout: 15000, windowsHide: true },
+      (err, out) => {
+        const answer = Number.parseInt(out, 10);
+        // 1 on, 2 off, 3 turning on, 5 paused, 6 on and locked.
+        if (err || Number.isNaN(answer)) resolve('unknown');
+        else
+          resolve(
+            [1, 3, 6].includes(answer) ? 'on' : [2, 4, 5, 7].includes(answer) ? 'off' : 'unknown'
+          );
+      }
+    );
+  });
+});
+
+ipcMain.handle('open-disk-protection', () => {
+  requireSession('open-disk-protection');
+  return shell.openExternal('ms-settings:deviceencryption');
 });
 
 // --- Printing ---

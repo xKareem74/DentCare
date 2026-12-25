@@ -1504,6 +1504,7 @@ export const setDentistPayAsync = writeTo('setDentistPay');
 export const getDentistPayTermsAsync = readFrom('getDentistPayTerms', []);
 export const getDentistPayReportAsync = readFrom('getDentistPayReport', null);
 export const addDentistPayoutAsync = writeTo('addDentistPayout');
+export const setLabRequestDentistAsync = writeTo('setLabRequestDentist');
 export const deleteDentistPayoutAsync = writeTo('deleteDentistPayout');
 
 export const getConsentFormsAsync = async (patientId) => {
