@@ -5,38 +5,23 @@ import {
   Alert,
   Box,
   Button,
-  Card,
-  CardContent,
   Chip,
-  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   IconButton,
   LinearProgress,
-  Paper,
+  Menu,
+  MenuItem,
   Snackbar,
   Stack,
-  Tooltip,
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import BlockIcon from '@mui/icons-material/Block';
-import DeleteIcon from '@mui/icons-material/Delete';
-import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import HistoryIcon from '@mui/icons-material/History';
-import EventIcon from '@mui/icons-material/Event';
-import LinkIcon from '@mui/icons-material/Link';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
-import NoteAltIcon from '@mui/icons-material/NoteAlt';
-import SortIcon from '@mui/icons-material/Sort';
-import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import { format, parseISO, isValid } from 'date-fns';
 import {
   DndContext,
@@ -51,9 +36,7 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
-  useSortable,
 } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import {
   getTreatmentPlansAsync,
   addTreatmentPlan,
@@ -70,7 +53,9 @@ import { syncChartCondition as syncChartConditionShared } from '../../services/c
 import { getChartCondition } from '../../data/procedures';
 import { downloadPDF } from '../../utils/pdfUtils';
 import ConfirmDialog from '../Common/ConfirmDialog';
-import EmptyState from '../Common/EmptyState';
+import { niceDate } from '../../utils/niceDate';
+import PlanStep, { teethText } from './PlanStep';
+import Section from './Section';
 import TreatmentEditor from './TreatmentEditor';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 import { pdfFileName } from '../../utils/documentName';
@@ -80,9 +65,9 @@ import { pdfFileName } from '../../utils/documentName';
 // green whatever theme the rest of the screen was in. They come from
 // statusTokens now; only the words are local.
 const statusConfig = {
-  pending: { label: 'Pending' },
-  in_progress: { label: 'In Progress' },
-  completed: { label: 'Completed' },
+  pending: { label: 'Not started' },
+  in_progress: { label: 'Started' },
+  completed: { label: 'Finished' },
   cancelled: { label: 'Cancelled' },
 };
 
@@ -168,289 +153,8 @@ function TeethCompleteSelector({ pendingTeeth, onComplete, onCancel }) {
   );
 }
 
-// Sortable Step Item component
-function SortableStepItem({
-  step,
-  index,
-  status,
-  teeth,
-  isCompleted,
-  isInProgress,
-  onEdit,
-  onDelete,
-  onStart,
-  onComplete,
-  onCancel,
-  onAddNote,
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: step.id,
-  });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-    zIndex: isDragging ? 1000 : 'auto',
-  };
-
-  return (
-    <Paper
-      ref={setNodeRef}
-      style={style}
-      elevation={isDragging ? 8 : 0}
-      sx={{
-        p: 2,
-        borderRadius: 2,
-        border: '1px solid',
-        // Tinted by state through the palette, so a completed step reads green
-        // on a white page and on a dark one. These were fixed pastel hexes,
-        // which is a pale card glowing out of a dark screen.
-        borderColor: isCompleted
-          ? 'success.softBorder'
-          : isInProgress
-            ? 'info.softBorder'
-            : 'divider',
-        bgcolor: isCompleted ? 'success.soft' : isInProgress ? 'info.soft' : 'action.hover',
-        position: 'relative',
-        transition: 'all 0.2s ease',
-      }}
-    >
-      {/* Drag Handle */}
-      <Box
-        {...attributes}
-        {...listeners}
-        sx={{
-          position: 'absolute',
-          left: -28,
-          top: '50%',
-          transform: 'translateY(-50%)',
-          cursor: 'grab',
-          color: 'text.disabled',
-          '&:hover': { color: 'text.secondary' },
-          '&:active': { cursor: 'grabbing' },
-        }}
-      >
-        <DragIndicatorIcon fontSize="small" />
-      </Box>
-
-      {/* Step Number Badge */}
-      <Box
-        sx={{
-          position: 'absolute',
-          left: -12,
-          top: '50%',
-          transform: 'translateY(-50%)',
-          width: 24,
-          height: 24,
-          borderRadius: '50%',
-          bgcolor: isCompleted ? 'success.main' : isInProgress ? 'info.main' : 'text.disabled',
-          color: 'white',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 12,
-          fontWeight: 700,
-          boxShadow: 1,
-        }}
-      >
-        {isCompleted ? <CheckCircleIcon sx={{ fontSize: 16 }} /> : index + 1}
-      </Box>
-
-      <Box sx={{ ml: 2 }}>
-        {/* Header Row */}
-        <Stack
-          direction="row"
-          justifyContent="space-between"
-          alignItems="flex-start"
-          sx={{ mb: 1 }}
-        >
-          <Box>
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-              <Typography variant="subtitle1" fontWeight={600}>
-                {step.procedure_name || 'Treatment Step'}
-              </Typography>
-              {step.procedure_code && (
-                <Chip
-                  label={step.procedure_code}
-                  size="small"
-                  sx={{ fontSize: 10, height: 20, bgcolor: 'divider' }}
-                />
-              )}
-            </Stack>
-          </Box>
-
-          {/* Action Buttons - Always Visible */}
-          <Stack direction="row" spacing={0.5} alignItems="center">
-            {/* Status Action Buttons */}
-            {step.status === 'pending' && (
-              <Tooltip title="Start">
-                <IconButton size="small" onClick={onStart} sx={{ color: 'info.main' }}>
-                  <PlayArrowIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-            {(step.status === 'pending' || step.status === 'in_progress') && (
-              <Tooltip title="Complete">
-                <IconButton size="small" onClick={onComplete} sx={{ color: 'success.dark' }}>
-                  <CheckCircleIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-            {step.status !== 'cancelled' && step.status !== 'completed' && (
-              <Tooltip title="Cancel this treatment">
-                <IconButton size="small" onClick={onCancel}>
-                  <BlockIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-            <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
-            <Tooltip title="Edit">
-              <IconButton size="small" onClick={onEdit}>
-                <EditIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Delete">
-              <IconButton size="small" color="error" onClick={onDelete}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            {isCompleted && step.procedure_code && onAddNote && (
-              <>
-                <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
-                <Tooltip title="Add Clinical Note">
-                  <IconButton
-                    size="small"
-                    onClick={() => onAddNote(step.procedure_code)}
-                    sx={{ color: 'primary.main' }}
-                  >
-                    <NoteAltIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </>
-            )}
-          </Stack>
-        </Stack>
-
-        {/* Info Chips Row */}
-        <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 1.5, gap: 0.5 }}>
-          <Chip
-            label={status.label}
-            size="small"
-            sx={{
-              bgcolor: status.bg,
-              color: status.color,
-              fontSize: 11,
-              height: 22,
-              fontWeight: 600,
-            }}
-          />
-          {step.cost && (
-            <Chip
-              label={`${formatCurrency(step.cost)}`}
-              size="small"
-              sx={{ bgcolor: 'success.soft', color: 'success.dark', fontSize: 11, height: 22 }}
-            />
-          )}
-          {planRowDate(step) !== '-' && (
-            <Chip
-              icon={<EventIcon sx={{ fontSize: 12 }} />}
-              // Done on, or planned for — the same rule the printed plan uses,
-              // so the card and the sheet never disagree about a date.
-              label={planRowDate(step)}
-              size="small"
-              sx={{ fontSize: 11, height: 22 }}
-              variant="outlined"
-            />
-          )}
-        </Stack>
-
-        {/* Linked Teeth */}
-        {teeth.length > 0 && (
-          <Stack
-            direction="row"
-            spacing={0.5}
-            alignItems="center"
-            flexWrap="wrap"
-            sx={{ mb: 1, gap: 0.5 }}
-          >
-            <LinkIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
-            <Typography variant="caption" color="text.secondary">
-              Teeth:
-            </Typography>
-            {teeth.map((t, i) => {
-              const teethStatus = step.teeth_status
-                ? typeof step.teeth_status === 'string'
-                  ? JSON.parse(step.teeth_status)
-                  : step.teeth_status
-                : {};
-              const isDone = teethStatus[t.number] === 'completed';
-              return (
-                <Chip
-                  key={i}
-                  label={t.number}
-                  size="small"
-                  icon={isDone ? <CheckCircleIcon sx={{ fontSize: 12 }} /> : undefined}
-                  sx={{
-                    height: 22,
-                    fontSize: 11,
-                    bgcolor: isDone
-                      ? 'success.soft'
-                      : t.condition !== 'healthy'
-                        ? 'warning.soft'
-                        : 'action.hover',
-                    color: isDone
-                      ? 'success.dark'
-                      : t.condition !== 'healthy'
-                        ? 'warning.dark'
-                        : 'text.primary',
-                  }}
-                />
-              );
-            })}
-            {/* Per-tooth progress */}
-            {(() => {
-              const teethList = step.teeth
-                ? step.teeth
-                    .split(',')
-                    .map((t) => t.trim())
-                    .filter(Boolean)
-                : [];
-              if (teethList.length <= 1) return null;
-              const teethStatus = step.teeth_status
-                ? typeof step.teeth_status === 'string'
-                  ? JSON.parse(step.teeth_status)
-                  : step.teeth_status
-                : {};
-              const doneCount = teethList.filter((t) => teethStatus[t] === 'completed').length;
-              if (doneCount === 0 && step.status !== 'in_progress') return null;
-              return (
-                <Chip
-                  label={`${doneCount}/${teethList.length}`}
-                  size="small"
-                  sx={{
-                    height: 22,
-                    fontSize: 10,
-                    fontWeight: 700,
-                    bgcolor: doneCount === teethList.length ? 'success.soft' : 'info.soft',
-                    color: doneCount === teethList.length ? 'success.dark' : 'info.dark',
-                  }}
-                />
-              );
-            })()}
-          </Stack>
-        )}
-
-        {/* Notes */}
-        {step.notes && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontStyle: 'italic' }}>
-            {step.notes}
-          </Typography>
-        )}
-      </Box>
-    </Paper>
-  );
-}
+// Enough to see the recent work without scrolling past years of it.
+const HISTORY_SHOWN = 5;
 
 function TreatmentPlan({ patientId, patientName, onAddNote }) {
   // One shared definition — see src/theme/statusTokens.js.
@@ -502,8 +206,8 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
   const [editor, setEditor] = useState({ open: false, mode: 'planned', step: null });
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null, type: null });
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
-  const [showHistory, setShowHistory] = useState(true);
-  const [, setActiveStep] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
+  const [planMenu, setPlanMenu] = useState(null);
   const [procedures, setProcedures] = useState([]);
 
   // The component already holds every procedure template in state, so looking
@@ -535,10 +239,6 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
     setPlanSteps(steps);
     setProcedureHistory(history);
-
-    // Find first non-completed step
-    const firstPending = steps.findIndex((s) => s.status !== 'completed');
-    setActiveStep(firstPending >= 0 ? firstPending : steps.length);
 
     // Load dental chart for tooth references
     const chart = await getDentalChartAsync(patientId);
@@ -843,7 +543,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
 
   // Generate Treatment Plan PDF
   const generateTreatmentPlanPDF = async () => {
-    const totalCost = planSteps.reduce((sum, item) => sum + parseFloat(item.cost || 0), 0);
+    const totalCost = planSteps
+      .filter((item) => item.status !== 'cancelled')
+      .reduce((sum, item) => sum + parseFloat(item.cost || 0), 0);
     const completedCount = planSteps.filter((i) => i.status === 'completed').length;
     const pendingCount = planSteps.filter(
       (i) => i.status === 'pending' || i.status === 'in_progress'
@@ -965,135 +667,49 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
     }
   };
 
-  const formatDate = (dateStr) => {
-    if (!dateStr) return '—';
-    try {
-      const date = parseISO(dateStr);
-      return isValid(date) ? format(date, 'dd/MM/yyyy') : dateStr;
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const getTeethWithConditions = (teethStr) => {
-    if (!teethStr) return [];
-    const teethNums = teethStr.split(',').map((t) => t.trim());
-    return teethNums.map((tooth) => ({
-      number: tooth,
-      condition: dentalChart[tooth]?.status || 'healthy',
-    }));
-  };
-
   // Calculate stats
   const completedSteps = planSteps.filter((s) => s.status === 'completed').length;
-  const totalSteps = planSteps.length;
-  const progressPercent = totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0;
-  const totalCost = planSteps.reduce((sum, s) => sum + (parseFloat(s.cost) || 0), 0);
+  // Cancelled work is neither left to do nor going to be paid for.
+  const activeSteps = planSteps.filter((s) => s.status !== 'cancelled');
+  const totalCost = activeSteps.reduce((sum, s) => sum + (parseFloat(s.cost) || 0), 0);
 
   return (
     <Box>
-      {/* Treatment Plan Header */}
-      <Card
-        sx={{
-          borderRadius: 3,
-          mb: 3,
-        }}
-      >
-        <CardContent>
-          <Stack
-            direction={{ xs: 'column', md: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'stretch', md: 'center' }}
-            spacing={2}
-          >
-            <Box>
-              <Typography variant="h6" fontWeight={700}>
-                Treatment Plan
-              </Typography>
-              <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                {totalSteps} steps • {completedSteps} completed • {formatCurrency(totalCost)}{' '}
-                estimated
-              </Typography>
-            </Box>
-            <Stack direction="row" spacing={1}>
+      <Stack spacing={3}>
+        <Section
+          title="Treatment plan"
+          hint={
+            planSteps.length > 0
+              ? `${completedSteps} of ${activeSteps.length} finished, ${formatCurrency(totalCost)} in all`
+              : undefined
+          }
+          actions={
+            <>
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
                 onClick={() => openEditor('planned')}
               >
-                Add Step
+                Add treatment
               </Button>
-              <Button
-                variant="outlined"
-                startIcon={<HistoryIcon />}
-                onClick={() => openEditor('done')}
-              >
-                Record Procedure
+              <Button variant="outlined" onClick={() => openEditor('done')}>
+                Record finished work
               </Button>
               {planSteps.length > 0 && (
-                <Button
-                  variant="outlined"
-                  startIcon={<PictureAsPdfIcon />}
-                  onClick={generateTreatmentPlanPDF}
+                <IconButton
+                  aria-label="More for this plan"
+                  aria-haspopup="menu"
+                  onClick={(e) => setPlanMenu(e.currentTarget)}
                 >
-                  Export PDF
-                </Button>
+                  <MoreVertIcon />
+                </IconButton>
               )}
-            </Stack>
-          </Stack>
-          {totalSteps > 0 && (
-            <Box sx={{ mt: 2 }}>
-              <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                <Typography variant="caption" sx={{ opacity: 0.9 }}>
-                  Progress
-                </Typography>
-                <Typography variant="caption" sx={{ opacity: 0.9 }}>
-                  {progressPercent}%
-                </Typography>
-              </Stack>
-              <LinearProgress
-                variant="determinate"
-                value={progressPercent}
-                sx={{
-                  height: 8,
-                  borderRadius: 4,
-                  '& .MuiLinearProgress-bar': {
-                    background: 'none',
-                    bgcolor: 'success.main',
-                    borderRadius: 4,
-                  },
-                }}
-              />
-            </Box>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Treatment Steps (Card List View) */}
-      {planSteps.length > 0 ? (
-        <Card sx={{ borderRadius: 3, mb: 3 }}>
-          <CardContent>
-            <Stack
-              direction="row"
-              justifyContent="space-between"
-              alignItems="center"
-              sx={{ mb: 2 }}
-            >
-              <Typography variant="h6" fontWeight={600}>
-                Treatment Steps
-              </Typography>
-              <Tooltip title="Auto-sort by status (In Progress → Pending → Completed)">
-                <Button
-                  size="small"
-                  startIcon={<SortIcon />}
-                  onClick={handleAutoSort}
-                  variant="outlined"
-                  sx={{ textTransform: 'none' }}
-                >
-                  Auto-sort
-                </Button>
-              </Tooltip>
-            </Stack>
+            </>
+          }
+        >
+          {planSteps.length === 0 ? (
+            <Typography color="text.secondary">Nothing is planned yet.</Typography>
+          ) : (
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
@@ -1103,170 +719,108 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 items={planSteps.map((s) => s.id)}
                 strategy={verticalListSortingStrategy}
               >
-                <Stack spacing={2}>
-                  {planSteps.map((step, index) => {
-                    const status = {
-                      ...(statusConfig[step.status] || statusConfig.pending),
-                      ...getTreatmentStyles(step.status),
-                    };
-                    const teeth = getTeethWithConditions(step.teeth);
-                    const isCompleted = step.status === 'completed';
-                    const isInProgress = step.status === 'in_progress';
-
-                    return (
-                      <SortableStepItem
-                        key={step.id}
-                        step={step}
-                        index={index}
-                        status={status}
-                        teeth={teeth}
-                        isCompleted={isCompleted}
-                        isInProgress={isInProgress}
-                        onEdit={() =>
-                          openEditor(step.type === 'procedure' ? 'done' : 'planned', step)
-                        }
-                        onDelete={() => setDeleteDialog({ open: true, id: step.id, type: 'step' })}
-                        onStart={() => handleStartStep(step)}
-                        onComplete={() => handleCompleteStep(step)}
-                        onCancel={async () => {
-                          await updateTreatmentPlan(step.id, { ...step, status: 'cancelled' });
-                          setSnackbar({ open: true, message: 'Step cancelled', severity: 'info' });
-                          loadData();
-                        }}
-                        onAddNote={onAddNote}
-                      />
-                    );
-                  })}
+                <Stack spacing={1.25}>
+                  {planSteps.map((step, index) => (
+                    <PlanStep
+                      key={step.id}
+                      step={step}
+                      number={index + 1}
+                      status={{
+                        ...(statusConfig[step.status] || statusConfig.pending),
+                        ...getTreatmentStyles(step.status),
+                      }}
+                      // The same rule the printed plan uses, so the card and the
+                      // sheet never disagree about a date.
+                      date={planRowDate(step) === '-' ? '' : planRowDate(step)}
+                      onEdit={() =>
+                        openEditor(step.type === 'procedure' ? 'done' : 'planned', step)
+                      }
+                      onDelete={() => setDeleteDialog({ open: true, id: step.id, type: 'step' })}
+                      onStart={() => handleStartStep(step)}
+                      onComplete={() => handleCompleteStep(step)}
+                      onCancel={async () => {
+                        await updateTreatmentPlan(step.id, { ...step, status: 'cancelled' });
+                        setSnackbar({
+                          open: true,
+                          message: 'Treatment cancelled',
+                          severity: 'info',
+                        });
+                        loadData();
+                      }}
+                      onAddNote={onAddNote}
+                    />
+                  ))}
                 </Stack>
               </SortableContext>
             </DndContext>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card sx={{ borderRadius: 3, mb: 3 }}>
-          <CardContent>
-            <EmptyState
-              type="treatments"
-              actionLabel="Add First Step"
-              onAction={() => openEditor('planned')}
-            />
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </Section>
 
-      {/* Procedure History */}
-      <Card sx={{ borderRadius: 3 }}>
-        <CardContent>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <HistoryIcon color="action" />
-              <Typography variant="h6" fontWeight={600}>
-                Procedure History
-              </Typography>
-              <Chip label={procedureHistory.length} size="small" />
-            </Stack>
-            <IconButton
-              size="small"
-              onClick={() => setShowHistory(!showHistory)}
-              aria-label={showHistory ? 'Hide procedure history' : 'Show procedure history'}
-              aria-expanded={showHistory}
-            >
-              {showHistory ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-            </IconButton>
-          </Stack>
-
-          <Collapse in={showHistory}>
-            {procedureHistory.length > 0 ? (
-              <Stack spacing={1.5}>
-                {procedureHistory.map((proc) => (
-                  <Paper
-                    key={proc.id}
-                    elevation={0}
-                    sx={{ p: 2, bgcolor: 'background.default', borderRadius: 2 }}
+        {procedureHistory.length > 0 && (
+          <Section title="Other finished work" hint="Recorded without being planned first.">
+            {(showHistory ? procedureHistory : procedureHistory.slice(0, HISTORY_SHOWN)).map(
+              (proc) => (
+                <Stack
+                  key={proc.id}
+                  direction="row"
+                  spacing={1.5}
+                  alignItems="center"
+                  sx={{ py: 1.25, borderTop: '1px solid', borderColor: 'divider' }}
+                >
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography dir="auto" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                      {proc.procedure_name}
+                    </Typography>
+                    <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>
+                      {[
+                        niceDate(proc.date_performed),
+                        teethText(proc),
+                        proc.cost ? formatCurrency(proc.cost) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Typography>
+                    {proc.notes && (
+                      <Typography dir="auto" sx={{ fontSize: 14 }}>
+                        {proc.notes}
+                      </Typography>
+                    )}
+                  </Box>
+                  <IconButton
+                    aria-label={`Delete ${proc.procedure_name || 'treatment'}`}
+                    onClick={() => setDeleteDialog({ open: true, id: proc.id, type: 'procedure' })}
                   >
-                    <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-                      <Box>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <Typography variant="subtitle2" fontWeight={600}>
-                            {proc.procedure_code && `${proc.procedure_code} - `}
-                            {proc.procedure_name}
-                          </Typography>
-                          <Chip
-                            label="Completed"
-                            size="small"
-                            sx={{
-                              bgcolor: 'success.softBorder',
-                              color: 'success.dark',
-                              fontSize: 10,
-                              height: 20,
-                            }}
-                          />
-                        </Stack>
-                        <Stack direction="row" spacing={1} sx={{ mt: 0.5 }}>
-                          {proc.teeth && (
-                            <Chip
-                              icon={<LinkIcon sx={{ fontSize: 12 }} />}
-                              label={`Teeth: ${proc.teeth}`}
-                              size="small"
-                              variant="outlined"
-                              sx={{ fontSize: 11, height: 22 }}
-                            />
-                          )}
-                          <Chip
-                            label={formatDate(proc.date_performed)}
-                            size="small"
-                            variant="outlined"
-                            sx={{ fontSize: 11, height: 22 }}
-                          />
-                          {proc.cost && (
-                            <Chip
-                              label={`${currencySymbol()}${proc.cost}`}
-                              size="small"
-                              sx={{
-                                bgcolor: 'success.soft',
-                                color: 'success.dark',
-                                fontSize: 11,
-                                height: 22,
-                              }}
-                            />
-                          )}
-                        </Stack>
-                        {proc.notes && (
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ display: 'block', mt: 0.5 }}
-                          >
-                            {proc.notes}
-                          </Typography>
-                        )}
-                      </Box>
-                      <IconButton
-                        aria-label="Delete step"
-                        size="small"
-                        color="error"
-                        onClick={() =>
-                          setDeleteDialog({ open: true, id: proc.id, type: 'procedure' })
-                        }
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Stack>
-                  </Paper>
-                ))}
-              </Stack>
-            ) : (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ textAlign: 'center', py: 3 }}
-              >
-                No procedures recorded yet. Use &quot;Record Procedure&quot; to log completed work.
-              </Typography>
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Stack>
+              )
             )}
-          </Collapse>
-        </CardContent>
-      </Card>
+            {procedureHistory.length > HISTORY_SHOWN && (
+              <Button onClick={() => setShowHistory(!showHistory)} aria-expanded={showHistory}>
+                {showHistory ? 'Show fewer' : `Show all ${procedureHistory.length}`}
+              </Button>
+            )}
+          </Section>
+        )}
+      </Stack>
+      <Menu anchorEl={planMenu} open={Boolean(planMenu)} onClose={() => setPlanMenu(null)}>
+        <MenuItem
+          onClick={() => {
+            setPlanMenu(null);
+            handleAutoSort();
+          }}
+        >
+          Put unfinished work first
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setPlanMenu(null);
+            generateTreatmentPlanPDF();
+          }}
+        >
+          Save as PDF
+        </MenuItem>
+      </Menu>
 
       {/* One dialog for treatment, planned or already done. There were two,
           asking for the same six things and doing opposite things with money. */}

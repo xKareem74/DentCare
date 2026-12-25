@@ -6,16 +6,17 @@ import {
   Box,
   Snackbar,
   Alert,
-  Chip,
   Popover,
   IconButton,
-  Tooltip,
   Typography,
+  Button,
+  Menu,
+  MenuItem,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
-import UndoIcon from '@mui/icons-material/Undo';
-import SaveIcon from '@mui/icons-material/Save';
-import PrintIcon from '@mui/icons-material/Print';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
 import {
   getDentalChartAsync,
   upsertDentalChart,
@@ -760,6 +761,7 @@ function DentalChart({ patientId, patient }) {
   const [selectedTooth, setSelectedTooth] = useState(null);
   const [loading, setLoading] = useState(true);
   const [hasChanges, setHasChanges] = useState(false);
+  const unsaved = useRef(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [history, setHistory] = useState([]);
   const [hoveredTooth, setHoveredTooth] = useState(null);
@@ -841,12 +843,24 @@ function DentalChart({ patientId, patient }) {
   // ---- Auto-save with debounce ----
   useEffect(() => {
     if (loading || !hasChanges) return;
+    const save = () => upsertDentalChart(patientId, chartToSave(teethData));
+    unsaved.current = save;
     const t = setTimeout(() => {
-      upsertDentalChart(patientId, chartToSave(teethData));
+      unsaved.current = null;
+      save();
       setHasChanges(false);
     }, 500);
     return () => clearTimeout(t);
   }, [teethData, patientId, hasChanges, loading]);
+
+  // Leaving within that half second used to lose the last mark.
+  useEffect(
+    () => () => {
+      unsaved.current?.();
+      unsaved.current = null;
+    },
+    [patientId]
+  );
 
   // ---- History / Undo ----
   const saveHistory = useCallback(() => {
@@ -1003,15 +1017,9 @@ function DentalChart({ patientId, patient }) {
     setSnackbar({ open: true, message: `#${selectedTooth} marked healthy`, severity: 'success' });
   }, [selectedTooth, saveHistory]);
 
-  // ---- Manual save ----
-  const handleSave = useCallback(() => {
-    upsertDentalChart(patientId, chartToSave(teethData));
-    setHasChanges(false);
-    setSnackbar({ open: true, message: 'Chart saved!', severity: 'success' });
-  }, [teethData, patientId]);
-
   // ---- Reset ----
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [chartMenu, setChartMenu] = useState(null);
   const handleReset = useCallback(() => {
     setConfirmingReset(false);
     saveHistory();
@@ -1149,19 +1157,17 @@ function DentalChart({ patientId, patient }) {
     return () => window.removeEventListener('keydown', handler);
   }, [selectedTooth, teethData, handleClearAll, handleDirectConditionApply, handleStatusChange]);
 
-  // ---- Stats ----
-  const stats = useMemo(() => {
-    let affected = 0;
+  // What is marked, in words: "Filling 2, Crown 1".
+  const marks = useMemo(() => {
     const counts = {};
-    Object.values(teethData).forEach((t) => {
-      if (t.conditions?.length > 0) {
-        affected++;
-        t.conditions.forEach((c) => {
-          counts[c.id] = (counts[c.id] || 0) + 1;
-        });
-      }
-    });
-    return { healthy: 32 - affected, affected, counts };
+    Object.values(teethData).forEach((tooth) =>
+      (tooth.conditions || []).forEach((condition) => {
+        counts[condition.id] = (counts[condition.id] || 0) + 1;
+      })
+    );
+    return Object.entries(counts)
+      .map(([id, count]) => `${getCondition(id)?.label || id} ${count}`)
+      .join(', ');
   }, [teethData]);
 
   if (loading) {
@@ -1182,125 +1188,81 @@ function DentalChart({ patientId, patient }) {
   }
 
   return (
-    <Box sx={{ background: 'background.paper', borderRadius: 4, p: 3 }}>
-      {/* Header */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+    <Box
+      sx={{
+        bgcolor: 'background.paper',
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 3,
+        p: { xs: 1.5, sm: 2.5 },
+      }}
+    >
+      <Stack
+        direction={{ xs: 'column', md: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ xs: 'flex-start', md: 'center' }}
+        spacing={1.5}
+        sx={{ mb: 2 }}
+      >
         <Box>
-          <Box
-            component="h2"
-            sx={{
-              fontSize: '1.4rem',
-              fontWeight: 800,
-              color: COLORS.ui.text,
-              m: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1,
-            }}
-          >
-            Dental Chart
-          </Box>
-          <Box sx={{ fontSize: 12, color: COLORS.ui.textSecondary, mt: 0.5 }}>
-            Click a tooth, then pick a condition to apply
-          </Box>
+          <Typography component="h2" sx={{ fontSize: 17, fontWeight: 600 }}>
+            Tooth chart
+          </Typography>
+          <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>
+            {marks || 'Press a tooth to mark it. Changes are saved as you go.'}
+          </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-          <Tooltip title="Undo">
-            <span>
-              <IconButton
-                size="small"
-                onClick={handleUndo}
-                disabled={history.length === 0}
-                sx={{ color: COLORS.ui.textSecondary }}
-              >
-                <UndoIcon fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title="Save">
-            <IconButton size="small" onClick={handleSave} sx={{ color: COLORS.ui.textSecondary }}>
-              <SaveIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Print">
-            <IconButton
-              size="small"
-              onClick={() => window.print()}
-              sx={{ color: COLORS.ui.textSecondary }}
-            >
-              <PrintIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Reset">
-            <IconButton
-              size="small"
-              onClick={() => setConfirmingReset(true)}
-              sx={{ color: 'error.main' }}
-            >
-              <RestartAltIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        </Box>
-      </Box>
-
-      {/* Which teeth this patient has. Seeded from their age, switchable
-          because age is a guess and the mouth in the chair is not. */}
-      <Box sx={{ display: 'flex', gap: 0.5, mb: 2, alignItems: 'center' }}>
-        <Typography variant="caption" sx={{ color: COLORS.ui.textMuted, fontWeight: 700, mr: 0.5 }}>
-          TEETH
-        </Typography>
-        {[
-          ['permanent', 'Adult'],
-          ['mixed', 'Mixed'],
-          ['primary', 'Child'],
-        ].map(([mode, label]) => (
-          <Chip
-            key={mode}
-            label={label}
+        <Stack direction="row" spacing={1} alignItems="center">
+          {/* Which teeth this patient has. Seeded from their age, switchable
+              because age is a guess and the mouth in the chair is not. */}
+          <ToggleButtonGroup
+            exclusive
             size="small"
-            onClick={() => {
+            aria-label="Teeth shown"
+            value={dentition}
+            onChange={(e, mode) => {
+              if (!mode) return;
               setDentition(mode);
               setSelectedTooth(null);
               setConditionAnchorPos(null);
             }}
-            sx={{
-              fontWeight: 600,
-              cursor: 'pointer',
-              bgcolor: dentition === mode ? COLORS.ui.accent : 'transparent',
-              color: dentition === mode ? 'primary.contrastText' : COLORS.ui.textSecondary,
-            }}
-          />
-        ))}
-      </Box>
-
-      {/* Stats */}
-      <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-        <Chip
-          label={`${stats.healthy} Healthy`}
-          size="small"
-          sx={{ bgcolor: 'success.soft', color: 'success.dark', fontWeight: 700 }}
-        />
-        {stats.affected > 0 && (
-          <Chip
-            label={`${stats.affected} Affected`}
-            size="small"
-            sx={{ bgcolor: 'error.soft', color: 'error.dark', fontWeight: 700 }}
-          />
-        )}
-        {Object.entries(stats.counts)
-          .slice(0, 5)
-          .map(([id, count]) => {
-            const c = getCondition(id);
-            return (
-              <Chip
-                key={id}
-                label={`${count} ${c?.label || id}`}
-                size="small"
-                sx={{ bgcolor: COLORS.ui.bgAlt, fontWeight: 600, fontSize: 11 }}
-              />
-            );
-          })}
-      </Box>
+          >
+            <ToggleButton value="permanent">Adult</ToggleButton>
+            <ToggleButton value="mixed">Mixed</ToggleButton>
+            <ToggleButton value="primary">Child</ToggleButton>
+          </ToggleButtonGroup>
+          <Button onClick={handleUndo} disabled={history.length === 0}>
+            Undo
+          </Button>
+          <IconButton
+            aria-label="More for this chart"
+            aria-haspopup="menu"
+            onClick={(e) => setChartMenu(e.currentTarget)}
+          >
+            <MoreVertIcon />
+          </IconButton>
+        </Stack>
+      </Stack>
+      <Menu anchorEl={chartMenu} open={Boolean(chartMenu)} onClose={() => setChartMenu(null)}>
+        <MenuItem
+          onClick={() => {
+            setChartMenu(null);
+            // Once the menu has gone, or it is printed on top of the teeth.
+            setTimeout(() => window.print(), 300);
+          }}
+        >
+          Print
+        </MenuItem>
+        <MenuItem
+          sx={{ color: 'error.main' }}
+          onClick={() => {
+            setChartMenu(null);
+            setConfirmingReset(true);
+          }}
+        >
+          Clear the whole chart
+        </MenuItem>
+      </Menu>
 
       {/* SVG Dental Chart */}
       <Box ref={svgRef}>
