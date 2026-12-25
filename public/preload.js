@@ -456,6 +456,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     payInstallment: (id, payment) => ipcRenderer.invoke('db-pay-installment', id, payment),
     unpayInstallment: (id) => ipcRenderer.invoke('db-unpay-installment', id),
 
+    // JSON export and import
+    getAllPayments: () => ipcRenderer.invoke('db-get-all-payments'),
+    importBackupData: (data) => ipcRenderer.invoke('db-import-backup-data', data),
+
     // Global Search
     globalSearch: (query, limit) => ipcRenderer.invoke('db-global-search', query, limit),
   },
@@ -494,6 +498,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Full backup: the database plus the image directories, unlike the partial
   // JSON export in services/backup.js.
   backupDatabase: () => ipcRenderer.invoke('backup-database'),
+  chooseBackupToRestore: () => ipcRenderer.invoke('choose-backup-to-restore'),
+  restoreChosenBackup: () => ipcRenderer.invoke('restore-chosen-backup'),
 
   // Automatic backups: pick a folder once, then it looks after itself.
   chooseBackupFolder: () => ipcRenderer.invoke('choose-backup-folder'),

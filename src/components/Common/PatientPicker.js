@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Autocomplete, Box, Stack, TextField, Typography } from '@mui/material';
+import { matchesPatient } from '../../utils/patientSearch';
 
 /**
  * Choose a patient by typing part of anything you know about them.
@@ -14,32 +15,13 @@ import { Autocomplete, Box, Stack, TextField, Typography } from '@mui/material';
  * is enough to find them.
  */
 
-// Phone numbers and codes get written with spaces, dashes and brackets that
-// nobody types the same way twice, so compare on the bare characters.
-const bare = (value) =>
-  String(value ?? '')
-    .toLowerCase()
-    .replace(/[\s\-()+.]/g, '');
-
 export const patientLabel = (p) =>
   p
     ? `${p.first_name || ''} ${p.last_name || ''}`.trim() +
       (p.patient_code ? ` (${p.patient_code})` : '')
     : '';
 
-/** Every string worth matching a query against. */
-const haystack = (p) => [
-  bare(`${p.first_name || ''}${p.last_name || ''}`),
-  bare(`${p.last_name || ''}${p.first_name || ''}`),
-  bare(p.patient_code),
-  bare(p.phone),
-];
-
-export const matchesQuery = (patient, query) => {
-  const q = bare(query);
-  if (!q) return true;
-  return haystack(patient).some((field) => field.includes(q));
-};
+export const matchesQuery = matchesPatient;
 
 function PatientPicker({
   patients = [],

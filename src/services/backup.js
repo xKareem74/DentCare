@@ -1,67 +1,59 @@
-import {
-  getPatientsAsync,
-  getAppointmentsAsync,
-  getAllBillingItemsAsync,
-  addPatientAsync,
-  addAppointmentAsync,
-  addBillingItemAsync,
-  addTreatmentPlan,
-  addPrescription,
-  addPatientImage,
-  getAllTreatmentPlansAsync,
-  getAllPrescriptionsAsync,
-  getAllPatientImagesAsync,
-  getAllDentalChartsAsync,
-  getDentalChartAsync,
-  upsertDentalChart,
-  getProcedureTemplatesAsync,
-  addProcedureTemplate,
-  getProcedureTemplateByCodeAsync,
-} from './database';
+import { importBackupDataAsync } from './database';
 
-// Export all data to a JSON object
-// Uses batch queries to reduce N+1 query problem (4 queries instead of 4N)
+// Export data to a JSON object.
+//
+// Reads the database directly instead of through services/database.js: those
+// readers turn a failure into an empty list, and an export with a silently
+// empty section is worse than one that refuses to be written.
 export const exportBackup = async () => {
-  // Fetch all data in parallel using batch queries
+  const db = window.electronAPI.database;
   const [
-    patients,
+    activePatients,
+    archivedPatients,
     appointments,
     billing,
+    payments,
     treatmentPlans,
     prescriptions,
     patientImages,
     dentalCharts,
     allProcedures,
+    providers,
+    insurers,
   ] = await Promise.all([
-    getPatientsAsync(),
-    getAppointmentsAsync(),
-    getAllBillingItemsAsync(),
-    getAllTreatmentPlansAsync(),
-    getAllPrescriptionsAsync(),
-    getAllPatientImagesAsync(),
-    getAllDentalChartsAsync(),
-    getProcedureTemplatesAsync(),
+    db.getPatients(),
+    db.getArchivedPatients(),
+    db.getAppointments(),
+    db.getAllBillingItems(),
+    db.getAllPayments(),
+    db.getAllTreatmentPlans(),
+    db.getAllPrescriptions(),
+    db.getAllPatientImages(),
+    db.getAllDentalCharts(),
+    db.getProcedureTemplates(),
+    db.getProviders(),
+    db.getInsurers(true),
   ]);
 
-  // Get custom procedure templates (only custom ones, not built-in)
-  const procedureTemplates = allProcedures.filter((p) => p.is_custom);
-
-  const backup = {
-    version: 2,
+  return {
+    version: 3,
     exportedAt: new Date().toISOString(),
     data: {
-      patients,
+      patients: [...activePatients, ...archivedPatients],
       appointments,
       billing,
+      payments,
       treatmentPlans,
       prescriptions,
       patientImages,
       dentalCharts,
-      procedureTemplates,
+      // Only the clinic's own; the built-in ones are in every copy.
+      procedureTemplates: allProcedures.filter((p) => p.is_custom),
+      // Names only matter here: they match an id to the right person on import.
+      providers: providers.map(({ id, name }) => ({ id, name })),
+      insurers: insurers.map(({ id, name }) => ({ id, name })),
     },
   };
-
-  return backup;
 };
 
 // Download backup as JSON file
@@ -142,218 +134,11 @@ export const readBackupFile = (file) => {
   });
 };
 
-// Restore backup data - imports all data from backup (async version)
-// mode: 'merge' (add to existing) or 'replace' (clear and replace)
-export const restoreBackup = async (backup, _mode = 'merge') => {
-  const results = {
-    patients: { added: 0, skipped: 0 },
-    appointments: { added: 0, skipped: 0 },
-    billing: { added: 0, skipped: 0 },
-    treatmentPlans: { added: 0, skipped: 0 },
-    prescriptions: { added: 0, skipped: 0 },
-    dentalCharts: { added: 0, skipped: 0 },
-    patientImages: { added: 0, skipped: 0 },
-    procedureTemplates: { added: 0, skipped: 0 },
-  };
-
-  const { data } = backup;
-
-  // Build ID mapping for patients (old ID -> new ID)
-  const patientIdMap = new Map();
-  const existingPatients = await getPatientsAsync();
-
-  // Import patients
-  if (data.patients && Array.isArray(data.patients)) {
-    for (const patient of data.patients) {
-      // Check if patient already exists (by name and DOB)
-      const existing = existingPatients.find(
-        (p) =>
-          p.first_name === patient.first_name &&
-          p.last_name === patient.last_name &&
-          p.dob === patient.dob
-      );
-
-      if (existing) {
-        patientIdMap.set(patient.id, existing.id);
-        results.patients.skipped++;
-      } else {
-        const oldId = patient.id;
-        // Remove id so it gets auto-generated
-        const { id, ...patientData } = patient;
-        try {
-          // Use async version which returns the new ID directly
-          const newId = await addPatientAsync(patientData);
-          if (newId) {
-            patientIdMap.set(oldId, newId);
-            results.patients.added++;
-          } else {
-            // Silent - patient add failed
-            results.patients.skipped++;
-          }
-        } catch (e) {
-          // Silent - patient add error
-          results.patients.skipped++;
-        }
-      }
-    }
-  }
-
-  // Import appointments
-  if (data.appointments && Array.isArray(data.appointments)) {
-    const existingAppointments = await getAppointmentsAsync();
-    for (const apt of data.appointments) {
-      const newPatientId = patientIdMap.get(apt.patient_id);
-      if (!newPatientId) {
-        results.appointments.skipped++;
-        continue;
-      }
-
-      // Check for duplicate
-      const duplicate = existingAppointments.find(
-        (a) =>
-          a.patient_id === newPatientId &&
-          a.appointment_date === apt.appointment_date &&
-          a.appointment_time === apt.appointment_time
-      );
-
-      if (duplicate) {
-        results.appointments.skipped++;
-      } else {
-        const { id, patient_id, ...aptData } = apt;
-        try {
-          await addAppointmentAsync({ ...aptData, patient_id: newPatientId });
-          results.appointments.added++;
-        } catch (e) {
-          // Silent - appointment add error
-          results.appointments.skipped++;
-        }
-      }
-    }
-  }
-
-  // Import billing
-  if (data.billing && Array.isArray(data.billing)) {
-    for (const bill of data.billing) {
-      const newPatientId = patientIdMap.get(bill.patient_id);
-      if (!newPatientId) {
-        results.billing.skipped++;
-        continue;
-      }
-      const { id, patient_id, ...billData } = bill;
-      try {
-        await addBillingItemAsync(newPatientId, billData);
-        results.billing.added++;
-      } catch (e) {
-        // Silent - billing add error
-        results.billing.skipped++;
-      }
-    }
-  }
-
-  // Import treatment plans
-  if (data.treatmentPlans && Array.isArray(data.treatmentPlans)) {
-    for (const plan of data.treatmentPlans) {
-      const newPatientId = patientIdMap.get(plan.patient_id);
-      if (!newPatientId) {
-        results.treatmentPlans.skipped++;
-        continue;
-      }
-      const { id, patient_id, ...planData } = plan;
-      try {
-        addTreatmentPlan(newPatientId, planData);
-        results.treatmentPlans.added++;
-      } catch (e) {
-        // Silent - treatment plan add error
-        results.treatmentPlans.skipped++;
-      }
-    }
-  }
-
-  // Import prescriptions
-  if (data.prescriptions && Array.isArray(data.prescriptions)) {
-    for (const rx of data.prescriptions) {
-      const newPatientId = patientIdMap.get(rx.patient_id);
-      if (!newPatientId) {
-        results.prescriptions.skipped++;
-        continue;
-      }
-      const { id, patient_id, ...rxData } = rx;
-      try {
-        addPrescription(newPatientId, rxData);
-        results.prescriptions.added++;
-      } catch (e) {
-        // Silent - prescription add error
-        results.prescriptions.skipped++;
-      }
-    }
-  }
-
-  // Import dental charts
-  if (data.dentalCharts && Array.isArray(data.dentalCharts)) {
-    for (const chart of data.dentalCharts) {
-      const newPatientId = patientIdMap.get(chart.patient_id);
-      if (!newPatientId) {
-        results.dentalCharts.skipped++;
-        continue;
-      }
-      // Only import if no existing chart
-      const existingChart = await getDentalChartAsync(newPatientId);
-      if (!existingChart || Object.keys(existingChart).length === 0) {
-        try {
-          upsertDentalChart(newPatientId, chart.chart_data);
-          results.dentalCharts.added++;
-        } catch (e) {
-          // Silent - dental chart add error
-          results.dentalCharts.skipped++;
-        }
-      } else {
-        results.dentalCharts.skipped++;
-      }
-    }
-  }
-
-  // Import patient images metadata (note: actual files may not exist)
-  if (data.patientImages && Array.isArray(data.patientImages)) {
-    for (const img of data.patientImages) {
-      const newPatientId = patientIdMap.get(img.patient_id);
-      if (!newPatientId) {
-        results.patientImages.skipped++;
-        continue;
-      }
-      const { id, patient_id, ...imgData } = img;
-      try {
-        addPatientImage(newPatientId, imgData);
-        results.patientImages.added++;
-      } catch (e) {
-        // Silent - patient image add error
-        results.patientImages.skipped++;
-      }
-    }
-  }
-
-  // Import custom procedure templates
-  if (data.procedureTemplates && Array.isArray(data.procedureTemplates)) {
-    for (const proc of data.procedureTemplates) {
-      // Check if procedure with same code already exists
-      const existing = await getProcedureTemplateByCodeAsync(proc.code);
-      if (existing) {
-        results.procedureTemplates.skipped++;
-      } else {
-        const { id, ...procData } = proc;
-        try {
-          addProcedureTemplate({ ...procData, is_custom: 1 });
-          results.procedureTemplates.added++;
-        } catch (e) {
-          // Silent - procedure template add error
-          results.procedureTemplates.skipped++;
-        }
-      }
-    }
-  }
-
-  // Save restore date
+// Add an exported file to the current data. Anything already here is skipped,
+// so importing the same file twice changes nothing the second time.
+export const importExportedData = async (backup) => {
+  const results = await importBackupDataAsync(backup.data);
   localStorage.setItem('lastRestoreDate', new Date().toISOString());
-
   return results;
 };
 

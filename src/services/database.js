@@ -243,15 +243,22 @@ export const reportWriteFailure = (operation, error) => {
   }
 };
 
+// A refusal is the app working: the screen already hides what a role may not
+// see. An expired session has its own message.
+const EXPECTED_READ_REFUSAL = /not permitted|authentication required|session has expired/i;
+
 /**
- * A background read that was refreshing the in-memory cache. The caller still
- * gets the cached value, so this degrades rather than loses data — logged for
- * diagnosis, but not worth interrupting the user with.
+ * A read that failed. The caller falls back to an empty list, which on screen
+ * is indistinguishable from "there is nothing here" — so the user is told that
+ * what they are looking at is not the whole picture.
  */
 export const reportReadFailure = (operation, error) => {
   const message = error?.message || String(error);
   if (!shouldReport(`r:${operation}:${message}`)) return;
   logFailure(operation, message);
+  if (typeof window !== 'undefined' && !EXPECTED_READ_REFUSAL.test(message)) {
+    window.dispatchEvent(new CustomEvent('db-read-failed', { detail: { operation, message } }));
+  }
 };
 
 // ============================================
@@ -579,7 +586,7 @@ export const getPrescriptionsAsync = async (patientId) => {
       const prescriptions = await window.electronAPI.database.getPrescriptions(id);
       if (prescriptions) return prescriptions;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPrescriptions', e);
     }
   }
   return [];
@@ -635,7 +642,7 @@ export const getBillingItemsAsync = async (patientId) => {
       const items = await window.electronAPI.database.getBillingItems(id);
       if (items) return items;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getBillingItems', e);
     }
   }
   return [];
@@ -1240,7 +1247,7 @@ export const getPatientImagesAsync = async (patientId) => {
         return images;
       }
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPatientImages', e);
     }
   }
   return [];
@@ -1296,7 +1303,7 @@ export const getAppointmentsAsync = async (date = null) => {
       const appointments = await window.electronAPI.database.getAppointments(date);
       if (appointments) return appointments;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getAppointments', e);
     }
   }
 
@@ -1676,7 +1683,7 @@ export const getPatientNotesAsync = async (patientId) => {
         return notes.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
       }
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPatientNotes', e);
     }
   }
   return [];
@@ -1831,7 +1838,7 @@ export const getAllBillingItemsAsync = async () => {
       const items = await window.electronAPI.database.getAllBillingItems();
       if (items) return items;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getAllBillingItems', e);
     }
   }
   return null;
@@ -1850,7 +1857,7 @@ export const getProcedureTemplatesAsync = async () => {
       // to seed 163 codes here; a clinic builds its own list now.
       if (templates) return templates;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getProcedureTemplates', e);
     }
   }
 
@@ -1897,7 +1904,7 @@ export const getClinicInfoAsync = async () => {
       const info = await window.electronAPI.database.getClinicInfo();
       if (info) return info;
     } catch (e) {
-      // Silent fail — fall through to localStorage as read-only fallback
+      reportReadFailure('getClinicInfo', e);
     }
   }
   // Read-only fallback to localStorage (never write this back to DB)
@@ -1917,7 +1924,7 @@ export const setClinicInfoAsync = async (info) => {
     try {
       await window.electronAPI.database.setClinicInfo(info);
     } catch (e) {
-      // Silent fail
+      reportWriteFailure('setClinicInfo', e);
     }
   }
 };
@@ -1934,7 +1941,7 @@ export const getInventoryItemsAsync = async () => {
         return items;
       }
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getInventoryItems', e);
     }
   }
   return [];
@@ -1945,7 +1952,7 @@ export const getInventoryItemByIdAsync = async (id) => {
     try {
       return await window.electronAPI.database.getInventoryItemById(id);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getInventoryItemById', e);
     }
   }
   return null;
@@ -1988,7 +1995,7 @@ export const getLowStockItemsAsync = async () => {
     try {
       return await window.electronAPI.database.getLowStockItems();
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getLowStockItems', e);
     }
   }
   return [];
@@ -2006,7 +2013,7 @@ export const getExpenseCategoriesAsync = async () => {
         return categories;
       }
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getExpenseCategories', e);
     }
   }
   return [];
@@ -2044,7 +2051,7 @@ export const getExpensesAsync = async (dateRange = null) => {
         return expenses;
       }
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getExpenses', e);
     }
   }
   return [];
@@ -2055,7 +2062,7 @@ export const getExpenseByIdAsync = async (id) => {
     try {
       return await window.electronAPI.database.getExpenseById(id);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getExpenseById', e);
     }
   }
   return null;
@@ -2090,7 +2097,7 @@ export const getExpenseSummaryAsync = async (dateRange = null) => {
     try {
       return await window.electronAPI.database.getExpenseSummary(dateRange);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getExpenseSummary', e);
     }
   }
   return [];
@@ -2101,7 +2108,7 @@ export const getTotalExpensesAsync = async (dateRange = null) => {
     try {
       return await window.electronAPI.database.getTotalExpenses(dateRange);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getTotalExpenses', e);
     }
   }
   return 0;
@@ -2119,7 +2126,7 @@ export const getLabsAsync = async () => {
         return labs;
       }
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getLabs', e);
     }
   }
   return [];
@@ -2130,7 +2137,7 @@ export const getLabByIdAsync = async (id) => {
     try {
       return await window.electronAPI.database.getLabById(id);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getLabById', e);
     }
   }
   return null;
@@ -2164,7 +2171,7 @@ export const getLabRequestsAsync = async (patientId = null) => {
       const requests = await window.electronAPI.database.getLabRequests(patientId);
       if (requests) return requests;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getLabRequests', e);
     }
   }
   return [];
@@ -2175,7 +2182,7 @@ export const getLabRequestByIdAsync = async (id) => {
     try {
       return await window.electronAPI.database.getLabRequestById(id);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getLabRequestById', e);
     }
   }
   return null;
@@ -2210,7 +2217,7 @@ export const getPendingLabRequestsAsync = async () => {
     try {
       return await window.electronAPI.database.getPendingLabRequests();
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPendingLabRequests', e);
     }
   }
   return [];
@@ -2221,7 +2228,7 @@ export const getPendingLabRequestCountAsync = async () => {
     try {
       return await window.electronAPI.database.getPendingLabRequestCount();
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPendingLabRequestCount', e);
     }
   }
   return 0;
@@ -2232,7 +2239,7 @@ export const getCompletedAppointmentsTodayAsync = async () => {
     try {
       return (await window.electronAPI.database.getCompletedAppointmentsToday?.()) || 0;
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getCompletedAppointmentsToday', e);
     }
   }
   return 0;
@@ -2333,7 +2340,7 @@ export const getPrescriptionTemplatesAsync = async () => {
         return templates;
       }
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPrescriptionTemplates', e);
     }
   }
   return [];
@@ -2381,7 +2388,7 @@ export const getPaymentPlansAsync = async (patientId = null) => {
     try {
       return await window.electronAPI.database.getPaymentPlans(patientId);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPaymentPlans', e);
     }
   }
   return [];
@@ -2392,7 +2399,7 @@ export const addPaymentPlanAsync = async (plan) => {
     try {
       return await window.electronAPI.database.addPaymentPlan(plan);
     } catch (e) {
-      // Silent fail
+      reportWriteFailure('addPaymentPlan', e);
     }
   }
 
@@ -2404,7 +2411,7 @@ export const updatePaymentPlanAsync = async (id, plan) => {
     try {
       return await window.electronAPI.database.updatePaymentPlan(id, plan);
     } catch (e) {
-      // Silent fail
+      reportWriteFailure('updatePaymentPlan', e);
     }
   }
 };
@@ -2414,7 +2421,7 @@ export const deletePaymentPlanAsync = async (id) => {
     try {
       return await window.electronAPI.database.deletePaymentPlan(id);
     } catch (e) {
-      // Silent fail
+      reportWriteFailure('deletePaymentPlan', e);
     }
   }
 };
@@ -2424,7 +2431,7 @@ export const getPaymentInstallmentsAsync = async (planId) => {
     try {
       return await window.electronAPI.database.getPaymentInstallments(planId);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getPaymentInstallments', e);
     }
   }
   return [];
@@ -2439,7 +2446,7 @@ export const getProvidersAsync = async () => {
     try {
       return await window.electronAPI.database.getProviders();
     } catch (e) {
-      // Silent fail
+      reportReadFailure('getProviders', e);
     }
   }
   return [];
@@ -2488,12 +2495,23 @@ export const deleteProviderAsync = async (id) => {
 // Global Search Function
 // ============================================
 
+/**
+ * Add the contents of a JSON export. All of it goes in or none does, and a
+ * failure is thrown so the screen that asked can say so.
+ */
+export const importBackupDataAsync = async (data) => {
+  if (!hasIPC) throw new Error('The database is not available.');
+  const results = await window.electronAPI.database.importBackupData(data);
+  window.dispatchEvent(new CustomEvent('db-changed'));
+  return results;
+};
+
 export const globalSearchAsync = async (query, limit = 20) => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {
       return await window.electronAPI.database.globalSearch(query, limit);
     } catch (e) {
-      // Silent fail
+      reportReadFailure('globalSearch', e);
     }
   }
 

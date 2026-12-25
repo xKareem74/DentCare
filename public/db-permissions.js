@@ -173,6 +173,7 @@ const DB_METHODS = {
   // The day sheet: what arrived today, and from whom. Open like the other
   // billing reads — whoever is on the desk counting the till needs it.
   getPaymentsInRange: R,
+  getAllPayments: R,
   getRevenueByDate: R,
   getRevenueTotal: R,
   // The takings broken down by method and by payer, across the whole
@@ -321,6 +322,7 @@ const DB_METHODS = {
   getProcedureTemplateByCode: R,
   getProcedureTemplateCount: R,
   addProcedureTemplate: permW('manage_settings'),
+  importBackupData: permW('manage_settings'),
   updateProcedureTemplate: permW('manage_settings'),
   deleteProcedureTemplate: permW('manage_settings'),
   getProviders: R,

@@ -1,6 +1,6 @@
 {
   "name": "dentcare",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Local clinic system desktop application",
   "main": "public/main.js",
   "scripts": {
@@ -22,6 +22,7 @@
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,json}\"",
     "prepare": "husky",
     "verify:db": "cross-env ELECTRON_RUN_AS_NODE=1 electron scripts/verify-db.js",
+    "verify:backup": "cross-env ELECTRON_RUN_AS_NODE=1 electron scripts/verify-backup.js",
     "verify:server": "cross-env ELECTRON_RUN_AS_NODE=1 electron scripts/verify-server.js"
   },
   "keywords": [

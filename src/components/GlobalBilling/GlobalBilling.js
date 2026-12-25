@@ -76,6 +76,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import DateField from '../Common/DateField';
+import { matchesSearch } from '../../../public/search-text';
 import PatientAvatar from '../Common/PatientAvatar';
 
 /**
@@ -337,13 +338,8 @@ function GlobalBilling() {
     let rows = items;
 
     if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      rows = rows.filter(
-        (r) =>
-          (r.patient_name || '').toLowerCase().includes(q) ||
-          (r.description || '').toLowerCase().includes(q) ||
-          (r.category || '').toLowerCase().includes(q) ||
-          (r.patient_code || '').toLowerCase().includes(q)
+      rows = rows.filter((r) =>
+        matchesSearch(search, [r.patient_name, r.description, r.category, r.patient_code])
       );
     }
 

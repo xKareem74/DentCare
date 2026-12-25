@@ -58,6 +58,7 @@ import {
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import { animations } from '../../theme';
+import { matchesSearch } from '../../../public/search-text';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
 
 /**
@@ -210,13 +211,9 @@ function LabRequests() {
   };
 
   const filteredRequests = requests.filter((req) => {
-    const matchesSearch =
-      !search ||
-      req.patient_name?.toLowerCase().includes(search.toLowerCase()) ||
-      req.lab_name?.toLowerCase().includes(search.toLowerCase()) ||
-      req.request_type?.toLowerCase().includes(search.toLowerCase());
+    const matchesText = matchesSearch(search, [req.patient_name, req.lab_name, req.request_type]);
     const matchesStatus = statusFilter === 'all' || req.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    return matchesText && matchesStatus;
   });
 
   const pendingCount = requests.filter((r) => !['received', 'delivered'].includes(r.status)).length;

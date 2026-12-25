@@ -55,6 +55,8 @@ import { procedureCategories } from '../../data/procedures';
 import { useDataSync } from '../../hooks/useDataSync';
 import TimeSlotGrid, { getTimeLabel } from '../Common/TimeSlotGrid';
 import DateField from '../Common/DateField';
+import { currencySymbol } from '../../utils/currency';
+import { matchesPatient } from '../../utils/patientSearch';
 import PatientAvatar from '../Common/PatientAvatar';
 
 // Section header component
@@ -636,16 +638,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                   )}
                   fullWidth
                   filterOptions={(options, { inputValue }) => {
-                    const searchTerm = inputValue.toLowerCase();
-                    return options.filter(
-                      (option) =>
-                        `${option.first_name} ${option.last_name}`
-                          .toLowerCase()
-                          .includes(searchTerm) ||
-                        option.phone?.includes(searchTerm) ||
-                        option.email?.toLowerCase().includes(searchTerm) ||
-                        option.patient_code?.toLowerCase().includes(searchTerm)
-                    );
+                    return options.filter((option) => matchesPatient(option, inputValue));
                   }}
                 />
 
@@ -1068,7 +1061,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                   />
                   <Collapse in={createBilling}>
                     <TextField
-                      label="Amount ($)"
+                      label={`Amount (${currencySymbol()})`}
                       type="number"
                       value={billingAmount}
                       onChange={(e) => setBillingAmount(e.target.value)}

@@ -25,6 +25,7 @@ const BCRYPT_ROUNDS = 10;
 let Database = null;
 let db = null;
 let dataPath = null;
+const { matchesSearch } = require('./search-text.js');
 
 /**
  * Initialize the database
@@ -59,6 +60,10 @@ function initDatabase(userDataPath) {
     const dbPath = path.join(dataPath, 'database.db');
     db = new Database(dbPath);
     db.pragma('journal_mode = WAL');
+    // Lets SQL search with the same rules as the screens.
+    db.function('search_match', { varargs: true, deterministic: true }, (query, ...fields) =>
+      matchesSearch(query, fields) ? 1 : 0
+    );
     // Every FOREIGN KEY in the schema below was inert: SQLite defaults this
     // off, and it is a per-connection setting, so it has to be set on every
     // open. With it off, deleting a parent row silently orphaned its children.
@@ -1301,6 +1306,12 @@ const WRITABLE_TABLES = [
   // nowhere and neither hand-written list mentioned it, so per-tooth progress
   // was silently discarded.
   'treatment_plans',
+  // Written by importBackupData.
+  'prescriptions',
+  'patient_images',
+  'payments',
+  'dental_charts',
+  'procedure_templates',
 ];
 const tableColumnsCache = new Map();
 
@@ -4363,6 +4374,215 @@ function backupDatabaseTo(destPath) {
   return db.backup(destPath);
 }
 
+/** Open some other database file. Used to check a backup before restoring it. */
+function openDatabaseFile(file) {
+  return new Database(file, { fileMustExist: true });
+}
+
+/** Let go of the files so they can be replaced. initDatabase opens them again. */
+function closeDatabase() {
+  if (db && db.open) db.close();
+  db = null;
+  tableColumnsCache.clear();
+}
+
+/** Every payment row as stored, for the JSON export. */
+function getAllPayments() {
+  return db.prepare('SELECT * FROM payments ORDER BY id').all();
+}
+
+/**
+ * Add the contents of a JSON export to this database.
+ *
+ * The screen used to do this one row at a time through the ordinary "add"
+ * functions. Those start every charge at nothing paid, so every settled bill
+ * came back as owed, and nothing checked whether a charge was already here, so
+ * importing twice doubled what everybody owed.
+ *
+ * Rows are written as they were, payments are brought across with their bills,
+ * and anything already present is left alone. It is one transaction: a file
+ * that fails half way changes nothing.
+ */
+function importBackupData(data = {}) {
+  const list = (key) => (Array.isArray(data[key]) ? data[key] : []);
+  const results = {};
+  const tally = (key) => (results[key] = { added: 0, skipped: 0 });
+  const same = (a) => String(a ?? '').trim().toLowerCase();
+
+  const insert = (table, row) => {
+    const { columns, values } = collectFields(table, row, ['id']);
+    return db
+      .prepare(
+        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`
+      )
+      .run(...values).lastInsertRowid;
+  };
+
+  // Ids belong to the database that made the file. Match people and companies
+  // by name; an id that matches nobody here is dropped rather than guessed.
+  const byName = (table) => {
+    const here = new Map(
+      db.prepare(`SELECT id, name FROM ${table}`).all().map((r) => [same(r.name), r.id])
+    );
+    const theirs = new Map(list(table).map((r) => [r.id, same(r.name)]));
+    return (id, name) => here.get(same(name) || theirs.get(id)) ?? null;
+  };
+
+  return db.transaction(() => {
+    const providerFor = byName('providers');
+    const insurerFor = byName('insurers');
+    const patientIds = new Map();
+    const planIds = new Map();
+
+    const patients = tally('patients');
+    const existing = db.prepare('SELECT * FROM patients').all();
+    for (const patient of list('patients')) {
+      const match = existing.find(
+        (p) =>
+          same(p.first_name) === same(patient.first_name) &&
+          same(p.last_name) === same(patient.last_name) &&
+          same(p.dob) === same(patient.dob) &&
+          same(p.phone) === same(patient.phone)
+      );
+      if (match) {
+        patientIds.set(patient.id, match.id);
+        patients.skipped++;
+        continue;
+      }
+      const taken = db
+        .prepare('SELECT 1 FROM patients WHERE patient_code = ?')
+        .get(patient.patient_code ?? null);
+      patientIds.set(
+        patient.id,
+        insert('patients', {
+          ...patient,
+          patient_code: patient.patient_code && !taken ? patient.patient_code : generatePatientCode(),
+          insurer_id: insurerFor(patient.insurer_id, patient.insurer_name),
+          registered_at: patient.registered_at || localDateStr(),
+        })
+      );
+      patients.added++;
+    }
+
+    // Adds the rows of one table that are not here yet. Rows are counted rather
+    // than merely looked up, so two genuinely identical charges both survive.
+    const merge = (key, table, identity, prepare = (row) => row, onAdded = () => {}) => {
+      const count = tally(key);
+      const present = new Map();
+      const signature = (row, patientId) =>
+        JSON.stringify([patientId, ...identity.map((f) => String(row[f] ?? ''))]);
+      const seen = db.prepare(`SELECT * FROM ${table}`).all();
+      for (const row of seen) {
+        const s = signature(row, row.patient_id);
+        present.set(s, [...(present.get(s) || []), row.id]);
+      }
+      for (const row of list(key)) {
+        const patientId = patientIds.get(row.patient_id);
+        if (!patientId) {
+          count.skipped++;
+          continue;
+        }
+        const already = present.get(signature(row, patientId));
+        if (already?.length) {
+          onAdded(row, already.shift(), false);
+          count.skipped++;
+          continue;
+        }
+        onAdded(row, insert(table, prepare({ ...row, patient_id: patientId })), true);
+        count.added++;
+      }
+    };
+
+    merge(
+      'appointments',
+      'appointments',
+      ['appointment_date', 'appointment_time', 'type'],
+      (row) => ({ ...row, provider_id: providerFor(row.provider_id, row.provider_name) })
+    );
+    merge(
+      'treatmentPlans',
+      'treatment_plans',
+      ['created_at', 'procedure_name', 'teeth', 'cost'],
+      undefined,
+      (row, id) => planIds.set(row.id, id)
+    );
+    merge('prescriptions', 'prescriptions', ['created_at', 'medication', 'dosage']);
+    merge('patientImages', 'patient_images', ['created_at', 'file_name']);
+
+    const payments = new Map();
+    for (const payment of list('payments')) {
+      payments.set(payment.billing_id, [...(payments.get(payment.billing_id) || []), payment]);
+    }
+    merge(
+      'billing',
+      'billing',
+      ['created_at', 'description', 'amount'],
+      (row) => ({
+        ...row,
+        treatment_plan_id: planIds.get(row.treatment_plan_id) ?? null,
+        insurer_id: insurerFor(row.insurer_id),
+        voided_by: null,
+      }),
+      (row, billingId, added) => {
+        if (!added) return;
+        const patient_id = patientIds.get(row.patient_id);
+        let rows = payments.get(row.id);
+        if (!Array.isArray(data.payments)) {
+          // Files made before payments were exported hold only the totals.
+          const received = (amount, payer) => ({
+            amount: Number(amount) || 0,
+            payer,
+            kind: 'payment',
+            paid_at: String(row.service_date || row.created_at || localDateStr()).slice(0, 10),
+            notes: 'Imported total. The original payment date was not in the file.',
+          });
+          rows = [
+            received(row.paid_amount, 'patient'),
+            received(row.claim_paid_amount, 'insurer'),
+          ].filter((p) => p.amount > 0);
+        }
+        const paymentIds = new Map();
+        for (const payment of rows || []) {
+          paymentIds.set(
+            payment.id,
+            insert('payments', {
+              ...payment,
+              billing_id: billingId,
+              patient_id,
+              refund_of: paymentIds.get(payment.refund_of) ?? null,
+              created_by: null,
+            })
+          );
+        }
+        syncBillingFromPayments(billingId);
+      }
+    );
+
+    const charts = tally('dentalCharts');
+    for (const chart of list('dentalCharts')) {
+      const patientId = patientIds.get(chart.patient_id);
+      const has = db.prepare('SELECT 1 FROM dental_charts WHERE patient_id = ?').get(patientId ?? null);
+      if (!patientId || has) {
+        charts.skipped++;
+        continue;
+      }
+      insert('dental_charts', { ...chart, patient_id: patientId });
+      charts.added++;
+    }
+
+    const procedures = tally('procedureTemplates');
+    for (const procedure of list('procedureTemplates')) {
+      if (db.prepare('SELECT 1 FROM procedure_templates WHERE code = ?').get(procedure.code ?? null)) {
+        procedures.skipped++;
+        continue;
+      }
+      insert('procedure_templates', { ...procedure, is_custom: 1 });
+      procedures.added++;
+    }
+    return results;
+  })();
+}
+
 function getDatabaseTableCounts() {
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
@@ -5465,7 +5685,6 @@ function deleteLabPrice(id) {
 // ============================================
 
 function globalSearch(query, limit = 20) {
-  const searchTerm = `%${query}%`;
   const results = {
     patients: [],
     appointments: [],
@@ -5477,10 +5696,10 @@ function globalSearch(query, limit = 20) {
     .prepare(
       `SELECT id, patient_code, first_name, last_name, phone, email
      FROM patients
-     WHERE first_name LIKE ? OR last_name LIKE ? OR patient_code LIKE ? OR phone LIKE ? OR email LIKE ?
+     WHERE search_match(?, first_name, last_name, first_name || last_name, patient_code, phone, email)
      LIMIT ?`
     )
-    .all(searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, limit);
+    .all(query, limit);
 
   // Search appointments (with patient info)
   results.appointments = db
@@ -5490,11 +5709,11 @@ function globalSearch(query, limit = 20) {
             (patients.first_name || ' ' || patients.last_name) as patient_name
      FROM appointments
      LEFT JOIN patients ON appointments.patient_id = patients.id
-     WHERE appointments.type LIKE ? OR appointments.notes LIKE ? OR patients.first_name LIKE ? OR patients.last_name LIKE ?
+     WHERE search_match(?, appointments.type, appointments.notes, patients.first_name, patients.last_name)
      ORDER BY appointments.appointment_date DESC
      LIMIT ?`
     )
-    .all(searchTerm, searchTerm, searchTerm, searchTerm, limit);
+    .all(query, limit);
 
   // Search billing
   results.billing = db
@@ -5504,11 +5723,11 @@ function globalSearch(query, limit = 20) {
             (patients.first_name || ' ' || patients.last_name) as patient_name
      FROM billing
      LEFT JOIN patients ON billing.patient_id = patients.id
-     WHERE billing.description LIKE ? OR patients.first_name LIKE ? OR patients.last_name LIKE ?
+     WHERE search_match(?, billing.description, patients.first_name, patients.last_name)
      ORDER BY billing.created_at DESC
      LIMIT ?`
     )
-    .all(searchTerm, searchTerm, searchTerm, limit);
+    .all(query, limit);
 
   return results;
 }
@@ -5519,6 +5738,10 @@ module.exports = {
   isDatabaseAvailable,
   getDatabasePath,
   backupDatabaseTo,
+  openDatabaseFile,
+  closeDatabase,
+  getAllPayments,
+  importBackupData,
   getDatabaseTableCounts,
   getSchemaVersion,
   getRememberedDevices,

@@ -76,7 +76,8 @@ import PatientImportDialog from './PatientImportDialog';
 import PrescriptionEditor from '../PrescriptionEditor/PrescriptionEditor';
 import { validateRequired, validateEmail, validatePhone } from '../../utils/validation';
 import { useDataSync } from '../../hooks/useDataSync';
-import { formatCurrency } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
+import { matchesPatient } from '../../utils/patientSearch';
 import DateField from '../Common/DateField';
 import { documentName, patientFullName } from '../../utils/documentName';
 
@@ -403,18 +404,7 @@ function PatientList() {
   const filtered = patients
     .filter((patient) => {
       // Search filter - search across name, phone, email, and patient code
-      const searchLower = search.toLowerCase();
-      const name = `${patient.first_name} ${patient.last_name}`.toLowerCase();
-      const phone = (patient.phone || '').toLowerCase();
-      const email = (patient.email || '').toLowerCase();
-      const patientCode = (patient.patient_code || '').toLowerCase();
-      const matchesSearch =
-        name.includes(searchLower) ||
-        phone.includes(searchLower) ||
-        email.includes(searchLower) ||
-        patientCode.includes(searchLower);
-
-      if (!matchesSearch) return false;
+      if (!matchesPatient(patient, search)) return false;
 
       // Tag filter
       if (tagFilter) {
@@ -1542,7 +1532,7 @@ function PatientList() {
               fullWidth
             />
             <TextField
-              label="Cost ($)"
+              label={`Cost (${currencySymbol()})`}
               type="number"
               value={procedureForm.cost}
               onChange={(e) => setProcedureForm({ ...procedureForm, cost: e.target.value })}

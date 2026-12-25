@@ -72,7 +72,7 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import LockResetIcon from '@mui/icons-material/LockReset';
 import TimerIcon from '@mui/icons-material/Timer';
 import { motion } from 'framer-motion';
-import { formatCurrency } from '../../utils/currency';
+import { currencySymbol, formatCurrency } from '../../utils/currency';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { useLocation } from 'react-router-dom';
 import { gradients, colors, animations } from '../../theme';
@@ -81,7 +81,7 @@ import {
   downloadBackup,
   getLastBackupDate,
   readBackupFile,
-  restoreBackup,
+  importExportedData,
   getLastRestoreDate,
 } from '../../services/backup';
 import {
@@ -134,6 +134,8 @@ function Settings() {
   const [backupStats, setBackupStats] = useState(null);
   const [pendingBackup, setPendingBackup] = useState(null);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
+  // The full backup folder someone has chosen, waiting for them to confirm.
+  const [fullRestore, setFullRestore] = useState(null);
   const [message, setMessage] = useState(null);
   const [isRestoring, setIsRestoring] = useState(false);
   const [backupReminderDays, setBackupReminderDays] = useState(7);
@@ -637,7 +639,7 @@ function Settings() {
       const rows = Object.values(result.tables || {}).reduce((sum, n) => sum + n, 0);
       setMessage({
         type: 'success',
-        text: `Backup saved to ${result.path} (${rows} rows across ${Object.keys(result.tables || {}).length} tables).`,
+        text: `Backup saved to ${result.path} (${rows} records and ${result.photoFiles || 0} photos).`,
       });
       localStorage.setItem('lastBackupDate', new Date().toISOString());
     } catch (error) {
@@ -650,10 +652,50 @@ function Settings() {
       await downloadBackup();
       setMessage({
         type: 'success',
-        text: 'Data exported. Note: this JSON export covers patients, appointments, billing, treatment plans, prescriptions, images and charts — use Back Up Everything for a complete copy.',
+        text: 'Data exported. This file leaves out photos, notes, expenses, stock, lab work, payment plans and settings. Use Back Up Everything for a complete copy.',
       });
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to export data: ' + error.message });
+    }
+  };
+
+  const handleChooseFullRestore = async () => {
+    if (!window.electronAPI?.chooseBackupToRestore) {
+      setMessage({
+        type: 'warning',
+        text: 'A full backup can only be restored on the main clinic computer.',
+      });
+      return;
+    }
+    try {
+      const chosen = await window.electronAPI.chooseBackupToRestore();
+      if (chosen.canceled) return;
+      if (!chosen.success) {
+        setMessage({ type: 'error', text: chosen.error });
+        return;
+      }
+      setFullRestore(chosen);
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Could not open that backup: ' + error.message });
+    }
+  };
+
+  const handleFullRestoreConfirm = async () => {
+    setIsRestoring(true);
+    try {
+      const result = await window.electronAPI.restoreChosenBackup();
+      if (!result.success) {
+        setMessage({ type: 'error', text: 'Restore failed: ' + result.error });
+        return;
+      }
+      localStorage.setItem('lastRestoreDate', new Date().toISOString());
+      // Every screen is holding the old records. Start again from sign-in.
+      window.location.reload();
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Restore failed: ' + error.message });
+    } finally {
+      setIsRestoring(false);
+      setFullRestore(null);
     }
   };
 
@@ -682,13 +724,16 @@ function Settings() {
 
     setIsRestoring(true);
     try {
-      const results = await restoreBackup(pendingBackup, 'merge');
+      const results = await importExportedData(pendingBackup);
       setMessage({
         type: 'success',
-        text: `Restore completed! Added ${results.patients.added} patients, ${results.appointments.added} appointments, ${results.billing.added} billing items.`,
+        text: `Import finished. Added ${results.patients.added} patients, ${results.appointments.added} appointments and ${results.billing.added} charges. Anything already here was skipped.`,
       });
     } catch (error) {
-      setMessage({ type: 'error', text: 'Restore failed: ' + error.message });
+      setMessage({
+        type: 'error',
+        text: 'Import failed, and nothing was changed: ' + error.message,
+      });
     } finally {
       setIsRestoring(false);
       setRestoreDialogOpen(false);
@@ -1163,10 +1208,14 @@ function Settings() {
                               >
                                 Back Up Everything
                               </Button>
-                              <Button variant="outlined" onClick={handleBackup} fullWidth>
-                                Export Data (JSON)
+                              <Button
+                                variant="outlined"
+                                startIcon={<RestoreIcon />}
+                                onClick={handleChooseFullRestore}
+                                fullWidth
+                              >
+                                Restore a Full Backup
                               </Button>
-
                               <Divider sx={{ my: 1 }} />
 
                               <Box>
@@ -1256,17 +1305,16 @@ function Settings() {
 
                               <Divider sx={{ '&::before, &::after': { borderColor: 'divider' } }}>
                                 <Typography variant="caption" color="text.secondary">
-                                  or
+                                  Partial copy, for moving records
                                 </Typography>
                               </Divider>
 
-                              <Button
-                                variant="outlined"
-                                startIcon={<RestoreIcon />}
-                                onClick={handleRestoreClick}
-                                fullWidth
-                              >
-                                Restore from Backup
+                              <Button variant="text" onClick={handleBackup} fullWidth>
+                                Export Data (JSON)
+                              </Button>
+
+                              <Button variant="text" onClick={handleRestoreClick} fullWidth>
+                                Import Data File (JSON)
                               </Button>
                               <input
                                 ref={fileInputRef}
@@ -2504,7 +2552,7 @@ function Settings() {
               </Select>
             </FormControl>
             <TextField
-              label="Default Cost ($)"
+              label={`Default Cost (${currencySymbol()})`}
               type="number"
               value={procedureForm.cost}
               onChange={(e) => setProcedureForm({ ...procedureForm, cost: e.target.value })}
@@ -2524,25 +2572,72 @@ function Settings() {
           </Button>
         </DialogActions>
       </Dialog>
-      {/* Restore Confirmation Dialog */}
+      {/* Full restore: replaces everything, so say what goes and what comes back */}
+      <Dialog
+        open={Boolean(fullRestore)}
+        onClose={() => !isRestoring && setFullRestore(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>Restore this backup?</DialogTitle>
+        <DialogContent>
+          {fullRestore && (
+            <>
+              <Typography sx={{ mb: 2 }}>
+                Backup from{' '}
+                <strong>{format(parseISO(fullRestore.createdAt), 'd MMMM yyyy, h:mm a')}</strong>:{' '}
+                {fullRestore.patients} patients, {fullRestore.appointments} appointments,{' '}
+                {fullRestore.billing} charges, {fullRestore.payments} payments and{' '}
+                {fullRestore.photoFiles} photos.
+              </Typography>
+              <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
+                Everything in DentCare now will be replaced, including anything added since this
+                backup. A copy of the current data is saved first. Everyone will need to sign in
+                again, with the passwords from the backup.
+              </Alert>
+              {fullRestore.photoFiles < fullRestore.photos && (
+                <Alert severity="error" sx={{ borderRadius: 2 }}>
+                  This backup is missing {fullRestore.photos - fullRestore.photoFiles} of its{' '}
+                  {fullRestore.photos} photos. Backups made before version 1.5.1 did not include
+                  them.
+                </Alert>
+              )}
+            </>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 2, pt: 0 }}>
+          <Button onClick={() => setFullRestore(null)} disabled={isRestoring}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={handleFullRestoreConfirm}
+            disabled={isRestoring}
+          >
+            {isRestoring ? 'Restoring...' : 'Replace and Restore'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      {/* Import Confirmation Dialog */}
       <Dialog open={restoreDialogOpen} onClose={handleRestoreCancel} maxWidth="sm" fullWidth>
         <DialogTitle>
           <Stack direction="row" spacing={1} alignItems="center">
             <RestoreIcon sx={{ color: 'primary.main' }} />
-            <span>Restore Backup</span>
+            <span>Import Data File</span>
           </Stack>
         </DialogTitle>
         <DialogContent>
           <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
-            This will import data from the backup file. Existing records with matching data will be
-            skipped.
+            This adds the records in the file to what is already here. Anything already in DentCare
+            is skipped.
           </Alert>
 
           {backupStats && (
             <Card variant="outlined" sx={{ borderRadius: 2 }}>
               <CardContent>
                 <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 2 }}>
-                  Backup Contents:
+                  In this file:
                 </Typography>
                 <Grid container spacing={2}>
                   <Grid size={6}>
@@ -2596,7 +2691,7 @@ function Settings() {
             disabled={isRestoring}
             startIcon={<RestoreIcon />}
           >
-            {isRestoring ? 'Restoring...' : 'Restore Now'}
+            {isRestoring ? 'Importing...' : 'Import'}
           </Button>
         </DialogActions>
       </Dialog>

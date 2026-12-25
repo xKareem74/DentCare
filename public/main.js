@@ -10,6 +10,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 const nodemailer = require('nodemailer');
+const backups = require('./backup-restore.js');
 const { authorise, methodForChannel, roleHas } = require('./db-permissions.js');
 
 // Auto-reload the renderer when webpack rebuilds (dev only).
@@ -99,7 +100,7 @@ let reminderSettings = {
 let notifiedAppointments = new Set(); // Track appointments we've already notified about
 
 // SMTP / email config (loaded from DB after init)
-let smtpConfig = {
+const DEFAULT_SMTP_CONFIG = {
   enabled: false,
   host: '',
   port: 587,
@@ -108,6 +109,7 @@ let smtpConfig = {
   pass: '',
   from: '',
 };
+let smtpConfig = { ...DEFAULT_SMTP_CONFIG };
 
 function encryptSmtpPassword(pass) {
   if (!pass) return pass;
@@ -331,6 +333,9 @@ function initializeDatabase() {
 
   try {
     dbModule = require('./database-main.js');
+    if (backups.recoverInterruptedRestore(app.getPath('userData'))) {
+      log('warn', '[Restore] The last restore did not finish. The original data was put back.');
+    }
     const success = dbModule.initDatabase(app.getPath('userData'));
     dbInitialized = success;
     if (success) {
@@ -500,6 +505,8 @@ function handleWrite(channel, handler) {
 const NETWORK_PORT = 3000;
 let networkServerRunning = false;
 let networkServerError = null;
+// Set once the server is up; signs out every browser on the network.
+let endNetworkSessions = null;
 
 function lanAddresses() {
   const interfaces = require('os').networkInterfaces();
@@ -1039,41 +1046,23 @@ handleWrite('db-delete-appointment-series', (event, seriesId, fromDate) => {
 // --- Full backup ---
 //
 // Writes a timestamped folder holding a consistent copy of the database plus
-// the image and avatar directories. The JSON export covers eight tables out of
-// twenty-one, so it cannot be the thing people rely on to not lose records.
+// the patient photos. The JSON export covers only some of the tables, so it
+// cannot be the thing people rely on to not lose records.
+//
 // Write a complete backup into `destination`, as a timestamped folder.
 // Shared by the Settings button and the scheduler below, so a manual and an
 // automatic backup are the same thing.
 async function writeBackup(destination) {
   if (!dbModule) return { success: false, error: 'Database not available' };
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const target = path.join(destination, `dentcare-backup-${stamp}`);
   try {
-    fs.mkdirSync(target, { recursive: true });
-    await dbModule.backupDatabaseTo(path.join(target, 'database.db'));
-
-    // Images live on disk and are only referenced by the database, so a
-    // database-only backup would restore rows pointing at missing files.
-    let filesCopied = 0;
-    for (const dir of ['avatars', 'patients']) {
-      const source = path.join(app.getPath('userData'), dir);
-      if (!fs.existsSync(source)) continue;
-      fs.cpSync(source, path.join(target, dir), { recursive: true });
-      filesCopied += 1;
-    }
-
-    const counts = dbModule.getDatabaseTableCounts();
-    fs.writeFileSync(
-      path.join(target, 'manifest.json'),
-      JSON.stringify(
-        { createdAt: new Date().toISOString(), appVersion: app.getVersion(), tables: counts },
-        null,
-        2
-      )
-    );
-
-    log('info', `[Backup] Written to ${target}`);
-    return { success: true, path: target, tables: counts, mediaDirs: filesCopied };
+    const result = await backups.writeBackup({
+      db: dbModule,
+      userDataPath: app.getPath('userData'),
+      destination,
+      appVersion: app.getVersion(),
+    });
+    log('info', `[Backup] Written to ${result.path} (${result.photoFiles} photos)`);
+    return result;
   } catch (err) {
     log('error', `[Backup] ${err.message}`);
     return { success: false, error: err.message };
@@ -1084,19 +1073,10 @@ async function writeBackup(destination) {
 // photos will fill a disk otherwise, and a backup routine that fills the disk
 // is worse than none.
 function pruneBackups(destination, keep) {
-  if (!keep || keep < 1) return 0;
   try {
-    const folders = fs
-      .readdirSync(destination, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && /^dentcare-backup-/.test(e.name))
-      .map((e) => e.name)
-      .sort(); // the timestamp sorts chronologically
-    const doomed = folders.slice(0, Math.max(0, folders.length - keep));
-    doomed.forEach((name) => {
-      fs.rmSync(path.join(destination, name), { recursive: true, force: true });
-      log('info', `[Backup] Removed old backup ${name}`);
-    });
-    return doomed.length;
+    const removed = backups.pruneBackups(destination, keep);
+    removed.forEach((name) => log('info', `[Backup] Removed old backup ${name}`));
+    return removed.length;
   } catch (err) {
     log('warn', `[Backup] Could not prune: ${err.message}`);
     return 0;
@@ -1199,12 +1179,12 @@ ipcMain.handle('set-backup-schedule', (event, settings) => {
   return { success: true };
 });
 
-function assertBackupPermission() {
+function assertBackupPermission(what = 'Changing the backup schedule') {
   const session = currentSession();
   if (!roleHas(session?.role, 'manage_settings')) {
     throw denied(
-      { error: 'Changing the backup schedule requires manage_settings', status: 403 },
-      'set-backup-schedule'
+      { error: `${what} requires manage_settings`, status: 403 },
+      'backup'
     );
   }
 }
@@ -1220,6 +1200,72 @@ ipcMain.handle('backup-database', async (event) => {
   });
   if (chosen.canceled || !chosen.filePaths.length) return { success: false, canceled: true };
   return writeBackup(chosen.filePaths[0]);
+});
+
+// Restoring is two steps so the screen can show what is in the backup before
+// anything is replaced. The folder is remembered here, not sent back by the
+// renderer, so only a folder someone picked in the dialog can be restored.
+let chosenRestoreFolder = null;
+let restoring = false;
+
+ipcMain.handle('choose-backup-to-restore', async (event) => {
+  requireSession('choose-backup-to-restore');
+  assertBackupPermission('Restoring a backup');
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const chosen = await dialog.showOpenDialog(win, {
+    title: 'Choose the backup folder to restore',
+    defaultPath: readBackupSettings()?.folder || undefined,
+    properties: ['openDirectory'],
+  });
+  if (chosen.canceled || !chosen.filePaths.length) return { canceled: true };
+  chosenRestoreFolder = null;
+  try {
+    const summary = backups.inspectBackup({
+      db: dbModule,
+      userDataPath: app.getPath('userData'),
+      folder: chosen.filePaths[0],
+      appVersion: app.getVersion(),
+    });
+    chosenRestoreFolder = chosen.filePaths[0];
+    return { success: true, folder: chosenRestoreFolder, ...summary };
+  } catch (err) {
+    log('warn', `[Restore] Refused ${chosen.filePaths[0]}: ${err.message}`);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('restore-chosen-backup', async () => {
+  requireSession('restore-chosen-backup');
+  assertBackupPermission('Restoring a backup');
+  if (!chosenRestoreFolder) return { success: false, error: 'Choose a backup first.' };
+  if (restoring) return { success: false, error: 'A restore is already running.' };
+  restoring = true;
+  const folder = chosenRestoreFolder;
+  chosenRestoreFolder = null;
+  try {
+    const result = await backups.restoreBackup({
+      db: dbModule,
+      userDataPath: app.getPath('userData'),
+      folder,
+      appVersion: app.getVersion(),
+    });
+    log('info', `[Restore] Restored ${folder}. Previous data kept in ${result.safetyCopy}`);
+
+    // The accounts may be different ones now, so nobody stays signed in: not
+    // here, and not on the tablets.
+    currentSessionUserId = null;
+    if (endNetworkSessions) endNetworkSessions();
+    smtpConfig = { ...DEFAULT_SMTP_CONFIG };
+    loadSmtpConfig();
+    loadReminderSettings();
+    notifiedAppointments = new Set();
+    return result;
+  } catch (err) {
+    log('error', `[Restore] ${err.message}`);
+    return { success: false, error: err.message };
+  } finally {
+    restoring = false;
+  }
 });
 
 // Let the user nominate a folder for automatic backups without running one.
@@ -2055,6 +2101,16 @@ handleWrite('db-unpay-installment', (event, id) => {
 });
 
 // Global Search
+handleRead('db-get-all-payments', () => {
+  if (!dbModule) return [];
+  return dbModule.getAllPayments();
+});
+
+handleWrite('db-import-backup-data', (event, data) => {
+  if (!dbModule) return null;
+  return dbModule.importBackupData(data);
+});
+
 handleRead('db-global-search', (event, query, limit) => {
   if (!dbModule) return { patients: [], appointments: [], billing: [] };
   return dbModule.globalSearch(query, limit);
@@ -2389,6 +2445,7 @@ app.whenReady().then(() => {
 
       const result = startServer(dbModule, NETWORK_PORT, onWrite, log);
       broadcast = result.broadcast;
+      endNetworkSessions = result.endSessions;
       networkServerRunning = true;
 
       // Log the LAN URL for the user

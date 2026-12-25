@@ -32,10 +32,26 @@ describe('write failure reporting', () => {
     );
   });
 
-  it('stays quiet for a background read that fell back to cache', () => {
-    reportReadFailure('getPatients', new Error('offline'));
-    expect(events).toHaveLength(0);
-    expect(consoleSpy).toHaveBeenCalled();
+  describe('a failed read', () => {
+    let reads;
+    const onRead = (e) => reads.push(e.detail.operation);
+    beforeEach(() => {
+      reads = [];
+      window.addEventListener('db-read-failed', onRead);
+    });
+    afterEach(() => window.removeEventListener('db-read-failed', onRead));
+
+    it('is announced, but never as a lost change', () => {
+      reportReadFailure('getPatients', new Error('offline'));
+      expect(events).toHaveLength(0);
+      expect(reads).toEqual(['getPatients']);
+      expect(consoleSpy).toHaveBeenCalled();
+    });
+
+    it('is not announced when the role simply may not see it', () => {
+      reportReadFailure('getExpenses', new Error('Not permitted'));
+      expect(reads).toEqual([]);
+    });
   });
 
   it('collapses a repeated failure so a bulk action raises one toast', () => {

@@ -49,6 +49,10 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
       inventory: 'Inventory',
       expenses: 'Expenses',
       'lab-requests': 'Lab Requests',
+      'waiting-room': 'Waiting Room',
+      'to-confirm': 'To Confirm',
+      reminders: 'Reminders',
+      instructions: 'Instructions',
     };
 
     if (routeLabels[paths[0]]) {
@@ -75,6 +79,10 @@ function Header({ isMobile = false, onMenuClick, onSearchClick }) {
       '/inventory': 'Inventory',
       '/expenses': 'Expenses',
       '/lab-requests': 'Lab Requests',
+      '/waiting-room': 'Waiting Room',
+      '/to-confirm': 'To Confirm',
+      '/reminders': 'Reminders',
+      '/instructions': 'Instructions',
     };
 
     if (titles[location.pathname]) {

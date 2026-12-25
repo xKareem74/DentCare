@@ -44,6 +44,7 @@ import { syncChartForPlan } from '../../services/chartSync';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 import TimeSlotGrid from '../Common/TimeSlotGrid';
 import DateField from '../Common/DateField';
+import { currencySymbol } from '../../utils/currency';
 import { bidiInputProps, bidiFieldSx } from '../../utils/bidi';
 
 const quickActionItems = [
@@ -578,7 +579,7 @@ function QuickActions({ patient, onActionComplete }) {
                 size="small"
               />
               <TextField
-                label="Cost ($)"
+                label={`Cost (${currencySymbol()})`}
                 type="number"
                 value={procedureForm.cost}
                 onChange={(e) => setProcedureForm({ ...procedureForm, cost: e.target.value })}
@@ -742,7 +743,7 @@ function QuickActions({ patient, onActionComplete }) {
             />
             <Stack direction="row" spacing={2}>
               <TextField
-                label="Amount ($)"
+                label={`Amount (${currencySymbol()})`}
                 type="number"
                 value={billingForm.amount}
                 onChange={(e) => setBillingForm({ ...billingForm, amount: e.target.value })}

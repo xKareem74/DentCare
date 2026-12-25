@@ -525,7 +525,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     }
   });
 
-  return { server, broadcast };
+  return { server, broadcast, endSessions: () => sessions.clear() };
 }
 
 module.exports = { startServer };
