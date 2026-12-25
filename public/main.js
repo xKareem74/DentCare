@@ -35,7 +35,7 @@ if (process.env.NODE_ENV === 'development') {
   const electronReload = require('electron-reload');
 
   electronReload(__dirname, {
-    ignored: /database-main\.js|db-permissions\.js|server\.js|preload\.js|main\.js/
+    ignored: /database-main\.js|db-permissions\.js|server\.js|preload\.js|main\.js/,
   });
 
   electronReload(
@@ -44,11 +44,11 @@ if (process.env.NODE_ENV === 'development') {
       path.join(__dirname, 'db-permissions.js'),
       path.join(__dirname, 'billing-math.js'),
       path.join(__dirname, 'server.js'),
-      path.join(__dirname, 'preload.js')
+      path.join(__dirname, 'preload.js'),
     ],
     {
       electron: path.join(__dirname, '..', 'node_modules', '.bin', 'electron'),
-      hardResetMethod: 'exit'
+      hardResetMethod: 'exit',
     }
   );
 }
@@ -927,6 +927,78 @@ handleRead('db-get-consent-forms', (event, patientId) => {
   return dbModule.getConsentForms(patientId);
 });
 
+// Consent pages, quotes, gum charts and dentist pay. The rules live in
+// patient-extras.js and dentist-pay.js; who did it comes from the session.
+handleRead('db-get-quotes', (event, patientId) => {
+  if (!dbModule) return null;
+  return dbModule.getQuotes(patientId);
+});
+
+handleWrite('db-save-quote', (event, quote) => {
+  if (!dbModule) return null;
+  return dbModule.saveQuote({ ...quote, created_by: currentSessionUserId });
+});
+
+handleWrite('db-accept-quote', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.acceptQuote(id);
+});
+
+handleWrite('db-set-quote-status', (event, id, status) => {
+  if (!dbModule) return null;
+  return dbModule.setQuoteStatus(id, status);
+});
+
+handleWrite('db-delete-quote', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.deleteQuote(id);
+});
+
+handleRead('db-get-gum-exams', (event, patientId) => {
+  if (!dbModule) return null;
+  return dbModule.getGumExams(patientId);
+});
+
+handleWrite('db-save-gum-exam', (event, exam) => {
+  if (!dbModule) return null;
+  return dbModule.saveGumExam({ ...exam, created_by: currentSessionUserId });
+});
+
+handleWrite('db-delete-gum-exam', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.deleteGumExam(id);
+});
+
+handleWrite('db-attach-signed-consent', (event, id, page) => {
+  if (!dbModule) return null;
+  return dbModule.attachSignedConsent(id, page);
+});
+
+handleWrite('db-set-dentist-pay', (event, terms) => {
+  if (!dbModule) return null;
+  return dbModule.setDentistPay(terms);
+});
+
+handleRead('db-get-dentist-pay-terms', (event) => {
+  if (!dbModule) return null;
+  return dbModule.getDentistPayTerms();
+});
+
+handleRead('db-get-dentist-pay-report', (event, month) => {
+  if (!dbModule) return null;
+  return dbModule.getDentistPayReport(month);
+});
+
+handleWrite('db-add-dentist-payout', (event, payout) => {
+  if (!dbModule) return null;
+  return dbModule.addDentistPayout({ ...payout, created_by: currentSessionUserId });
+});
+
+handleWrite('db-delete-dentist-payout', (event, id) => {
+  if (!dbModule) return null;
+  return dbModule.deleteDentistPayout(id);
+});
+
 handleWrite('db-add-consent-form', (event, form) => {
   if (!dbModule) return null;
   if (!form || typeof form !== 'object') throw new Error('Invalid consent form');
@@ -1193,10 +1265,7 @@ ipcMain.handle('set-backup-schedule', (event, settings) => {
 function assertBackupPermission(what = 'Changing the backup schedule') {
   const session = currentSession();
   if (!roleHas(session?.role, 'manage_settings')) {
-    throw denied(
-      { error: `${what} requires manage_settings`, status: 403 },
-      'backup'
-    );
+    throw denied({ error: `${what} requires manage_settings`, status: 403 }, 'backup');
   }
 }
 
@@ -1444,7 +1513,6 @@ ipcMain.handle('open-external', async (event, url) => {
   await shell.openExternal(parsed.toString());
   return { success: true };
 });
-
 
 /**
  * Save a generated file where the user asks.

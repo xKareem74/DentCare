@@ -386,6 +386,58 @@ function initDatabase(userDataPath) {
       -- than referenced by template id, because a consent form has to still
       -- say what the patient actually agreed to years later, even after the
       -- template it came from has been edited or deleted.
+      -- How each dentist is paid, from which month. See dentist-pay.js.
+      CREATE TABLE IF NOT EXISTS dentist_pay (
+        provider_id INTEGER NOT NULL,
+        from_month TEXT NOT NULL,
+        pay_type TEXT NOT NULL,
+        rate REAL NOT NULL DEFAULT 0,
+        basis TEXT NOT NULL DEFAULT 'collected',
+        PRIMARY KEY (provider_id, from_month)
+      );
+
+      -- Money handed to a dentist for one month's work.
+      CREATE TABLE IF NOT EXISTS dentist_payouts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        provider_id INTEGER NOT NULL,
+        month TEXT NOT NULL,
+        amount REAL NOT NULL,
+        paid_at TEXT NOT NULL,
+        method TEXT,
+        expense_id INTEGER,
+        created_by INTEGER,
+        created_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS quotes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        quote_date TEXT NOT NULL,
+        -- A JSON list. A quote is a record of what was offered on the day, so
+        -- its lines are never edited one by one from anywhere else.
+        items TEXT NOT NULL,
+        discount REAL DEFAULT 0,
+        valid_until TEXT,
+        notes TEXT,
+        status TEXT NOT NULL DEFAULT 'open',
+        decided_at TEXT,
+        created_by INTEGER,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS gum_exams (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        exam_date TEXT NOT NULL,
+        -- { [tooth]: { depth: [6], gum: [6], bleed: [6], loose: 0-3 } }
+        data TEXT NOT NULL,
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT,
+        FOREIGN KEY (patient_id) REFERENCES patients(id)
+      );
+
       CREATE TABLE IF NOT EXISTS consent_forms (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         patient_id INTEGER NOT NULL,
@@ -615,6 +667,9 @@ function createIndexes() {
     CREATE INDEX IF NOT EXISTS idx_lab_requests_lab          ON lab_requests(lab_id);
     CREATE INDEX IF NOT EXISTS idx_lab_requests_status       ON lab_requests(status);
     CREATE INDEX IF NOT EXISTS idx_waitlist_status           ON waitlist(status);
+    CREATE INDEX IF NOT EXISTS idx_quotes_patient            ON quotes(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_gum_exams_patient         ON gum_exams(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_payouts_month             ON dentist_payouts(month);
     CREATE INDEX IF NOT EXISTS idx_consent_patient           ON consent_forms(patient_id);
     CREATE INDEX IF NOT EXISTS idx_payment_plans_patient     ON payment_plans(patient_id);
     CREATE INDEX IF NOT EXISTS idx_payment_plans_billing     ON payment_plans(billing_id);
@@ -1153,6 +1208,24 @@ function migrateSchema() {
     console.log(`[Database] Created ${unbacked.length} payment record(s) from existing balances`);
   }
 
+  // The photo or scan of the page a patient signed by hand.
+  if (!columnExists('consent_forms', 'signed_image_id')) {
+    db.prepare('ALTER TABLE consent_forms ADD COLUMN signed_image_id INTEGER').run();
+  }
+
+  // Whose work a charge was for. Nothing recorded it, so nobody could be paid
+  // a share of it. Existing charges are matched where there is no doubt.
+  if (!columnExists('billing', 'provider_id')) {
+    db.prepare('ALTER TABLE billing ADD COLUMN provider_id INTEGER').run();
+    const set = db.prepare('UPDATE billing SET provider_id = ? WHERE id = ?');
+    db.prepare(`SELECT id, patient_id, ${SQL_CHARGE_DATE} AS day FROM billing`)
+      .all()
+      .forEach((row) => {
+        const provider = dentistOnDay(row.patient_id, row.day);
+        if (provider) set.run(provider, row.id);
+      });
+  }
+
   // Columns may have changed; force getTableColumns() to re-read the schema.
   tableColumnsCache.clear();
 }
@@ -1374,8 +1447,7 @@ function collectFields(table, source, exclude = []) {
 // `balance` no longer needs excluding: the column is gone, and collectFields
 // only writes columns that exist, so the screens still sending `balance: 0`
 // are harmless until they are tidied up.
-const collectPatientFields = (source) =>
-  collectFields('patients', source, ['registered_at']);
+const collectPatientFields = (source) => collectFields('patients', source, ['registered_at']);
 
 function addPatient(patient) {
   if (!patient || typeof patient !== 'object') {
@@ -1733,6 +1805,25 @@ function getBillingItems(patientId) {
     .all(toNumber(patientId));
 }
 
+/**
+ * Whose work a charge most likely was: the one dentist who saw this patient
+ * that day, or the only dentist in the clinic. Two candidates is a guess, and
+ * a guess decides somebody's pay, so then it is left for a person to say.
+ */
+function dentistOnDay(patientId, day) {
+  const seen = db
+    .prepare(
+      `SELECT DISTINCT provider_id FROM appointments
+       WHERE patient_id = ? AND appointment_date = ? AND provider_id IS NOT NULL
+         AND status NOT IN ('cancelled', 'no-show')`
+    )
+    .all(toNumber(patientId), day || '');
+  if (seen.length === 1) return seen[0].provider_id;
+  if (seen.length > 1) return null;
+  const all = db.prepare('SELECT id FROM providers WHERE is_active != 0').all();
+  return all.length === 1 ? all[0].id : null;
+}
+
 function addBillingItem(patientId, item) {
   // Status is derived, not taken from the caller: AppointmentEditor passed
   // 'pending', which is not in the app's unpaid/partial/paid vocabulary, so
@@ -1756,6 +1847,11 @@ function addBillingItem(patientId, item) {
         ? patientShare({ ...item, paid_amount: 0 })
         : round2(netAmount({ ...item })),
     service_date: item.service_date || localDateStr(),
+    // An empty choice is a choice; only a charge that says nothing is guessed.
+    provider_id:
+      item.provider_id === undefined
+        ? dentistOnDay(patientId, item.service_date || localDateStr())
+        : item.provider_id,
     created_at: new Date().toISOString(),
   });
   const result = db
@@ -1975,7 +2071,8 @@ function getUnbilledTreatments(range = {}) {
      )`,
   ];
   const params = [];
-  const treatmentDate = "COALESCE(NULLIF(treatment_plans.date_performed, ''), substr(treatment_plans.created_at, 1, 10))";
+  const treatmentDate =
+    "COALESCE(NULLIF(treatment_plans.date_performed, ''), substr(treatment_plans.created_at, 1, 10))";
   if (range.start) {
     clauses.push(`${treatmentDate} >= ?`);
     params.push(range.start);
@@ -2801,6 +2898,9 @@ function updatePatientImage(id, updates = {}) {
 }
 
 function deletePatientImage(id) {
+  if (db.prepare('SELECT 1 FROM consent_forms WHERE signed_image_id = ?').get(toNumber(id))) {
+    throw new Error('This is a signed consent form, so it is kept with the form.');
+  }
   db.prepare('DELETE FROM patient_images WHERE id = ?').run(toNumber(id));
 }
 
@@ -3047,6 +3147,7 @@ function saveFinishedVisit(appointmentId, visit = {}) {
           insurance_portion: round2(charge.insurance_portion || 0),
           insurer_id: charge.insurer_id ? toNumber(charge.insurer_id) : null,
           service_date: apt.appointment_date,
+          provider_id: apt.provider_id || undefined,
         })
       );
 
@@ -3122,7 +3223,7 @@ function finishVisit(appointmentId, visit = {}) {
   return saveFinishedVisit(appointmentId, visit);
 }
 
-/** The same, with charges and a payment. Needs manage_billing. */
+/** The same, with charges and a payment. Needs take_payments. */
 function finishVisitWithBilling(appointmentId, visit = {}, actor = {}) {
   return saveFinishedVisit(appointmentId, {
     ...visit,
@@ -3751,6 +3852,21 @@ function updateConsentForm(id, updates) {
   ).run(...values, toNumber(id));
   return { updated: true };
 }
+
+const dentistPay = require('./dentist-pay.js')({
+  getDb: () => db,
+  toNumber,
+  localDateStr,
+  addExpense,
+});
+
+const patientExtras = require('./patient-extras.js')({
+  getDb: () => db,
+  toNumber,
+  localDateStr,
+  addTreatmentPlan,
+  savePatientImageFile,
+});
 
 function deleteConsentForm(id) {
   db.prepare('DELETE FROM consent_forms WHERE id = ?').run(toNumber(id));
@@ -4559,7 +4675,10 @@ function importBackupData(data = {}) {
   const list = (key) => (Array.isArray(data[key]) ? data[key] : []);
   const results = {};
   const tally = (key) => (results[key] = { added: 0, skipped: 0 });
-  const same = (a) => String(a ?? '').trim().toLowerCase();
+  const same = (a) =>
+    String(a ?? '')
+      .trim()
+      .toLowerCase();
 
   const insert = (table, row) => {
     const { columns, values } = collectFields(table, row, ['id']);
@@ -4574,7 +4693,10 @@ function importBackupData(data = {}) {
   // by name; an id that matches nobody here is dropped rather than guessed.
   const byName = (table) => {
     const here = new Map(
-      db.prepare(`SELECT id, name FROM ${table}`).all().map((r) => [same(r.name), r.id])
+      db
+        .prepare(`SELECT id, name FROM ${table}`)
+        .all()
+        .map((r) => [same(r.name), r.id])
     );
     const theirs = new Map(list(table).map((r) => [r.id, same(r.name)]));
     return (id, name) => here.get(same(name) || theirs.get(id)) ?? null;
@@ -4608,7 +4730,8 @@ function importBackupData(data = {}) {
         patient.id,
         insert('patients', {
           ...patient,
-          patient_code: patient.patient_code && !taken ? patient.patient_code : generatePatientCode(),
+          patient_code:
+            patient.patient_code && !taken ? patient.patient_code : generatePatientCode(),
           insurer_id: insurerFor(patient.insurer_id, patient.insurer_name),
           registered_at: patient.registered_at || localDateStr(),
         })
@@ -4673,6 +4796,7 @@ function importBackupData(data = {}) {
         ...row,
         treatment_plan_id: planIds.get(row.treatment_plan_id) ?? null,
         insurer_id: insurerFor(row.insurer_id),
+        provider_id: providerFor(row.provider_id),
         voided_by: null,
       }),
       (row, billingId, added) => {
@@ -4713,7 +4837,9 @@ function importBackupData(data = {}) {
     const charts = tally('dentalCharts');
     for (const chart of list('dentalCharts')) {
       const patientId = patientIds.get(chart.patient_id);
-      const has = db.prepare('SELECT 1 FROM dental_charts WHERE patient_id = ?').get(patientId ?? null);
+      const has = db
+        .prepare('SELECT 1 FROM dental_charts WHERE patient_id = ?')
+        .get(patientId ?? null);
       if (!patientId || has) {
         charts.skipped++;
         continue;
@@ -4724,7 +4850,9 @@ function importBackupData(data = {}) {
 
     const procedures = tally('procedureTemplates');
     for (const procedure of list('procedureTemplates')) {
-      if (db.prepare('SELECT 1 FROM procedure_templates WHERE code = ?').get(procedure.code ?? null)) {
+      if (
+        db.prepare('SELECT 1 FROM procedure_templates WHERE code = ?').get(procedure.code ?? null)
+      ) {
         procedures.skipped++;
         continue;
       }
@@ -4982,7 +5110,9 @@ function findServerSession(token) {
 
 /** Push an active session's expiry out, so a busy client is not signed out. */
 function touchServerSession(token, expiresAt) {
-  db.prepare('UPDATE server_sessions SET expires_at = ?, last_used_at = ? WHERE token_hash = ?').run(
+  db.prepare(
+    'UPDATE server_sessions SET expires_at = ?, last_used_at = ? WHERE token_hash = ?'
+  ).run(
     Number.isFinite(expiresAt) ? new Date(expiresAt).toISOString() : null,
     new Date().toISOString(),
     hashToken(token)
@@ -5156,6 +5286,13 @@ function updateProvider(id, provider) {
 }
 
 function deleteProvider(id) {
+  // What they were paid would vanish from the pay report with them.
+  if (db.prepare('SELECT 1 FROM dentist_payouts WHERE provider_id = ?').get(toNumber(id))) {
+    throw new Error(
+      'Payments to this dentist are on record. Edit them and turn off Active instead.'
+    );
+  }
+  db.prepare('DELETE FROM dentist_pay WHERE provider_id = ?').run(toNumber(id));
   db.prepare('DELETE FROM providers WHERE id = ?').run(toNumber(id));
 }
 
@@ -5919,6 +6056,8 @@ module.exports = {
   getArchivedPatients,
   restorePatient,
   archivePatient,
+  ...dentistPay,
+  ...patientExtras,
   getDentalChart,
   getAllDentalCharts,
   upsertDentalChart,

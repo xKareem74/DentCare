@@ -21,7 +21,7 @@ dist/
 coverage/
 
 # Runtime data — never commit patient records
-data/
+/data/
 *.db
 *.db-shm
 *.db-wal

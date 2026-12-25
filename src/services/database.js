@@ -1461,6 +1461,51 @@ export const updateClaimStatusAsync = async (billingId, status, extra = {}) => {
   }
 };
 
+/**
+ * Newer calls, which all behave the same way: a read that fails says so in the
+ * usual place and gives back something empty, and a write that fails throws the
+ * reason for the screen to show.
+ */
+const readFrom =
+  (method, empty) =>
+  async (...args) => {
+    if (!hasIPC || ipcDbAvailable === false) return empty;
+    try {
+      return (await window.electronAPI.database[method]?.(...args)) ?? empty;
+    } catch (e) {
+      reportReadFailure(method, e);
+      return empty;
+    }
+  };
+const writeTo =
+  (method) =>
+  async (...args) => {
+    if (!hasIPC || ipcDbAvailable === false) throw new Error('The database is unavailable.');
+    try {
+      const result = await window.electronAPI.database[method](...args);
+      window.dispatchEvent(new CustomEvent('db-changed'));
+      return result;
+    } catch (e) {
+      // Electron puts its own preamble in front of the reason.
+      throw new Error(String(e?.message || 'It could not be saved.').replace(/^.*?Error: /, ''));
+    }
+  };
+
+export const getQuotesAsync = readFrom('getQuotes', []);
+export const saveQuoteAsync = writeTo('saveQuote');
+export const acceptQuoteAsync = writeTo('acceptQuote');
+export const setQuoteStatusAsync = writeTo('setQuoteStatus');
+export const deleteQuoteAsync = writeTo('deleteQuote');
+export const getGumExamsAsync = readFrom('getGumExams', []);
+export const saveGumExamAsync = writeTo('saveGumExam');
+export const deleteGumExamAsync = writeTo('deleteGumExam');
+export const attachSignedConsentAsync = writeTo('attachSignedConsent');
+export const setDentistPayAsync = writeTo('setDentistPay');
+export const getDentistPayTermsAsync = readFrom('getDentistPayTerms', []);
+export const getDentistPayReportAsync = readFrom('getDentistPayReport', null);
+export const addDentistPayoutAsync = writeTo('addDentistPayout');
+export const deleteDentistPayoutAsync = writeTo('deleteDentistPayout');
+
 export const getConsentFormsAsync = async (patientId) => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {

@@ -285,6 +285,7 @@ function GlobalBilling() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const canManageBilling = hasPermission('manage_billing');
+  const canTakePayments = hasPermission('take_payments');
 
   // Today first, because that is what the desk is looking at most of the time —
   // unless another screen asked for a particular tab. The Dashboard's Pending
@@ -991,7 +992,7 @@ function GlobalBilling() {
                               </TableCell>
                               <TableCell align="center">
                                 {anythingOwed(item) ? (
-                                  canManageBilling ? (
+                                  canTakePayments ? (
                                     <Tooltip title="Record payment">
                                       <IconButton
                                         size="small"

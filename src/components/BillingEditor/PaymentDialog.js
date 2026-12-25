@@ -66,6 +66,7 @@ import {
   updateBillingItemAsync,
 } from '../../services/database';
 import DateField from '../Common/DateField';
+import { useAuth } from '../../contexts/AuthContext';
 
 const METHODS = [
   ['cash', 'Cash'],
@@ -180,6 +181,9 @@ function PayerRow({ title, owes, amount, onAmount, method, onMethod, hint }) {
 }
 
 function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
+  // Taking money is not the same as deciding who owes it: without permission to
+  // change bills, the split stays as whoever raised the charge set it.
+  const canSplit = useAuth().hasPermission('manage_billing');
   const [insurance, setInsurance] = useState(patientInsurance || null);
   // Most charges have no insurance on them at all, and showing a split, an
   // insurer row and a second method to those is three controls asking about
@@ -226,7 +230,8 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
     const percent = num(insurance?.coverage_percent);
     // The charge's own split wins; a policy percentage is only a suggestion for
     // a charge that has never been split.
-    const suggested = stored > 0 ? stored : percent > 0 ? round2((net * percent) / 100) : 0;
+    const suggested =
+      stored > 0 ? stored : canSplit && percent > 0 ? round2((net * percent) / 100) : 0;
     const start = previewSplit(item, suggested);
 
     setDate(localToday());
@@ -243,7 +248,7 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
     // recorded without being read is a claim marked paid that never was.
     setPatientAmount(start.patientOwes > 0 ? start.patientOwes.toFixed(2) : '');
     setInsurerAmount('');
-  }, [item, insurance]);
+  }, [item, insurance, canSplit]);
 
   useEffect(() => {
     if (open) reset();
@@ -279,7 +284,7 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
    * still covering £300; dropping it to £120 would move £180 of their debt
    * onto the patient's bill.
    */
-  const coverageFromPayment = round2(alreadyInsurer + num(insurerAmount));
+  const coverageFromPayment = canSplit ? round2(alreadyInsurer + num(insurerAmount)) : 0;
   const effectiveCoverage = insured
     ? Math.min(net, Math.max(num(coverage), coverageFromPayment))
     : 0;
@@ -298,7 +303,7 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
       // The split is saved first, so the payments below are clamped against the
       // shares that are actually on screen rather than the stored ones.
       const storedCoverage = num(item.insurance_portion);
-      if (Math.abs(split.coverage - storedCoverage) > 0.004) {
+      if (canSplit && Math.abs(split.coverage - storedCoverage) > 0.004) {
         await updateBillingItemAsync(item.id, {
           insurance_portion: split.coverage,
           patient_portion: Math.max(0, split.net - split.coverage),
@@ -391,7 +396,7 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
             onMethod={setPatientMethod}
           />
 
-          <Box>
+          {canSplit && (
             <FormControlLabel
               sx={{ ml: -1 }}
               control={
@@ -415,13 +420,13 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
               // makes you re-read the thing you just decided.
               label={<Typography variant="body2">Covered by insurance</Typography>}
             />
-          </Box>
+          )}
 
           {insured && (
             <>
               <PayerRow
                 title={insurerName}
-                owes={split.insurerOwes > 0 ? split.insurerOwes : remaining}
+                owes={split.insurerOwes > 0 || !canSplit ? split.insurerOwes : remaining}
                 amount={insurerAmount}
                 onAmount={setInsurerAmount}
                 method={insurerMethod}
@@ -453,16 +458,18 @@ function PaymentDialog({ open, item, patientInsurance, onClose, onRecorded }) {
                   <Typography variant="caption" color="text.secondary">
                     Covering {formatCurrency(split.coverage)} of {formatCurrency(split.net)}
                   </Typography>
-                  <Button
-                    size="small"
-                    sx={{ minWidth: 0, p: 0.25, fontSize: 11 }}
-                    onClick={() => {
-                      setCoverage(split.coverage ? split.coverage.toFixed(2) : '');
-                      setEditingCoverage(true);
-                    }}
-                  >
-                    change
-                  </Button>
+                  {canSplit && (
+                    <Button
+                      size="small"
+                      sx={{ minWidth: 0, p: 0.25, fontSize: 11 }}
+                      onClick={() => {
+                        setCoverage(split.coverage ? split.coverage.toFixed(2) : '');
+                        setEditingCoverage(true);
+                      }}
+                    >
+                      change
+                    </Button>
+                  )}
                 </Stack>
               )}
             </>

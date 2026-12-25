@@ -20,6 +20,7 @@ import {
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import DateField from '../Common/DateField';
+import { getProvidersAsync } from '../../services/database';
 import { validateAmount, validateDate } from '../../utils/validation';
 
 const CATEGORIES = [
@@ -44,6 +45,7 @@ const emptyForm = {
   insurance_portion: '',
   patient_portion: '',
   category: '',
+  provider_id: '',
   notes: '',
   service_date: (() => {
     const d = new Date();
@@ -53,6 +55,10 @@ const emptyForm = {
 
 function BillingEditor({ open, onClose, onSave, initialData, patientInsurance }) {
   const [form, setForm] = useState(emptyForm);
+  const [dentists, setDentists] = useState([]);
+  useEffect(() => {
+    if (open) getProvidersAsync().then((rows) => setDentists(rows || []));
+  }, [open]);
   const hasInsurance = patientInsurance?.insurer_name && patientInsurance?.coverage_percent > 0;
 
   useEffect(() => {
@@ -65,6 +71,7 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
           insurance_portion: initialData.insurance_portion ?? '',
           patient_portion: initialData.patient_portion ?? '',
           category: initialData.category || '',
+          provider_id: initialData.provider_id || '',
           notes: initialData.notes || '',
           service_date:
             initialData.service_date ||
@@ -197,8 +204,11 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
 
   const handleSubmit = () => {
     if (!form.description.trim() || hasErrors) return;
+    const { provider_id, ...rest } = form;
     onSave({
-      ...form,
+      ...rest,
+      // Left out of a new charge, the database works out who saw them that day.
+      ...(provider_id || initialData ? { provider_id: provider_id || null } : {}),
       amount: parseFloat(form.amount),
       discount: parseFloat(form.discount) || 0,
       insurance_portion: parseFloat(form.insurance_portion) || 0,
@@ -301,6 +311,29 @@ function BillingEditor({ open, onClose, onSave, initialData, patientInsurance })
               />
             </Grid>
           </Grid>
+
+          {dentists.length > 0 && (
+            <TextField
+              label="Dentist"
+              select
+              value={dentists.some((d) => d.id === form.provider_id) ? form.provider_id : ''}
+              onChange={(e) => setForm({ ...form, provider_id: e.target.value })}
+              fullWidth
+              InputLabelProps={{ shrink: true }}
+              SelectProps={{ displayEmpty: true }}
+            >
+              <MenuItem value="">
+                {initialData ? 'Not set' : 'Whoever saw the patient that day'}
+              </MenuItem>
+              {dentists
+                .filter((d) => d.is_active || d.id === form.provider_id)
+                .map((d) => (
+                  <MenuItem key={d.id} value={d.id}>
+                    {d.name}
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
 
           {/* Insurance split section */}
           <Stack spacing={0.5}>

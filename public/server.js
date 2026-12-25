@@ -35,7 +35,7 @@ const SERVER_ONLY_FILES = new Set([
   'preload.js',
   'database-main.js',
   'db-permissions.js',
-  'server.js'
+  'server.js',
 ]);
 
 // Sign-in throttling, per client address.
@@ -84,7 +84,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
       remembered,
       // A device told to stay signed in does not expire on idle; that is the
       // whole point of the option.
-      expiresAt
+      expiresAt,
     });
     // Also written down, so closing the desktop app the server runs inside no
     // longer signs out every tablet in the building. Only a hash is stored.
@@ -119,7 +119,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
           role: device.role,
           username: device.username,
           remembered: true,
-          expiresAt: Infinity
+          expiresAt: Infinity,
         };
         sessions.set(token, session);
         log('info', `[Server] Restored remembered device for ${device.username}`);
@@ -137,7 +137,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
         role: stored.role,
         username: stored.username,
         remembered: false,
-        expiresAt: Date.now() + (idleTimeoutMs() || 0)
+        expiresAt: Date.now() + (idleTimeoutMs() || 0),
       };
       if (!idleTimeoutMs()) session.expiresAt = Infinity;
       sessions.set(token, session);
@@ -280,7 +280,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
           // cosmetic rather than wrong.
           res.setHeader('Cache-Control', 'public, max-age=604800');
         }
-      }
+      },
     })
   );
 
@@ -369,7 +369,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
-      Connection: 'keep-alive'
+      Connection: 'keep-alive',
     });
     res.write('\n');
     const client = { res, token };
@@ -400,7 +400,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
         username: user ? user.username : String(session.userId),
         action: method,
         description: detail || null,
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
       });
     } catch (err) {
       log('warn', `[Audit] could not record ${method}: ${err.message}`);
@@ -421,7 +421,10 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
     recordPayment: { arg: 1, field: 'created_by' },
     refundPayment: { arg: 1, field: 'created_by' },
     finishVisitWithBilling: { arg: 2, field: 'created_by' },
-    issueDocumentNumber: { arg: 0, field: 'issuedBy' }
+    saveQuote: { arg: 0, field: 'created_by' },
+    saveGumExam: { arg: 0, field: 'created_by' },
+    addDentistPayout: { arg: 0, field: 'created_by' },
+    issueDocumentNumber: { arg: 0, field: 'issuedBy' },
   };
 
   function stampActor(method, args, session) {
@@ -459,7 +462,10 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
 
     // Belt and braces: the table is the allow-list, but never dispatch to
     // something that is not an own function of the module.
-    if (!Object.prototype.hasOwnProperty.call(dbModule, method) || typeof dbModule[method] !== 'function') {
+    if (
+      !Object.prototype.hasOwnProperty.call(dbModule, method) ||
+      typeof dbModule[method] !== 'function'
+    ) {
       return res.status(404).json({ error: `Unknown method: ${method}` });
     }
 

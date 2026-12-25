@@ -33,10 +33,13 @@ const ROLE_PERMISSIONS = {
     'manage_settings',
     'manage_users',
     'view_inventory',
-    'manage_inventory'
+    'manage_inventory',
   ],
-  provider: ['view_reports', 'manage_billing', 'view_inventory'],
-  receptionist: ['view_inventory']
+  // take_payments is the front desk's half of billing: receive money, print the
+  // receipt, and charge for a visit as it ends. Changing or cancelling a bill,
+  // and giving money back, stay with manage_billing.
+  provider: ['view_reports', 'manage_billing', 'take_payments', 'view_inventory'],
+  receptionist: ['take_payments', 'view_inventory'],
 };
 
 const R = {}; // read, any signed-in user
@@ -120,7 +123,7 @@ const DB_METHODS = {
   // Ending a visit. The first refuses any charge or payment; the second is the
   // one that takes money, so it carries the billing permission.
   finishVisit: W,
-  finishVisitWithBilling: permW('manage_billing'),
+  finishVisitWithBilling: permW('take_payments'),
   // Recall: seeing who has drifted away, and turning that into reminders, is
   // front-desk work like any other reminder.
   getPatientsDueForRecall: R,
@@ -138,6 +141,22 @@ const DB_METHODS = {
   // matter — a signed form is a legal record, so it needs the same authority
   // as removing a patient.
   getConsentForms: R,
+  attachSignedConsent: W,
+  getQuotes: R,
+  saveQuote: W,
+  acceptQuote: W,
+  setQuoteStatus: W,
+  deleteQuote: W,
+  getGumExams: R,
+  saveGumExam: W,
+  deleteGumExam: W,
+
+  // What people earn. The administrator only, like Expenses.
+  setDentistPay: permW('manage_expenses'),
+  getDentistPayTerms: perm('manage_expenses'),
+  getDentistPayReport: perm('manage_expenses'),
+  addDentistPayout: permW('manage_expenses'),
+  deleteDentistPayout: permW('manage_expenses'),
   addConsentForm: W,
   updateConsentForm: W,
   deleteConsentForm: permW('delete_patient'),
@@ -191,7 +210,7 @@ const DB_METHODS = {
   // fail-closed, so every call was refused with 403 and the payment
   // breakdown on Reports had been quietly empty.
   getPaymentBreakdown: perm('view_reports'),
-  recordPayment: permW('manage_billing'),
+  recordPayment: permW('take_payments'),
   deletePayment: permW('manage_billing'),
   addBillingItem: permW('manage_billing'),
   updateBillingItem: permW('manage_billing'),
@@ -224,7 +243,7 @@ const DB_METHODS = {
   // meant to have no gaps, so it is a write and needs billing authority — the
   // same as taking the payment the receipt acknowledges. Reading back what has
   // already been issued is open, like the other billing reads.
-  issueDocumentNumber: permW('manage_billing'),
+  issueDocumentNumber: permW('take_payments'),
   getIssuedDocuments: R,
 
   // Production and unbilled work are clinic income figures, reached only from
@@ -268,7 +287,7 @@ const DB_METHODS = {
   getContactLogByPatient: R,
   addContactLog: W,
 
-  payInstallment: permW('manage_billing'),
+  payInstallment: permW('take_payments'),
   unpayInstallment: permW('manage_billing'),
 
   // --- labs --------------------------------------------------------------
@@ -353,7 +372,7 @@ const DB_METHODS = {
   forgetDeviceByHash: permW('manage_users'),
   logActivity: W,
   getActivityLog: perm('manage_users'),
-  countActivityLog: perm('manage_users')
+  countActivityLog: perm('manage_users'),
 
   // Deliberately absent, and therefore unreachable through either transport:
   //   initDatabase — startup only, takes a filesystem path
@@ -363,7 +382,7 @@ const DB_METHODS = {
 // methods, which were named before the convention settled.
 const CHANNEL_OVERRIDES = {
   isDatabaseAvailable: 'db-is-available',
-  getDatabasePath: 'db-get-path'
+  getDatabasePath: 'db-get-path',
 };
 
 function channelForMethod(method) {
@@ -387,9 +406,7 @@ function methodForChannel(channel) {
 function roleHas(role, permission) {
   const held = ROLE_PERMISSIONS[role] || [];
   if (held.includes('all')) return true;
-  return permission === null || permission === undefined
-    ? true
-    : held.includes(permission);
+  return permission === null || permission === undefined ? true : held.includes(permission);
 }
 
 /** The entry for a method name, or null if it is not callable at all. */
@@ -429,5 +446,5 @@ module.exports = {
   DB_METHODS,
   roleHas,
   methodSpec,
-  authorise
+  authorise,
 };

@@ -13,9 +13,15 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Billing from '../Billing';
+
+let mockPermissions;
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: (p) => mockPermissions.includes(p) }),
+}));
 
 /** A charge as getBillingItems returns it. */
 const charge = (over = {}) => ({
@@ -49,6 +55,7 @@ let mockItems;
 let mockPlans;
 
 beforeEach(() => {
+  mockPermissions = ['manage_billing', 'take_payments'];
   mockItems = [charge()];
   mockPlans = [];
   const db = window.electronAPI.database;
@@ -103,5 +110,38 @@ describe('opening a patient’s billing', () => {
     mockItems = [charge({ insurance_portion: 300, claim_paid_amount: 300 })];
     open();
     expect(await tile('Collected')).toContain('300');
+  });
+});
+
+describe('what reception may do with a bill', () => {
+  it('takes a payment, and nothing that changes the bill', async () => {
+    mockPermissions = ['take_payments'];
+    open();
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Charge' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Payment Plan' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Print invoice']);
+  });
+});
+
+describe('cancelled charges', () => {
+  const cancelled = charge({
+    id: 11,
+    description: 'Whitening',
+    voided_at: '2026-09-04T10:00:00Z',
+    void_reason: 'Charged twice',
+    voided_by_name: 'Sara',
+  });
+
+  it('says why each was cancelled and brings it back', async () => {
+    const db = window.electronAPI.database;
+    db.getVoidedBillingItems.mockResolvedValue([cancelled]);
+    db.unvoidBillingItem = jest.fn().mockResolvedValue({});
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: /show cancelled charges/i }));
+    expect(screen.getByText(/by Sara: Charged twice/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Bring back' }));
+    await waitFor(() => expect(db.unvoidBillingItem).toHaveBeenCalledWith(11));
   });
 });

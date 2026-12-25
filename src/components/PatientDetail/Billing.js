@@ -62,6 +62,8 @@ import {
   voidBillingItemAsync,
   getPatientByIdAsync,
 } from '../../services/database';
+import { useAuth } from '../../contexts/AuthContext';
+import CancelledCharges from './CancelledCharges';
 import { useDataSync } from '../../hooks/useDataSync';
 import BillingEditor from '../BillingEditor/BillingEditor';
 import PaymentDialog from '../BillingEditor/PaymentDialog';
@@ -178,6 +180,10 @@ function SummaryBar({ items }) {
 function Billing({ patientId }) {
   // One shared definition — see src/theme/statusTokens.js.
   const getStatusStyles = useStatusStyles().billing;
+
+  const { hasPermission } = useAuth();
+  const canManageBilling = hasPermission('manage_billing');
+  const canTakePayments = hasPermission('take_payments');
 
   const { clinicInfo } = useClinicInfoContext();
   const [items, setItems] = useState([]);
@@ -412,22 +418,26 @@ function Billing({ patientId }) {
                   </Button>
                 </>
               )}
-              <Button
-                startIcon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
-                variant="outlined"
-                size="small"
-                onClick={() => setPlanOpen(true)}
-              >
-                Payment Plan
-              </Button>
-              <Button
-                startIcon={<AddIcon />}
-                variant="contained"
-                size="small"
-                onClick={() => setAddOpen(true)}
-              >
-                Add Charge
-              </Button>
+              {canManageBilling && (
+                <>
+                  <Button
+                    startIcon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
+                    variant="outlined"
+                    size="small"
+                    onClick={() => setPlanOpen(true)}
+                  >
+                    Payment Plan
+                  </Button>
+                  <Button
+                    startIcon={<AddIcon />}
+                    variant="contained"
+                    size="small"
+                    onClick={() => setAddOpen(true)}
+                  >
+                    Add Charge
+                  </Button>
+                </>
+              )}
             </Stack>
           </Stack>
         </CardContent>
@@ -627,7 +637,7 @@ function Billing({ patientId }) {
                       />
 
                       <Stack direction="row" spacing={0.5} alignItems="center">
-                        {anythingOwed(item) && (
+                        {canTakePayments && anythingOwed(item) && (
                           <Button
                             size="small"
                             variant="outlined"
@@ -728,7 +738,7 @@ function Billing({ patientId }) {
                                 Taken by {p.taken_by}
                               </Typography>
                             )}
-                            {p.kind !== 'refund' && (
+                            {canManageBilling && p.kind !== 'refund' && (
                               <Tooltip title="Money went back to the patient">
                                 <IconButton
                                   size="small"
@@ -763,22 +773,24 @@ function Billing({ patientId }) {
                                 <ReceiptIcon sx={{ fontSize: 16 }} />
                               </IconButton>
                             </Tooltip>
-                            <Tooltip
-                              title={
-                                p.kind === 'refund'
-                                  ? 'Remove this refund — it was never given'
-                                  : 'Remove — this payment was never taken'
-                              }
-                            >
-                              <IconButton
-                                aria-label="Remove this payment"
-                                size="small"
-                                onClick={() => setRemoveDialog({ open: true, payment: p })}
-                                sx={{ color: 'error.main' }}
+                            {canManageBilling && (
+                              <Tooltip
+                                title={
+                                  p.kind === 'refund'
+                                    ? 'Remove this refund — it was never given'
+                                    : 'Remove — this payment was never taken'
+                                }
                               >
-                                <DeleteIcon sx={{ fontSize: 16 }} />
-                              </IconButton>
-                            </Tooltip>
+                                <IconButton
+                                  aria-label="Remove this payment"
+                                  size="small"
+                                  onClick={() => setRemoveDialog({ open: true, payment: p })}
+                                  sx={{ color: 'error.main' }}
+                                >
+                                  <DeleteIcon sx={{ fontSize: 16 }} />
+                                </IconButton>
+                              </Tooltip>
+                            )}
                           </Stack>
                         ))}
                       </Stack>
@@ -791,9 +803,17 @@ function Billing({ patientId }) {
         })}
 
         {items.length === 0 && (
-          <EmptyState type="billing" actionLabel="Add Charge" onAction={() => setAddOpen(true)} />
+          <EmptyState
+            type="billing"
+            {...(canManageBilling && {
+              actionLabel: 'Add Charge',
+              onAction: () => setAddOpen(true),
+            })}
+          />
         )}
       </Stack>
+
+      <CancelledCharges patientId={patientId} canRestore={canManageBilling} />
 
       {/* Add dialog */}
       <BillingEditor
@@ -840,17 +860,19 @@ function Billing({ patientId }) {
             <ListItemText>Payments taken</ListItemText>
           </MenuItem>
         )}
-        <MenuItem
-          onClick={() => {
-            setEditItem(rowMenu.item);
-            closeRowMenu();
-          }}
-        >
-          <ListItemIcon>
-            <EditIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>Edit charge</ListItemText>
-        </MenuItem>
+        {canManageBilling && (
+          <MenuItem
+            onClick={() => {
+              setEditItem(rowMenu.item);
+              closeRowMenu();
+            }}
+          >
+            <ListItemIcon>
+              <EditIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Edit charge</ListItemText>
+          </MenuItem>
+        )}
         <MenuItem
           onClick={() => {
             handlePrint(rowMenu.item);
@@ -862,31 +884,35 @@ function Billing({ patientId }) {
           </ListItemIcon>
           <ListItemText>Print invoice</ListItemText>
         </MenuItem>
-        <Divider />
-        <MenuItem
-          onClick={() => {
-            setVoidTarget(rowMenu.item);
-            setVoidReason('');
-            closeRowMenu();
-          }}
-        >
-          <ListItemIcon>
-            <BlockIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>Cancel this charge</ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setDeleteDialog({ open: true, id: rowMenu.item.id });
-            closeRowMenu();
-          }}
-          sx={{ color: 'error.main' }}
-        >
-          <ListItemIcon>
-            <DeleteIcon fontSize="small" sx={{ color: 'error.main' }} />
-          </ListItemIcon>
-          <ListItemText>Delete</ListItemText>
-        </MenuItem>
+        {canManageBilling && <Divider />}
+        {canManageBilling && (
+          <MenuItem
+            onClick={() => {
+              setVoidTarget(rowMenu.item);
+              setVoidReason('');
+              closeRowMenu();
+            }}
+          >
+            <ListItemIcon>
+              <BlockIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Cancel this charge</ListItemText>
+          </MenuItem>
+        )}
+        {canManageBilling && (
+          <MenuItem
+            onClick={() => {
+              setDeleteDialog({ open: true, id: rowMenu.item.id });
+              closeRowMenu();
+            }}
+            sx={{ color: 'error.main' }}
+          >
+            <ListItemIcon>
+              <DeleteIcon fontSize="small" sx={{ color: 'error.main' }} />
+            </ListItemIcon>
+            <ListItemText>Delete</ListItemText>
+          </MenuItem>
+        )}
       </Menu>
 
       <PaymentDialog

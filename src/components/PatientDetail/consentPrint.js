@@ -1,11 +1,9 @@
 /**
  * The printable consent form.
  *
- * Split out of PatientConsent so it can be tested. The print path in the app
- * ends at `webContents.print({ silent: false })`, which opens the operating
- * system's print dialog — there is no way to drive that from a test, so the
- * template was the one part of the consent feature nothing could check. As a
- * plain string builder it is checkable without printing anything.
+ * It is signed by hand, so it always prints with blank lines for the name, the
+ * signature and the date. A plain string builder, so it can be checked without
+ * printing anything.
  */
 
 import { escapeHtml } from '../../utils/printHtml';
@@ -22,14 +20,8 @@ export const isArabicBody = (body) => ARABIC.test(String(body || ''));
  * @param {object} record   the stored consent_forms row
  * @param {object} patient  for the name and code in the header
  * @param {object} clinicInfo
- * @param {(value: string) => string} formatDate
  */
-export function buildConsentHtml(
-  record = {},
-  patient = {},
-  clinicInfo = {},
-  formatDate = (v) => v
-) {
+export function buildConsentHtml(record = {}, patient = {}, clinicInfo = {}) {
   const clinic = clinicInfo.clinicName || clinicInfo.name || 'DentCare';
   const rtl = isArabicBody(record.body);
   const patientName = `${patient.first_name || ''} ${patient.last_name || ''}`.trim();
@@ -48,9 +40,9 @@ export function buildConsentHtml(
   .meta { font-size:13px; color:#64748B; margin-bottom:20px; }
   .meta div { margin:2px 0; }
   .body { white-space:pre-wrap; font-size:14px; border-top:1px solid #e2e8f0; padding-top:16px; }
-  .sign { margin-top:40px; display:flex; gap:60px; }
-  .sign img { height:70px; display:block; }
-  .line { border-bottom:1px solid #1E293B; width:240px; margin-bottom:6px; height:74px; }
+  .sign { margin-top:32px; display:flex; gap:36px; page-break-inside:avoid; }
+  .sign > div { flex:1; }
+  .line { border-bottom:1px solid #1E293B; margin-bottom:6px; height:56px; }
   .label { font-size:12px; color:#64748B; }
 </style>
 </head>
@@ -61,19 +53,12 @@ export function buildConsentHtml(
     <div><strong>Patient:</strong> ${escapeHtml(patientName)}${patient.patient_code ? ` (${escapeHtml(patient.patient_code)})` : ''}</div>
     ${record.procedure_name ? `<div><strong>Procedure:</strong> ${escapeHtml(record.procedure_name)}</div>` : ''}
     ${record.tooth_numbers ? `<div><strong>Teeth:</strong> ${escapeHtml(record.tooth_numbers)}</div>` : ''}
-    <div><strong>Signed:</strong> ${escapeHtml(formatDate(record.signed_at))}</div>
   </div>
   <div class="body">${escapeHtml(record.body)}</div>
   <div class="sign">
-    <div>
-      <div class="line">${record.signature ? `<img src="${record.signature}" alt="" />` : ''}</div>
-      <div class="label">Signed by ${escapeHtml(record.signed_name || '')}</div>
-    </div>
-    ${
-      record.witness_name
-        ? `<div><div class="line"></div><div class="label">Witness: ${escapeHtml(record.witness_name)}</div></div>`
-        : ''
-    }
+    ${(rtl ? ['الاسم', 'التوقيع', 'التاريخ'] : ['Name', 'Signature', 'Date'])
+      .map((label) => `<div><div class="line"></div><div class="label">${label}</div></div>`)
+      .join('')}
   </div>
 </body>
 </html>`;

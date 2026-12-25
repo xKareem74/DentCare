@@ -72,6 +72,7 @@ export const IMAGE_CATEGORY_LABELS = {
   xrays: 'X-ray',
   photos: 'Photo',
   scans: 'Scan',
+  consent: 'Signed consent',
   other: 'Image',
 };
 

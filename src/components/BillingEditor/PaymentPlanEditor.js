@@ -39,6 +39,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import { colors, gradients } from '../../theme';
 import { payInstallmentAsync, unpayInstallmentAsync } from '../../services/database';
 import DateField from '../Common/DateField';
+import { useAuth } from '../../contexts/AuthContext';
 
 // Check for IPC availability
 const hasIPC = typeof window !== 'undefined' && window.electronAPI?.database;
@@ -504,6 +505,9 @@ function PaymentPlanEditor({
 
 // Component to display and manage a payment plan
 export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
+  const { hasPermission } = useAuth();
+  const canTakePayments = hasPermission('take_payments');
+  const canManageBilling = hasPermission('manage_billing');
   const [installments, setInstallments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
@@ -629,7 +633,7 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
           </Typography>
         </Box>
         <Stack direction="row" spacing={0.5}>
-          {onDelete && (
+          {onDelete && canManageBilling && (
             <Tooltip title="Delete Plan">
               <IconButton size="small" color="error" onClick={() => onDelete(plan)}>
                 <DeleteIcon fontSize="small" />
@@ -714,7 +718,7 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
                   />
                 </TableCell>
                 <TableCell align="right">
-                  {installment.status === 'paid' ? (
+                  {installment.status === 'paid' && canManageBilling && (
                     <Button
                       size="small"
                       color="inherit"
@@ -722,7 +726,8 @@ export function PaymentPlanCard({ plan, onUpdate, onDelete }) {
                     >
                       Undo
                     </Button>
-                  ) : (
+                  )}
+                  {installment.status !== 'paid' && canTakePayments && (
                     <Button
                       size="small"
                       variant="outlined"

@@ -21,7 +21,9 @@ function check(label, actual, expected) {
   if (!ok) failures++;
   console.log(
     `${ok ? 'PASS' : 'FAIL'}  ${label}` +
-      (ok ? '' : `\n        expected ${JSON.stringify(expected)}\n        actual   ${JSON.stringify(actual)}`)
+      (ok
+        ? ''
+        : `\n        expected ${JSON.stringify(expected)}\n        actual   ${JSON.stringify(actual)}`)
   );
 }
 
@@ -33,16 +35,16 @@ const call = (method, token, args = []) =>
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ args })
+    body: JSON.stringify({ args }),
   });
 
 const login = (username, password) =>
   fetch(`${BASE}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, password }),
   });
 
 (async () => {
@@ -51,15 +53,34 @@ const login = (username, password) =>
 
   // Two accounts to test the role split. The seeded admin's password is
   // unknown here, so make our own.
-  await db.addUser({ username: 'srv_admin', password: 'adminpass1', name: 'Srv Admin', role: 'admin' });
-  await db.addUser({ username: 'srv_rec', password: 'recpass1', name: 'Srv Rec', role: 'receptionist' });
-  await db.addUser({ username: 'srv_rec2', password: 'recpass2', name: 'Srv Rec2', role: 'receptionist' });
+  await db.addUser({
+    username: 'srv_admin',
+    password: 'adminpass1',
+    name: 'Srv Admin',
+    role: 'admin',
+  });
+  await db.addUser({
+    username: 'srv_rec',
+    password: 'recpass1',
+    name: 'Srv Rec',
+    role: 'receptionist',
+  });
+  await db.addUser({
+    username: 'srv_rec2',
+    password: 'recpass2',
+    name: 'Srv Rec2',
+    role: 'receptionist',
+  });
 
   console.log('\n--- unauthenticated access is refused ---');
   check('read patients', (await call('getPatients')).status, 401);
   check('delete a patient', (await call('deletePatient', null, [1])).status, 401);
   check('list users', (await call('getUsers')).status, 401);
-  check('create a user', (await call('addUser', null, [{ username: 'x', password: 'y', role: 'admin' }])).status, 401);
+  check(
+    'create a user',
+    (await call('addUser', null, [{ username: 'x', password: 'y', role: 'admin' }])).status,
+    401
+  );
   check('open the change stream', (await fetch(`${BASE}/api/events`)).status, 401);
   check('read the current session', (await fetch(`${BASE}/api/auth/session`)).status, 401);
 
@@ -68,10 +89,20 @@ const login = (username, password) =>
   check('constructor is unreachable', (await call('constructor')).status, 404);
   check('toString is unreachable', (await call('toString')).status, 404);
   check('an invented method is unreachable', (await call('dropEverything')).status, 404);
-  check('sign-in cannot bypass the throttle', (await call('authenticateUser', null, ['srv_admin', 'adminpass1'])).status, 404);
+  check(
+    'sign-in cannot bypass the throttle',
+    (await call('authenticateUser', null, ['srv_admin', 'adminpass1'])).status,
+    404
+  );
 
   console.log('\n--- server source is not served as a static asset ---');
-  for (const file of ['main.js', 'database-main.js', 'preload.js', 'server.js', 'db-permissions.js']) {
+  for (const file of [
+    'main.js',
+    'database-main.js',
+    'preload.js',
+    'server.js',
+    'db-permissions.js',
+  ]) {
     check(`GET /${file}`, (await fetch(`${BASE}/${file}`)).status, 404);
   }
   check('the login page still loads', (await fetch(`${BASE}/`)).status, 200);
@@ -83,7 +114,11 @@ const login = (username, password) =>
   const adminRes = await login('srv_admin', 'adminpass1');
   const adminBody = await adminRes.json();
   check('correct password', adminRes.status, 200);
-  check('a token is issued', typeof adminBody.token === 'string' && adminBody.token.length >= 32, true);
+  check(
+    'a token is issued',
+    typeof adminBody.token === 'string' && adminBody.token.length >= 32,
+    true
+  );
   check('the response carries no password hash', 'password' in (adminBody.user || {}), false);
 
   const recBody = await (await login('srv_rec', 'recpass1')).json();
@@ -93,24 +128,60 @@ const login = (username, password) =>
   console.log('\n--- permissions match the shared table ---');
   check('admin reads patients', (await call('getPatients', adminToken)).status, 200);
   check('receptionist reads patients', (await call('getPatients', recToken)).status, 200);
-  check('admin may delete a patient', (await call('deletePatient', adminToken, [99999])).status, 200);
+  check(
+    'admin may delete a patient',
+    (await call('deletePatient', adminToken, [99999])).status,
+    200
+  );
   check('receptionist may not', (await call('deletePatient', recToken, [99999])).status, 403);
   check('receptionist may not list users', (await call('getUsers', recToken)).status, 403);
   check('receptionist may not read expenses', (await call('getExpenses', recToken)).status, 403);
-  check('receptionist may not write billing', (await call('addBillingItem', recToken, [1, {}])).status, 403);
-  check('receptionist may not take money when finishing a visit', (await call('finishVisitWithBilling', recToken, [1, {}])).status, 403);
-  check('receptionist may book appointments', (await call('getAppointments', recToken)).status, 200);
+  check(
+    'receptionist may not write billing',
+    (await call('addBillingItem', recToken, [1, {}])).status,
+    403
+  );
+  check(
+    'receptionist may take a payment',
+    (await call('recordPayment', recToken, [999999, { amount: 1 }])).status,
+    200
+  );
+  check(
+    'receptionist may not give money back',
+    (await call('refundPayment', recToken, [1, {}])).status,
+    403
+  );
+  check(
+    'receptionist may not cancel a charge',
+    (await call('voidBillingItem', recToken, [1, {}])).status,
+    403
+  );
+  check(
+    'receptionist may not see what dentists earn',
+    (await call('getDentistPayReport', recToken, ['2026-01'])).status,
+    403
+  );
+  check('  ...or their terms', (await call('getDentistPayTerms', recToken)).status, 403);
+  check(
+    'receptionist may book appointments',
+    (await call('getAppointments', recToken)).status,
+    200
+  );
   check('a made-up token is refused', (await call('getPatients', 'deadbeef')).status, 401);
 
   console.log('\n--- users listed over the wire carry no hashes ---');
   const listed = await (await call('getUsers', adminToken)).json();
   check('rows returned', listed.result.length > 0, true);
-  check('no password field', listed.result.some((u) => 'password' in u), false);
+  check(
+    'no password field',
+    listed.result.some((u) => 'password' in u),
+    false
+  );
 
   console.log('\n--- sign-out invalidates the token ---');
   await fetch(`${BASE}/api/auth/logout`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${recToken}` }
+    headers: { Authorization: `Bearer ${recToken}` },
   });
   check('the old token stops working', (await call('getPatients', recToken)).status, 401);
 
@@ -119,7 +190,7 @@ const login = (username, password) =>
     await fetch(`${BASE}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'srv_rec2', password: 'recpass2', remember: true })
+      body: JSON.stringify({ username: 'srv_rec2', password: 'recpass2', remember: true }),
     })
   ).json();
   check('a remembered device signs in', typeof remembered.token, 'string');
@@ -130,11 +201,14 @@ const login = (username, password) =>
   await new Promise((r) => setTimeout(r, 400));
   let restarted = startServer(db, PORT, null, () => {});
   await new Promise((r) => setTimeout(r, 400));
-  check('  ...still works after the server restarts',
-        (await call('getPatients', remembered.token)).status, 200);
+  check(
+    '  ...still works after the server restarts',
+    (await call('getPatients', remembered.token)).status,
+    200
+  );
   await fetch(`${BASE}/api/auth/logout`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${remembered.token}` }
+    headers: { Authorization: `Bearer ${remembered.token}` },
   });
   check('  ...until it signs out', (await call('getPatients', remembered.token)).status, 401);
 
@@ -147,7 +221,7 @@ const login = (username, password) =>
       await fetch(`${BASE}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'srv_rec2', password: 'recpass2' })
+        body: JSON.stringify({ username: 'srv_rec2', password: 'recpass2' }),
       })
     ).json();
     check('an ordinary session signs in', typeof ordinary.token, 'string');
@@ -157,8 +231,11 @@ const login = (username, password) =>
     await new Promise((r) => setTimeout(r, 400));
     const again = startServer(db, PORT, null, () => {});
     await new Promise((r) => setTimeout(r, 400));
-    check('  ...still works after the desktop app restarts',
-          (await call('getPatients', ordinary.token)).status, 200);
+    check(
+      '  ...still works after the desktop app restarts',
+      (await call('getPatients', ordinary.token)).status,
+      200
+    );
 
     // Only ever a hash on disk, so a copy of the database is not a set of keys.
     const stored = db.findServerSession(ordinary.token);
@@ -167,11 +244,14 @@ const login = (username, password) =>
 
     await fetch(`${BASE}/api/auth/logout`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${ordinary.token}` }
+      headers: { Authorization: `Bearer ${ordinary.token}` },
     });
     check('  ...until it signs out', (await call('getPatients', ordinary.token)).status, 401);
-    check('  ...which clears the stored row rather than leaving a usable key',
-          db.findServerSession(ordinary.token), null);
+    check(
+      '  ...which clears the stored row rather than leaving a usable key',
+      db.findServerSession(ordinary.token),
+      null
+    );
 
     again.server.close();
     await new Promise((r) => setTimeout(r, 300));
@@ -187,10 +267,18 @@ const login = (username, password) =>
     lastStatus = (await login('srv_admin', 'wrong-every-time')).status;
   }
   check('locked out after repeated failures', lastStatus, 429);
-  check('a correct password is still refused while locked', (await login('srv_admin', 'adminpass1')).status, 429);
+  check(
+    'a correct password is still refused while locked',
+    (await login('srv_admin', 'adminpass1')).status,
+    429
+  );
 
   restarted.server.close();
-  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle open */ }
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  } catch {
+    /* db handle open */
+  }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);
 })();

@@ -59,6 +59,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
+import PaymentsIcon from '@mui/icons-material/Payments';
 import SavingsIcon from '@mui/icons-material/Savings';
 import {
   format,
@@ -91,6 +92,8 @@ import TrendChart from './TrendChart';
 import EmptyState from '../Common/EmptyState';
 import { useDataSync } from '../../hooks/useDataSync';
 import DateField from '../Common/DateField';
+import { useAuth } from '../../contexts/AuthContext';
+import DentistPay from './DentistPay';
 import PatientAvatar from '../Common/PatientAvatar';
 import PageBar from '../Layout/PageBar';
 
@@ -130,6 +133,7 @@ const TAB = {
   COLLECTIONS: 2,
   PROFITABILITY: 3,
   SUMMARY: 4,
+  PAY: 5,
 };
 
 // Date range presets
@@ -161,6 +165,9 @@ const itemOnMount = animations.itemOnMount;
 function Reports() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState(TAB.OVERVIEW);
+  const onPay = activeTab === TAB.PAY;
+  // What each dentist earns is between them and whoever runs the clinic.
+  const canSeePay = useAuth().hasPermission('manage_expenses');
 
   // Collapsed by default: it is a prompt to go and bill something, not a list
   // anyone needs open while reading the rest of the report.
@@ -878,16 +885,20 @@ function Reports() {
     <motion.div variants={containerVariants} initial="hidden" animate="visible">
       {/* Enhanced Header */}
       <PageBar title="Reports">
-        <Button variant="outlined" startIcon={<DownloadIcon />} onClick={exportToCSV}>
-          Export CSV
-        </Button>
-        <Button variant="contained" startIcon={<PictureAsPdfIcon />} onClick={exportToPDF}>
-          Export PDF
-        </Button>
+        {!onPay && (
+          <>
+            <Button variant="outlined" startIcon={<DownloadIcon />} onClick={exportToCSV}>
+              Export CSV
+            </Button>
+            <Button variant="contained" startIcon={<PictureAsPdfIcon />} onClick={exportToPDF}>
+              Export PDF
+            </Button>
+          </>
+        )}
       </PageBar>
 
-      {/* Date Filter */}
-      <motion.div variants={itemVariants}>
+      {/* Date Filter. Pay is worked out by whole months and picks its own. */}
+      <motion.div variants={itemVariants} style={onPay ? { display: 'none' } : undefined}>
         <Paper
           elevation={0}
           sx={{
@@ -1005,7 +1016,9 @@ function Reports() {
           <Tabs
             value={activeTab}
             onChange={(e, newValue) => setActiveTab(newValue)}
-            variant="fullWidth"
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
             sx={{
               '& .MuiTab-root': {
                 py: 2,
@@ -1018,9 +1031,12 @@ function Reports() {
             <Tab icon={<AccountBalanceIcon />} label="Collections" iconPosition="start" />
             <Tab icon={<SavingsIcon />} label="Profitability" iconPosition="start" />
             <Tab icon={<CalendarMonthIcon />} label="Monthly Summary" iconPosition="start" />
+            {canSeePay && <Tab icon={<PaymentsIcon />} label="Dentist pay" iconPosition="start" />}
           </Tabs>
         </Paper>
       </motion.div>
+
+      {activeTab === TAB.PAY && canSeePay && <DentistPay />}
 
       {/* Overview Tab */}
       {activeTab === TAB.OVERVIEW && (

@@ -43,7 +43,7 @@ const colorOptions = [
   { value: '#4338CA', label: 'Blue' },
   { value: '#14b8a6', label: 'Teal' },
   { value: '#059669', label: 'Green' },
-  { value: '#4338CA', label: 'Purple' },
+  { value: '#7C3AED', label: 'Purple' },
   { value: '#B45309', label: 'Amber' },
   { value: '#DC2626', label: 'Rose' },
   { value: '#ec4899', label: 'Pink' },
@@ -332,7 +332,11 @@ function ProviderManagement() {
       setSnackbar({ open: true, message: 'Provider deleted successfully', severity: 'success' });
       loadProviders();
     } catch (error) {
-      setSnackbar({ open: true, message: 'Failed to delete provider', severity: 'error' });
+      setSnackbar({
+        open: true,
+        message: error?.message || 'Failed to delete provider',
+        severity: 'error',
+      });
     }
 
     setDeleteDialogOpen(false);
@@ -357,7 +361,7 @@ function ProviderManagement() {
               Provider Management
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Manage dentists, hygienists, and other providers
+              How each dentist is paid is set in Reports, under Dentist pay
             </Typography>
           </Box>
           <Button
@@ -406,7 +410,7 @@ function ProviderManagement() {
               Provider Management
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Manage dentists, hygienists, and other providers
+              How each dentist is paid is set in Reports, under Dentist pay
             </Typography>
           </Box>
           <Button

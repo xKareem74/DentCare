@@ -28,6 +28,11 @@ import userEvent from '@testing-library/user-event';
 import PaymentDialog, { previewSplit } from '../PaymentDialog';
 import { anythingOwed } from '../../../../public/billing-math';
 
+let mockPermissions;
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: (p) => mockPermissions.includes(p) }),
+}));
+
 const charge = (over = {}) => ({
   id: 10,
   patient_id: 3,
@@ -47,6 +52,7 @@ let recorded;
 let updated;
 
 beforeEach(() => {
+  mockPermissions = ['manage_billing', 'take_payments'];
   recorded = [];
   updated = [];
   const db = window.electronAPI.database;
@@ -309,5 +315,31 @@ describe('recording', () => {
 
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]).toMatchObject({ amount: 250, payer: 'insurer' });
+  });
+});
+
+/** Reception takes the money. Who owes what was settled when it was charged. */
+describe('someone who may take payments but not change bills', () => {
+  beforeEach(() => {
+    mockPermissions = ['take_payments'];
+  });
+
+  it('takes the patient’s money without touching the charge, whatever their policy says', async () => {
+    open(charge(), { patientInsurance: { insurer_name: 'AXA', coverage_percent: 80 } });
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]).toMatchObject({ amount: 400, payer: 'patient' });
+    expect(updated).toEqual([]);
+  });
+
+  it('can record a claim that arrives, up to the share already agreed', async () => {
+    open(charge({ insurance_portion: 300, patient_portion: 100, paid_amount: 100 }));
+    expect(screen.queryByRole('button', { name: 'change' })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Amount axa'), '300');
+    await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]).toMatchObject({ amount: 300, payer: 'insurer' });
+    expect(updated).toEqual([]);
   });
 });

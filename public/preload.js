@@ -213,8 +213,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
     // Invoices and receipts
     issueDocumentNumber: (doc) => ipcRenderer.invoke('db-issue-document-number', doc),
-    getIssuedDocuments: (patientId) =>
-      ipcRenderer.invoke('db-get-issued-documents', patientId),
+    getIssuedDocuments: (patientId) => ipcRenderer.invoke('db-get-issued-documents', patientId),
     getProductionByProcedure: (range) =>
       ipcRenderer.invoke('db-get-production-by-procedure', range),
     getUnbilledTreatments: (range) => ipcRenderer.invoke('db-get-unbilled-treatments', range),
@@ -231,8 +230,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAllPatientImages: () => ipcRenderer.invoke('db-get-all-patient-images'),
     addPatientImage: (patientId, image) =>
       ipcRenderer.invoke('db-add-patient-image', patientId, image),
-    updatePatientImage: (id, updates) =>
-      ipcRenderer.invoke('db-update-patient-image', id, updates),
+    updatePatientImage: (id, updates) => ipcRenderer.invoke('db-update-patient-image', id, updates),
     deletePatientImage: (id) => ipcRenderer.invoke('db-delete-patient-image', id),
     savePatientImageFile: (patientId, image) =>
       ipcRenderer.invoke('db-save-patient-image-file', patientId, image),
@@ -254,6 +252,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getInsuranceClaimSummary: () => ipcRenderer.invoke('db-get-insurance-claim-summary'),
     updateClaimStatus: (billingId, status, extra) =>
       ipcRenderer.invoke('db-update-claim-status', billingId, status, extra),
+    getQuotes: (patientId) => ipcRenderer.invoke('db-get-quotes', patientId),
+    saveQuote: (quote) => ipcRenderer.invoke('db-save-quote', quote),
+    acceptQuote: (id) => ipcRenderer.invoke('db-accept-quote', id),
+    setQuoteStatus: (id, status) => ipcRenderer.invoke('db-set-quote-status', id, status),
+    deleteQuote: (id) => ipcRenderer.invoke('db-delete-quote', id),
+    getGumExams: (patientId) => ipcRenderer.invoke('db-get-gum-exams', patientId),
+    saveGumExam: (exam) => ipcRenderer.invoke('db-save-gum-exam', exam),
+    deleteGumExam: (id) => ipcRenderer.invoke('db-delete-gum-exam', id),
+    attachSignedConsent: (id, page) => ipcRenderer.invoke('db-attach-signed-consent', id, page),
+    setDentistPay: (terms) => ipcRenderer.invoke('db-set-dentist-pay', terms),
+    getDentistPayTerms: () => ipcRenderer.invoke('db-get-dentist-pay-terms'),
+    getDentistPayReport: (month) => ipcRenderer.invoke('db-get-dentist-pay-report', month),
+    addDentistPayout: (payout) => ipcRenderer.invoke('db-add-dentist-payout', payout),
+    deleteDentistPayout: (id) => ipcRenderer.invoke('db-delete-dentist-payout', id),
     getConsentForms: (patientId) => ipcRenderer.invoke('db-get-consent-forms', patientId),
     addConsentForm: (form) => ipcRenderer.invoke('db-add-consent-form', form),
     updateConsentForm: (id, updates) => ipcRenderer.invoke('db-update-consent-form', id, updates),
@@ -434,7 +446,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     updateInsurer: (id, insurer) => ipcRenderer.invoke('db-update-insurer', id, insurer),
     deleteInsurer: (id) => ipcRenderer.invoke('db-delete-insurer', id),
     getInsurerTotals: (range) => ipcRenderer.invoke('db-get-insurer-totals', range),
-    refundPayment: (paymentId, refund) => ipcRenderer.invoke('db-refund-payment', paymentId, refund),
+    refundPayment: (paymentId, refund) =>
+      ipcRenderer.invoke('db-refund-payment', paymentId, refund),
     refundableAmount: (paymentId) => ipcRenderer.invoke('db-refundable-amount', paymentId),
     voidBillingItem: (id, options) => ipcRenderer.invoke('db-void-billing-item', id, options),
     unvoidBillingItem: (id) => ipcRenderer.invoke('db-unvoid-billing-item', id),
@@ -443,13 +456,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setLabRequestStatus: (id, status, when) =>
       ipcRenderer.invoke('db-set-lab-request-status', id, status, when),
     getLabPrices: (labId) => ipcRenderer.invoke('db-get-lab-prices', labId),
-    getLabPrice: (labId, requestType) =>
-      ipcRenderer.invoke('db-get-lab-price', labId, requestType),
+    getLabPrice: (labId, requestType) => ipcRenderer.invoke('db-get-lab-price', labId, requestType),
     setLabPrice: (labId, requestType, price) =>
       ipcRenderer.invoke('db-set-lab-price', labId, requestType, price),
     deleteLabPrice: (id) => ipcRenderer.invoke('db-delete-lab-price', id),
-    getAppointmentsToConfirm: (date) =>
-      ipcRenderer.invoke('db-get-appointments-to-confirm', date),
+    getAppointmentsToConfirm: (date) => ipcRenderer.invoke('db-get-appointments-to-confirm', date),
     countAppointmentsToConfirm: (date) =>
       ipcRenderer.invoke('db-count-appointments-to-confirm', date),
     getContactLog: (appointmentId) => ipcRenderer.invoke('db-get-contact-log', appointmentId),
@@ -519,7 +530,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Avatar / photo management
   // Write a generated file to disk through a save dialog.
   saveFile: (payload) => ipcRenderer.invoke('save-file', payload),
-
 });
 
 // Note: Database operations now run in the main process via IPC

@@ -40,6 +40,10 @@ import PatientNotes from './PatientNotes';
 import PatientLabRequests from './PatientLabRequests';
 import AppointmentsHistory from './AppointmentsHistory';
 import Timeline from './Timeline';
+import CallHistory from './CallHistory';
+import ConsentForms from './ConsentForms';
+import GumChart from './GumChart';
+import Quotes from './Quotes';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency } from '../../utils/currency';
@@ -58,7 +62,9 @@ const TAB_GROUPS = [
     label: 'Chart and treatment',
     tabs: [
       { value: 'chart', label: 'Tooth chart' },
+      { value: 'gums', label: 'Gum chart' },
       { value: 'treatments', label: 'Treatment plan' },
+      { value: 'quotes', label: 'Price quotes' },
     ],
   },
   {
@@ -66,6 +72,7 @@ const TAB_GROUPS = [
     tabs: [
       { value: 'appointments', label: 'Appointments' },
       { value: 'timeline', label: 'Full history' },
+      { value: 'calls', label: 'Calls' },
     ],
   },
   { label: 'Billing', tabs: [{ value: 'billing', label: 'Billing' }] },
@@ -76,6 +83,7 @@ const TAB_GROUPS = [
       { value: 'images', label: 'Photos and X-rays' },
       { value: 'prescriptions', label: 'Prescriptions' },
       { value: 'lab', label: 'Lab requests' },
+      { value: 'consent', label: 'Consent forms' },
     ],
   },
 ];
@@ -364,6 +372,10 @@ function PatientDetail() {
         )}
         {tab === 'timeline' && <Timeline patientId={patient.id} />}
         {tab === 'chart' && <DentalChart patientId={patient.id} patient={patient} />}
+        {tab === 'gums' && <GumChart key={patient.id} patientId={patient.id} />}
+        {tab === 'quotes' && <Quotes patient={patient} onOpenTab={setTab} />}
+        {tab === 'calls' && <CallHistory patientId={patient.id} />}
+        {tab === 'consent' && <ConsentForms patient={patient} />}
         {tab === 'treatments' && (
           <TreatmentPlan
             patientId={patient.id}

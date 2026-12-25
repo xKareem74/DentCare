@@ -40,6 +40,7 @@ import { useDataSync } from '../../hooks/useDataSync';
 import PatientAvatar from '../Common/PatientAvatar';
 import PageBar from '../Layout/PageBar';
 import BackToDashboard from '../Layout/BackToDashboard';
+import { CHANNEL_LABELS, OUTCOME_LABELS } from '../../data/callOutcomes';
 
 /**
  * The day's chasing list.
@@ -58,16 +59,6 @@ import BackToDashboard from '../Layout/BackToDashboard';
 
 const localDateStr = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-const OUTCOME_LABELS = {
-  confirmed: 'Confirmed',
-  no_answer: 'No answer',
-  left_message: 'Left a message',
-  reschedule: 'Wants to reschedule',
-  sent: 'WhatsApp sent',
-};
-
-const CHANNEL_LABELS = { phone: 'Called', whatsapp: 'WhatsApp', other: 'Contacted' };
 
 // "Called yesterday — no answer", in the words someone would actually use.
 function describeAttempt(row) {

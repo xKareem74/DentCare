@@ -37,6 +37,7 @@ import { syncChartForPlan } from '../../services/chartSync';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
 import AppointmentEditor from '../Appointments/AppointmentEditor';
 import DateField from '../Common/DateField';
+import { useAuth } from '../../contexts/AuthContext';
 import { currencySymbol } from '../../utils/currency';
 import { bidiInputProps, bidiFieldSx } from '../../utils/bidi';
 
@@ -105,6 +106,8 @@ const commonMedications = [
 ];
 
 function QuickActions({ patient, onActionComplete }) {
+  // Raising a charge outside a visit needs permission to change bills.
+  const canCharge = useAuth().hasPermission('manage_billing');
   const [anchor, setAnchor] = useState(null);
   const [activeDialog, setActiveDialog] = useState(null);
   const [teethPickerOpen, setTeethPickerOpen] = useState(false);
@@ -186,7 +189,7 @@ function QuickActions({ patient, onActionComplete }) {
     }
 
     // Also add to billing
-    if (procedureForm.cost) {
+    if (canCharge && procedureForm.cost) {
       await addBillingItemAsync(patient.id, {
         description: `${procedureForm.procedure_code} - ${procedureForm.procedure_name}${procedureForm.teeth ? ` (Teeth: ${procedureForm.teeth})` : ''}`,
         amount: procedureForm.cost,
@@ -280,7 +283,8 @@ function QuickActions({ patient, onActionComplete }) {
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <Alert severity="info" sx={{ fontSize: 13 }}>
-              This records a procedure that was completed and adds it to billing.
+              This records a procedure that was completed
+              {canCharge ? ' and adds it to billing.' : '. It does not charge the patient.'}
             </Alert>
 
             <Typography variant="caption" color="text.secondary">
@@ -648,14 +652,16 @@ function QuickActions({ patient, onActionComplete }) {
         Add
       </Button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
-        {quickActionItems.map(({ id, label, icon: Icon }) => (
-          <MenuItem key={id} onClick={() => handleActionClick(id)}>
-            <ListItemIcon>
-              <Icon fontSize="small" />
-            </ListItemIcon>
-            {label}
-          </MenuItem>
-        ))}
+        {quickActionItems
+          .filter((a) => canCharge || a.id !== 'billing')
+          .map(({ id, label, icon: Icon }) => (
+            <MenuItem key={id} onClick={() => handleActionClick(id)}>
+              <ListItemIcon>
+                <Icon fontSize="small" />
+              </ListItemIcon>
+              {label}
+            </MenuItem>
+          ))}
       </Menu>
       {dialogs}
     </>

@@ -38,13 +38,8 @@ const readAsDataUrl = (file) =>
 // rather than at the far end with a 413.
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 
-/**
- * Store a picked image against a patient, returning the row to record for it.
- *
- * Throws rather than returning null: a failed upload used to look like a
- * successful one right up until the next line crashed.
- */
-export const savePatientImage = async (patientId, file, category) => {
+/** A picked image as a data URL, or an error that says why it will not do. */
+export const readImageFile = async (file) => {
   if (!file) throw new Error('No file chosen');
   if (!/^image\//.test(file.type || '')) {
     throw new Error('That file is not an image');
@@ -52,13 +47,23 @@ export const savePatientImage = async (patientId, file, category) => {
   if (file.size > MAX_IMAGE_BYTES) {
     throw new Error('That image is too large. Please use one under 12MB.');
   }
+  return readAsDataUrl(file);
+};
+
+/**
+ * Store a picked image against a patient, returning the row to record for it.
+ *
+ * Throws rather than returning null: a failed upload used to look like a
+ * successful one right up until the next line crashed.
+ */
+export const savePatientImage = async (patientId, file, category) => {
+  const dataUrl = await readImageFile(file);
 
   const api = databaseApi();
   if (!api?.savePatientImageFile) {
     throw new Error('Image storage is unavailable. Please try again.');
   }
 
-  const dataUrl = await readAsDataUrl(file);
   const stored = await api.savePatientImageFile(patientId, {
     name: file.name,
     category,

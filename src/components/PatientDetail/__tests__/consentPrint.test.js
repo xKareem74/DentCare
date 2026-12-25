@@ -48,23 +48,14 @@ describe('buildConsentHtml', () => {
     expect(html).toContain('DentCare Clinic');
   });
 
-  it('embeds the signature image', () => {
+  it('leaves lines to write a name, a signature and a date on', () => {
     const html = buildConsentHtml(record, patient, clinic);
-    expect(html).toContain('<img src="data:image/png;base64,iVBORw0KGgo="');
-    expect(html).toContain('Signed by Amira Hassan');
+    ['Name', 'Signature', 'Date'].forEach((label) => expect(html).toContain(`>${label}<`));
+    expect(html.match(/class="line"/g)).toHaveLength(3);
   });
 
-  it('leaves the signature line blank when nothing was signed', () => {
-    const html = buildConsentHtml({ ...record, signature: null }, patient, clinic);
-    expect(html).not.toContain('<img src=');
-    expect(html).toContain('class="line"');
-  });
-
-  it('adds a witness block only when there is a witness', () => {
-    expect(buildConsentHtml(record, patient, clinic)).not.toContain('Witness:');
-    expect(buildConsentHtml({ ...record, witness_name: 'R. Said' }, patient, clinic)).toContain(
-      'Witness: R. Said'
-    );
+  it('never prints a signature of its own', () => {
+    expect(buildConsentHtml(record, patient, clinic)).not.toContain('<img');
   });
 
   it('prints right-to-left for an Arabic form', () => {
@@ -93,11 +84,6 @@ describe('buildConsentHtml', () => {
   it('escapes a malicious title too', () => {
     const html = buildConsentHtml({ ...record, title: '<img onerror=x>' }, patient, clinic);
     expect(html).not.toContain('<img onerror');
-  });
-
-  it('formats the signing date through the supplied formatter', () => {
-    const html = buildConsentHtml(record, patient, clinic, () => '4 Sep 2026, 09:15');
-    expect(html).toContain('4 Sep 2026, 09:15');
   });
 
   it('does not throw on an empty call', () => {

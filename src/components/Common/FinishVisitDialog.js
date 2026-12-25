@@ -148,7 +148,7 @@ function MoneyLine({ label, value, strong }) {
 function FinishVisitDialog({ open, appointment, patientName, onClose, onCompleted }) {
   const { hasPermission } = useAuth();
   const { clinicInfo } = useClinicInfoContext();
-  const canBill = hasPermission('manage_billing');
+  const canBill = hasPermission('take_payments');
   const hours = getClinicHours(clinicInfo);
 
   const [record, setRecord] = useState(null);

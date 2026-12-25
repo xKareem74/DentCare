@@ -32,6 +32,7 @@ import {
   dentitionForAge,
   ageFromDateOfBirth,
 } from '../../data/teeth';
+import { surfaceText, surfacesFor } from '../../data/toothSurfaces';
 import { TOOTH_CONDITIONS, EXCLUSIVE_CONDITIONS } from '../../data/toothConditions';
 import { COMPLETED_CROWN_DEFS } from '../../data/toothPatterns';
 import Tooth, { toothState, toothOpacity, highlightPath } from '../Common/Tooth';
@@ -132,6 +133,31 @@ const ALL_TEETH = [...PERMANENT_TEETH, ...PRIMARY_TEETH];
 const emptyTooth = () => ({ conditions: [], bridgeRole: null, notes: '' });
 const getCondition = (id) => CONDITIONS.find((c) => c.id === id);
 
+/** Work done on part of a tooth, where it matters which side. */
+const HAS_SIDES = ['filling'];
+
+/**
+ * The chart in the words it is stored in. Everything else on a condition is
+ * carried over: `source` is how removing a planned filling knows it may also
+ * take the mark off the tooth.
+ */
+const chartToSave = (teeth) => {
+  const saved = {};
+  Object.entries(teeth).forEach(([tooth, d]) => {
+    if (!(d.conditions?.length > 0 || d.bridgeRole || d.notes)) return;
+    saved[tooth] = {
+      conditions: d.conditions.map((c) => ({
+        ...c,
+        status: c.status === 'incomplete' ? 'needs' : c.status === 'completed' ? 'done' : c.status,
+      })),
+      bridgeRole: d.bridgeRole || null,
+      surfaces: {},
+      notes: d.notes || '',
+    };
+  });
+  return saved;
+};
+
 // ============================================================================
 // ToothElement - Renders one tooth's SVG paths (memoized)
 // ============================================================================
@@ -228,6 +254,7 @@ function ConditionPopover({
   onDirectApply,
   onClearAll,
   onStatusChange,
+  onSideToggle,
 }) {
   const COLORS = useChartColors();
   const conditions = toothData?.conditions || [];
@@ -414,6 +441,46 @@ function ConditionPopover({
               );
             })}
           </Box>
+          {conditions
+            .filter((c) => HAS_SIDES.includes(c.id))
+            .map((c) => (
+              <Box key={c.id} sx={{ mt: 1.5 }}>
+                <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary', mb: 0.75 }}>
+                  Which sides?
+                </Box>
+                <Box sx={{ display: 'flex', gap: 0.75 }}>
+                  {surfacesFor(selectedTooth).map((side) => {
+                    const on = (c.surfaces || []).includes(side.id);
+                    return (
+                      <Box
+                        key={side.id}
+                        component="button"
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={side.label}
+                        onClick={() => onSideToggle(c.id, side.id)}
+                        sx={{
+                          flex: 1,
+                          minWidth: 0,
+                          px: 0,
+                          py: 0.75,
+                          font: 'inherit',
+                          cursor: 'pointer',
+                          border: '1px solid',
+                          borderRadius: 2,
+                          borderColor: on ? 'primary.main' : 'divider',
+                          bgcolor: on ? 'primary.main' : 'background.paper',
+                          color: on ? 'primary.contrastText' : 'text.primary',
+                        }}
+                      >
+                        <Box sx={{ fontSize: 15, fontWeight: 700 }}>{side.letter}</Box>
+                        <Box sx={{ fontSize: 10.5 }}>{side.label}</Box>
+                      </Box>
+                    );
+                  })}
+                </Box>
+              </Box>
+            ))}
         </Box>
       )}
     </Popover>
@@ -496,7 +563,8 @@ function ToothTooltip({ fdi, toothData, position, toothTreatments }) {
                     fontWeight: 600,
                   }}
                 >
-                  <ConditionIcon cond={cond} size={10} /> {cond?.label} ({c.status})
+                  <ConditionIcon cond={cond} size={10} /> {cond?.label}{' '}
+                  {surfaceText(fdi, c.surfaces)} ({c.status})
                 </span>
               );
             })}
@@ -719,7 +787,7 @@ function DentalChart({ patientId, patient }) {
           Object.entries(data).forEach(([tooth, d]) => {
             if (d.conditions && Array.isArray(d.conditions)) {
               const migratedConditions = d.conditions.map((c) => ({
-                id: c.id,
+                ...c,
                 status:
                   c.status === 'needs'
                     ? 'incomplete'
@@ -773,22 +841,7 @@ function DentalChart({ patientId, patient }) {
   useEffect(() => {
     if (loading || !hasChanges) return;
     const t = setTimeout(() => {
-      const saveData = {};
-      Object.entries(teethData).forEach(([tooth, d]) => {
-        if (d.conditions?.length > 0 || d.bridgeRole || d.notes) {
-          saveData[tooth] = {
-            conditions: d.conditions.map((c) => ({
-              id: c.id,
-              status:
-                c.status === 'incomplete' ? 'needs' : c.status === 'completed' ? 'done' : c.status,
-            })),
-            bridgeRole: d.bridgeRole || null,
-            surfaces: {},
-            notes: d.notes || '',
-          };
-        }
-      });
-      upsertDentalChart(patientId, saveData);
+      upsertDentalChart(patientId, chartToSave(teethData));
       setHasChanges(false);
     }, 500);
     return () => clearTimeout(t);
@@ -892,6 +945,28 @@ function DentalChart({ patientId, patient }) {
     [selectedTooth, saveHistory]
   );
 
+  // ---- Which sides of the tooth ----
+  const handleSideToggle = useCallback(
+    (condId, side) => {
+      if (!selectedTooth) return;
+      saveHistory();
+      setTeethData((prev) => {
+        const current = prev[selectedTooth] || emptyTooth();
+        const conditions = current.conditions.map((c) => {
+          if (c.id !== condId) return c;
+          const sides = c.surfaces || [];
+          return {
+            ...c,
+            surfaces: sides.includes(side) ? sides.filter((s) => s !== side) : [...sides, side],
+          };
+        });
+        return { ...prev, [selectedTooth]: { ...current, conditions } };
+      });
+      setHasChanges(true);
+    },
+    [selectedTooth, saveHistory]
+  );
+
   // ---- Bridge role selection ----
   const handleBridgeRoleSelect = useCallback(
     (role) => {
@@ -929,22 +1004,7 @@ function DentalChart({ patientId, patient }) {
 
   // ---- Manual save ----
   const handleSave = useCallback(() => {
-    const saveData = {};
-    Object.entries(teethData).forEach(([tooth, d]) => {
-      if (d.conditions?.length > 0 || d.bridgeRole || d.notes) {
-        saveData[tooth] = {
-          conditions: d.conditions.map((c) => ({
-            id: c.id,
-            status:
-              c.status === 'incomplete' ? 'needs' : c.status === 'completed' ? 'done' : c.status,
-          })),
-          bridgeRole: d.bridgeRole || null,
-          surfaces: {},
-          notes: d.notes || '',
-        };
-      }
-    });
-    upsertDentalChart(patientId, saveData);
+    upsertDentalChart(patientId, chartToSave(teethData));
     setHasChanges(false);
     setSnackbar({ open: true, message: 'Chart saved!', severity: 'success' });
   }, [teethData, patientId]);
@@ -1392,6 +1452,7 @@ function DentalChart({ patientId, patient }) {
         onDirectApply={handleDirectConditionApply}
         onClearAll={handleClearAll}
         onStatusChange={handleStatusChange}
+        onSideToggle={handleSideToggle}
       />
 
       {/* Tooltip */}
