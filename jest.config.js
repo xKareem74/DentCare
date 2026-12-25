@@ -10,7 +10,6 @@ module.exports = {
     '^@contexts/(.*)$': '<rootDir>/src/contexts/$1',
     '^@hooks/(.*)$': '<rootDir>/src/hooks/$1',
     '^@types/(.*)$': '<rootDir>/src/types/$1',
-    '^@constants/(.*)$': '<rootDir>/src/constants/$1',
     '^@utils/(.*)$': '<rootDir>/src/utils/$1',
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
     '\\.(svg)$': '<rootDir>/src/__mocks__/svgMock.js'

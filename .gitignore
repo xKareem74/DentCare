@@ -54,3 +54,7 @@ certs/
 
 # Stray output from print-to-PDF during testing
 print.pdf
+
+# Personal tool settings, for this computer only
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

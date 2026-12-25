@@ -25,7 +25,6 @@
       "@contexts/*": ["src/contexts/*"],
       "@hooks/*": ["src/hooks/*"],
       "@types/*": ["src/types/*"],
-      "@constants/*": ["src/constants/*"],
       "@utils/*": ["src/utils/*"]
     },
     "types": ["node", "jest"]
