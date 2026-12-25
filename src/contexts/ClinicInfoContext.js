@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { getClinicInfoAsync, setClinicInfoAsync } from '../services/database';
 import { setCurrencySymbol, DEFAULT_CURRENCY_SYMBOL } from '../utils/currency';
+import { DEFAULT_HOURS } from '../utils/clinicHours';
 
 const defaultClinicInfo = {
   name: 'DentCare Clinic',
@@ -12,6 +13,7 @@ const defaultClinicInfo = {
   // international form a wa.me link needs.
   countryCode: '',
   currency: DEFAULT_CURRENCY_SYMBOL,
+  hours: DEFAULT_HOURS,
 };
 
 const ClinicInfoContext = createContext({

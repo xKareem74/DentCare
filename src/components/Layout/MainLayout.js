@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import { PageBarProvider } from './PageBar';
@@ -15,6 +15,12 @@ const IDLE_CHECK_INTERVAL = 30_000;
 
 function MainLayout({ children }) {
   const theme = useTheme();
+  // A new page starts at its top, not wherever the last one was scrolled to.
+  const { pathname } = useLocation();
+  const page = useRef(null);
+  useEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [pathname]);
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -142,6 +148,7 @@ function MainLayout({ children }) {
             onSearchClick={() => setCommandPaletteOpen(true)}
           />
           <Box
+            ref={page}
             sx={{
               flexGrow: 1,
               px: { xs: 2, sm: 4 },

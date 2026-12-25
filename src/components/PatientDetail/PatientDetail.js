@@ -28,7 +28,9 @@ import PageBar from '../Layout/PageBar';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import QuickActions from './QuickActions';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
-import PatientInfo from './PatientInfo';
+import PatientOverview from './PatientOverview';
+import FinishVisitDialog from '../Common/FinishVisitDialog';
+import AppointmentEditor from '../Appointments/AppointmentEditor';
 import DentalChart from './DentalChart';
 import TreatmentPlan from './TreatmentPlan';
 import Prescriptions from './Prescriptions';
@@ -154,7 +156,9 @@ function PatientDetail() {
   // Kept apart from `patient` on purpose: this is re-read whenever anything
   // changes, and handing the Overview form a new patient object while someone
   // is typing in it would throw their edit away.
-  const [summary, setSummary] = useState({ balance: 0, lastVisit: null, next: null });
+  const [summary, setSummary] = useState({ balance: 0, lastVisit: null, next: null, here: null });
+  const [finishing, setFinishing] = useState(null);
+  const [booking, setBooking] = useState(null);
   const loadSummary = useCallback(async () => {
     const [fresh, visits] = await Promise.all([
       getPatientByIdAsync(patientId),
@@ -172,6 +176,14 @@ function PatientDetail() {
       balance: Number(fresh?.outstanding_balance) || 0,
       lastVisit: fresh?.last_visit || null,
       next: next || null,
+      // In the clinic now, so the visit can be ended from here.
+      here:
+        (visits || []).find(
+          (v) =>
+            v.status === 'scheduled' &&
+            v.appointment_date === today &&
+            (v.checked_in_at || v.seated_at)
+        ) || null,
     });
   }, [patientId]);
 
@@ -261,6 +273,11 @@ function PatientDetail() {
           .filter(Boolean)
           .join(', ')}
       >
+        {summary.here && (
+          <Button variant="contained" onClick={() => setFinishing(summary.here)}>
+            Finish visit
+          </Button>
+        )}
         <QuickActions patient={patient} onActionComplete={handleQuickAction} />
         {canDeletePatient && (
           <Tooltip title="Archive patient">
@@ -336,7 +353,15 @@ function PatientDetail() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
       >
-        {tab === 'info' && <PatientInfo patient={patient} onUpdated={setPatient} />}
+        {tab === 'info' && (
+          <PatientOverview
+            patient={patient}
+            next={summary.next}
+            onUpdated={setPatient}
+            onOpenTab={setTab}
+            onBook={() => setBooking({ patient_id: patient.id })}
+          />
+        )}
         {tab === 'timeline' && <Timeline patientId={patient.id} />}
         {tab === 'chart' && <DentalChart patientId={patient.id} patient={patient} />}
         {tab === 'treatments' && (
@@ -357,6 +382,29 @@ function PatientDetail() {
         {tab === 'images' && <PatientImages patientId={patient.id} patientName={patientName} />}
         {tab === 'notes' && <PatientNotes patientId={patient.id} noteTrigger={noteTrigger} />}
       </motion.div>
+
+      <FinishVisitDialog
+        open={Boolean(finishing)}
+        appointment={finishing}
+        patientName={patientName}
+        onClose={() => setFinishing(null)}
+        onCompleted={() =>
+          setSnackbar({ open: true, message: 'Visit finished', severity: 'success' })
+        }
+      />
+
+      {booking && (
+        <AppointmentEditor
+          open
+          appointment={booking}
+          onClose={() => setBooking(null)}
+          onSave={() => {
+            setBooking(null);
+            loadSummary();
+            setSnackbar({ open: true, message: 'Appointment booked', severity: 'success' });
+          }}
+        />
+      )}
 
       {/* Delete Confirmation */}
       <ConfirmDialog

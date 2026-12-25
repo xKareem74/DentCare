@@ -42,17 +42,13 @@ import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
 import CloseIcon from '@mui/icons-material/Close';
 import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import { useNavigate } from 'react-router-dom';
-import {
-  COMMON_ALLERGIES,
-  COMMON_MEDICAL_ALERTS,
-  parseAlertList,
-} from '../Common/MedicalAlertBanner';
 import { colors, animations } from '../../theme';
 import { motion } from 'framer-motion';
 import { subDays, parseISO, isAfter, format } from 'date-fns';
 import PatientRows from './PatientRows';
+import NewPatientDialog from './NewPatientDialog';
+import AppointmentEditor from '../Appointments/AppointmentEditor';
 import {
-  addPatientAsync,
   getPatientsAsync,
   archivePatient,
   restorePatient,
@@ -62,7 +58,6 @@ import {
   updatePatient,
   addTreatmentPlan,
   addPrescription,
-  addAppointmentAsync,
   getProcedureTemplatesAsync,
 } from '../../services/database';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
@@ -73,46 +68,11 @@ import EmptyState from '../Common/EmptyState';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import PatientImportDialog from './PatientImportDialog';
 import PrescriptionEditor from '../PrescriptionEditor/PrescriptionEditor';
-import { validateRequired, validateEmail, validatePhone } from '../../utils/validation';
 import { useDataSync } from '../../hooks/useDataSync';
 import { currencySymbol, formatCurrency } from '../../utils/currency';
 import { matchesPatient } from '../../utils/patientSearch';
-import DateField from '../Common/DateField';
 import { documentName, patientFullName } from '../../utils/documentName';
 import PageBar from '../Layout/PageBar';
-
-// Generate time slots in 12-hour format
-const generateTimeSlots = () => {
-  const slots = [];
-  for (let hour = 6; hour <= 21; hour++) {
-    for (let min = 0; min < 60; min += 30) {
-      const h12 = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
-      const period = hour >= 12 ? 'PM' : 'AM';
-      const label = `${h12}:${min.toString().padStart(2, '0')} ${period}`;
-      const value = `${hour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
-      slots.push({ label, value });
-    }
-  }
-  return slots;
-};
-
-const timeSlots = generateTimeSlots();
-
-const initialForm = {
-  first_name: '',
-  last_name: '',
-  dob: '',
-  phone: '',
-  email: '',
-  address: '',
-  medical_history: '',
-  allergies: '',
-  medical_alerts: '',
-  last_visit: '',
-  // No `balance`. What a patient owes is derived from their charges, and the
-  // stored column it used to be written to has been removed.
-  tags: [],
-};
 
 const ITEMS_PER_PAGE_OPTIONS = [25, 50, 100];
 
@@ -136,16 +96,13 @@ function PatientList() {
   const [open, setOpen] = useState(false);
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState(initialForm);
-  const [errors, setErrors] = useState({});
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
-  const [duplicateDialog, setDuplicateDialog] = useState({ open: false, duplicates: [] });
 
   // Quick action states
   const [deleteDialog, setDeleteDialog] = useState({ open: false, patient: null });
   const [prescriptionDialog, setPrescriptionDialog] = useState({ open: false, patient: null });
-  const [appointmentDialog, setAppointmentDialog] = useState({ open: false, patient: null });
+  const [bookFor, setBookFor] = useState(null);
   const [procedureDialog, setProcedureDialog] = useState({ open: false, patient: null });
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -160,15 +117,8 @@ function PatientList() {
     cost: '',
     notes: '',
   });
-  const [appointmentForm, setAppointmentForm] = useState({
-    appointment_date: format(new Date(), 'yyyy-MM-dd'),
-    appointment_time: '16:00',
-    notes: '',
-  });
 
   // DOB input mode: 'dob' for date picker, 'age' for age input
-  const [dobInputMode, setDobInputMode] = useState('dob');
-  const [ageInput, setAgeInput] = useState('');
 
   const loadPatients = useCallback(async () => {
     setLoading(true);
@@ -256,29 +206,7 @@ function PatientList() {
     }
   };
 
-  const handleAddAppointment = (patient) => {
-    setAppointmentForm({
-      appointment_date: format(new Date(), 'yyyy-MM-dd'),
-      appointment_time: '16:00',
-      notes: '',
-    });
-    setAppointmentDialog({ open: true, patient });
-  };
-
-  const saveAppointment = async () => {
-    if (
-      appointmentDialog.patient &&
-      appointmentForm.appointment_date &&
-      appointmentForm.appointment_time
-    ) {
-      await addAppointmentAsync({
-        patient_id: appointmentDialog.patient.id,
-        ...appointmentForm,
-      });
-      setSnackbar({ open: true, message: 'Appointment booked successfully', severity: 'success' });
-      setAppointmentDialog({ open: false, patient: null });
-    }
-  };
+  const handleAddAppointment = (patient) => setBookFor({ patient_id: patient.id });
 
   const handlePrintSummary = (patient) => {
     const clinicName = clinicInfo.name || 'DentCare Clinic';
@@ -649,76 +577,6 @@ function PatientList() {
     });
   };
 
-  const validateForm = () => {
-    const newErrors = {};
-
-    const firstNameError = validateRequired(form.first_name, 'First name');
-    if (firstNameError) newErrors.first_name = firstNameError;
-
-    const lastNameError = validateRequired(form.last_name, 'Last name');
-    if (lastNameError) newErrors.last_name = lastNameError;
-
-    const emailError = validateEmail(form.email);
-    if (emailError) newErrors.email = emailError;
-
-    const phoneError = validatePhone(form.phone);
-    if (phoneError) newErrors.phone = phoneError;
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const savePatient = async () => {
-    try {
-      const id = await addPatientAsync(form);
-      setForm(initialForm);
-      setErrors({});
-      setOpen(false);
-      setDuplicateDialog({ open: false, duplicates: [] });
-      await loadPatients();
-      navigate(`/patients/${id}`);
-    } catch (e) {
-      console.error('Failed to add patient:', e);
-    }
-  };
-
-  const handleSubmit = async () => {
-    if (!validateForm()) return;
-
-    // Check for duplicates before saving
-    try {
-      const ipc = window.electronAPI?.database;
-      if (ipc) {
-        const dupes = await ipc.findDuplicatePatients(form.first_name, form.last_name, form.phone);
-        if (dupes && dupes.length > 0) {
-          setDuplicateDialog({ open: true, duplicates: dupes });
-          return;
-        }
-      }
-    } catch {
-      /* duplicate check unavailable — proceed to save */
-    }
-
-    try {
-      const id = await addPatientAsync(form);
-      setForm(initialForm);
-      setErrors({});
-      setOpen(false);
-      await loadPatients();
-      navigate(`/patients/${id}`);
-    } catch (error) {
-      console.error('Failed to add patient:', error);
-    }
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-    setForm(initialForm);
-    setErrors({});
-    setDobInputMode('dob');
-    setAgeInput('');
-  };
-
   return (
     <motion.div initial="hidden" animate="visible" variants={animations.container}>
       {/* Enhanced Header */}
@@ -1060,173 +918,15 @@ function PatientList() {
         </>
       )}
 
-      <Dialog open={open} onClose={handleClose} fullWidth maxWidth="sm">
-        <DialogTitle>Add Patient</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <Stack direction="row" spacing={2}>
-              <TextField
-                label="First Name"
-                value={form.first_name}
-                onChange={(event) => setForm({ ...form, first_name: event.target.value })}
-                error={!!errors.first_name}
-                helperText={errors.first_name}
-                required
-                fullWidth
-              />
-              <TextField
-                label="Last Name"
-                value={form.last_name}
-                onChange={(event) => setForm({ ...form, last_name: event.target.value })}
-                error={!!errors.last_name}
-                helperText={errors.last_name}
-                required
-                fullWidth
-              />
-            </Stack>
-            <Stack direction="row" spacing={2} alignItems="flex-start">
-              <TextField
-                label={dobInputMode === 'age' ? 'Age (years)' : 'Date of Birth'}
-                type={dobInputMode === 'age' ? 'number' : 'date'}
-                InputLabelProps={{ shrink: true }}
-                value={dobInputMode === 'age' ? ageInput : form.dob}
-                onChange={(event) => {
-                  if (dobInputMode === 'age') {
-                    const age = parseInt(event.target.value, 10);
-                    setAgeInput(event.target.value);
-                    if (!isNaN(age) && age > 0 && age < 150) {
-                      // Calculate approximate DOB from age
-                      const today = new Date();
-                      const birthYear = today.getFullYear() - age;
-                      const dob = `${birthYear}-01-01`; // Default to Jan 1
-                      setForm({ ...form, dob });
-                    }
-                  } else {
-                    setForm({ ...form, dob: event.target.value });
-                  }
-                }}
-                inputProps={dobInputMode === 'age' ? { min: 0, max: 150 } : {}}
-                helperText={dobInputMode === 'age' ? 'Approximate DOB will be calculated' : ''}
-                fullWidth
-              />
-              <Button
-                size="small"
-                variant="outlined"
-                onClick={() => {
-                  if (dobInputMode === 'dob') {
-                    setDobInputMode('age');
-                    // Calculate age from existing DOB
-                    if (form.dob) {
-                      const birthDate = new Date(form.dob);
-                      const today = new Date();
-                      const age = today.getFullYear() - birthDate.getFullYear();
-                      setAgeInput(String(age));
-                    }
-                  } else {
-                    setDobInputMode('dob');
-                  }
-                }}
-                sx={{ minWidth: 80, mt: 1 }}
-              >
-                {dobInputMode === 'age' ? 'DOB' : 'Age'}
-              </Button>
-            </Stack>
-            <Stack direction="row" spacing={2}>
-              <TextField
-                label="Phone"
-                value={form.phone}
-                onChange={(event) => setForm({ ...form, phone: event.target.value })}
-                error={!!errors.phone}
-                helperText={errors.phone}
-                fullWidth
-              />
-              <TextField
-                label="Email"
-                value={form.email}
-                onChange={(event) => setForm({ ...form, email: event.target.value })}
-                error={!!errors.email}
-                helperText={errors.email}
-                fullWidth
-              />
-            </Stack>
-            <TextField
-              label="Address"
-              value={form.address}
-              onChange={(event) => setForm({ ...form, address: event.target.value })}
-              fullWidth
-            />
-            <Autocomplete
-              multiple
-              freeSolo
-              options={COMMON_ALLERGIES}
-              value={parseAlertList(form.allergies)}
-              onChange={(event, value) => setForm({ ...form, allergies: value.join(', ') })}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Allergies"
-                  placeholder="Penicillin, latex..."
-                  helperText="Shown as a red alert on the patient record and when prescribing"
-                />
-              )}
-            />
-            <Autocomplete
-              multiple
-              freeSolo
-              options={COMMON_MEDICAL_ALERTS}
-              value={parseAlertList(form.medical_alerts)}
-              onChange={(event, value) => setForm({ ...form, medical_alerts: value.join(', ') })}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Medical Alerts"
-                  placeholder="Anticoagulants, pregnancy..."
-                />
-              )}
-            />
-            <TextField
-              label="Medical History"
-              value={form.medical_history}
-              onChange={(event) => setForm({ ...form, medical_history: event.target.value })}
-              multiline
-              minRows={2}
-              fullWidth
-            />
-            <Autocomplete
-              multiple
-              freeSolo
-              options={patientTags}
-              value={form.tags || []}
-              onChange={(event, newValue) => setForm({ ...form, tags: newValue })}
-              renderTags={(value, getTagProps) =>
-                value.map((option, index) => (
-                  <Chip
-                    key={option}
-                    label={option}
-                    size="small"
-                    {...getTagProps({ index })}
-                    sx={{ bgcolor: 'primary.softBorder', color: 'primary.dark' }}
-                  />
-                ))
-              }
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Tags"
-                  placeholder="Add tags..."
-                  helperText="Select from list or type custom tags"
-                />
-              )}
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ pr: 3, pb: 2 }}>
-          <Button onClick={handleClose}>Cancel</Button>
-          <Button variant="contained" onClick={handleSubmit}>
-            Save
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <NewPatientDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        onSaved={(id, { book }) => {
+          setOpen(false);
+          if (book) navigate('/appointments', { state: { bookFollowUpFor: id } });
+          else navigate(`/patients/${id}`);
+        }}
+      />
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
@@ -1311,17 +1011,6 @@ function PatientList() {
         message={`Archive ${selectedIds.size} patients? They will be removed from your patient list, but all of their records are kept and can be restored from the Archived filter.`}
         confirmText="Archive All"
         variant="danger"
-      />
-
-      {/* Duplicate Patient Warning */}
-      <ConfirmDialog
-        open={duplicateDialog.open}
-        onClose={() => setDuplicateDialog({ open: false, duplicates: [] })}
-        onConfirm={savePatient}
-        title="Possible Duplicate Patient"
-        message={`A patient with a similar name or phone number already exists:\n${duplicateDialog.duplicates.map((p) => `• ${p.first_name} ${p.last_name} (${p.phone || 'no phone'})`).join('\n')}\n\nSave anyway?`}
-        confirmText="Save Anyway"
-        variant="warning"
       />
 
       {/* Add Procedure Dialog */}
@@ -1421,70 +1110,17 @@ function PatientList() {
         patient={prescriptionDialog.patient}
       />
 
-      {/* Add Appointment Dialog */}
-      <Dialog
-        open={appointmentDialog.open}
-        onClose={() => setAppointmentDialog({ open: false, patient: null })}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>
-          Book Appointment{' '}
-          {appointmentDialog.patient &&
-            `- ${appointmentDialog.patient.first_name} ${appointmentDialog.patient.last_name}`}
-        </DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <DateField
-              label="Date"
-              value={appointmentForm.appointment_date}
-              onChange={(e) =>
-                setAppointmentForm({ ...appointmentForm, appointment_date: e.target.value })
-              }
-              InputLabelProps={{ shrink: true }}
-              fullWidth
-              size="small"
-            />
-            <TextField
-              label="Time"
-              select
-              value={appointmentForm.appointment_time}
-              onChange={(e) =>
-                setAppointmentForm({ ...appointmentForm, appointment_time: e.target.value })
-              }
-              fullWidth
-              size="small"
-            >
-              {timeSlots.map((slot) => (
-                <MenuItem key={slot.value} value={slot.value}>
-                  {slot.label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              label="Notes"
-              value={appointmentForm.notes}
-              onChange={(e) => setAppointmentForm({ ...appointmentForm, notes: e.target.value })}
-              multiline
-              rows={2}
-              fullWidth
-              size="small"
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setAppointmentDialog({ open: false, patient: null })}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            onClick={saveAppointment}
-            disabled={!appointmentForm.appointment_date || !appointmentForm.appointment_time}
-          >
-            Book Appointment
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {bookFor && (
+        <AppointmentEditor
+          open
+          appointment={bookFor}
+          onClose={() => setBookFor(null)}
+          onSave={() => {
+            setBookFor(null);
+            setSnackbar({ open: true, message: 'Appointment booked', severity: 'success' });
+          }}
+        />
+      )}
 
       {/* Snackbar */}
       <Snackbar

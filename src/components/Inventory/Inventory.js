@@ -426,7 +426,7 @@ function Inventory() {
         confirmText="Delete"
         confirmColor="error"
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteDialog({ open: false, item: null })}
+        onClose={() => setDeleteDialog({ open: false, item: null })}
       />
     </motion.div>
   );

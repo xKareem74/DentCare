@@ -94,7 +94,7 @@ function AppointmentActions({
     };
   } else if (scheduled && onStatusChange) {
     primary = {
-      label: 'Complete',
+      label: 'Finish visit',
       icon: <CheckCircleIcon sx={{ fontSize: dense ? 14 : 16 }} />,
       onClick: stop((e) => onStatusChange(apt, 'completed', e)),
     };
@@ -130,10 +130,10 @@ function AppointmentActions({
       onClick: fromMenu((e) => onToggleConfirmed(apt, e)),
     });
   }
-  if (scheduled && onStatusChange && primary?.label !== 'Complete') {
+  if (scheduled && onStatusChange && primary?.label !== 'Finish visit') {
     items.push({
       key: 'complete',
-      label: 'Mark completed',
+      label: 'Finish visit',
       icon: <CheckCircleIcon fontSize="small" />,
       onClick: fromMenu((e) => onStatusChange(apt, 'completed', e)),
     });

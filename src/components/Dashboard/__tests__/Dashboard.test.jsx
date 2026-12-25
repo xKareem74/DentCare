@@ -7,6 +7,9 @@ import Dashboard from '../Dashboard';
 import * as db from '../../../services/database';
 
 jest.mock('../../../services/database');
+jest.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: () => true }),
+}));
 jest.mock('../../../hooks/useDataSync', () => ({ useDataSync: jest.fn() }));
 jest.mock('../SetupChecklist', () => () => null);
 jest.mock('../../WaitingRoom/WaitingRoom', () => () => null);

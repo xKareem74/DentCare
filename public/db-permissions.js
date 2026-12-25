@@ -117,6 +117,10 @@ const DB_METHODS = {
   // desk marks people in, so any signed-in user may.
   getWaitingRoom: R,
   setAppointmentArrival: W,
+  // Ending a visit. The first refuses any charge or payment; the second is the
+  // one that takes money, so it carries the billing permission.
+  finishVisit: W,
+  finishVisitWithBilling: permW('manage_billing'),
   // Recall: seeing who has drifted away, and turning that into reminders, is
   // front-desk work like any other reminder.
   getPatientsDueForRecall: R,

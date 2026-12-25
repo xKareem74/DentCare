@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { parseAlertList } from '../Common/MedicalAlertBanner';
 import EmptyState from '../Common/EmptyState';
-import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
+import FinishVisitDialog from '../Common/FinishVisitDialog';
 import { getWaitingRoomAsync, setAppointmentArrivalAsync } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
 import AppointmentActions from '../Appointments/AppointmentActions';
@@ -356,7 +356,7 @@ function WaitingRoom({
           </Stack>
         )}
 
-        <CompleteAppointmentDialog
+        <FinishVisitDialog
           open={Boolean(completeTarget)}
           appointment={completeTarget}
           patientName={

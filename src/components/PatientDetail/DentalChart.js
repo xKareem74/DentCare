@@ -685,7 +685,7 @@ function DentalChart({ patientId, patient }) {
   // Seeded from the patient's age so a child's chart opens on their own teeth,
   // and switchable, because age is a guess and the mouth in the chair is not.
   const [dentition, setDentition] = useState(() =>
-    dentitionForAge(ageFromDateOfBirth(patient?.date_of_birth))
+    dentitionForAge(ageFromDateOfBirth(patient?.dob))
   );
   const [teethData, setTeethData] = useState({});
   const [selectedTooth, setSelectedTooth] = useState(null);

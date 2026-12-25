@@ -3,6 +3,7 @@ import { clickable } from '../../utils/clickable';
 import { downloadCsv } from '../../utils/csv';
 import { useStatusStyles } from '../../theme/statusTokens';
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -10,11 +11,15 @@ import {
   Chip,
   FormControl,
   Grid,
+  IconButton,
   InputLabel,
   MenuItem,
   Paper,
   Select,
+  Snackbar,
   Stack,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -25,8 +30,8 @@ import HowToRegIcon from '@mui/icons-material/HowToReg';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
-import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
-import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import { format, parseISO, isToday, startOfWeek, addDays } from 'date-fns';
@@ -41,6 +46,7 @@ import {
   setAppointmentArrivalAsync,
   getProcedureTemplatesAsync,
   getProvidersAsync,
+  getWaitlistAsync,
   getWaitlistCountAsync,
 } from '../../services/database';
 import { getColorByProcedureCode, registerProcedureColors } from '../../data/procedures';
@@ -50,11 +56,16 @@ import RemindDialog from './RemindDialog';
 import AppointmentActions from './AppointmentActions';
 import MedicalAlertChip from '../Common/MedicalAlertChip';
 import ProviderChip from './ProviderChip';
-import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
+import FinishVisitDialog from '../Common/FinishVisitDialog';
 import WaitlistDialog from './WaitlistDialog';
-import DateRangeIcon from '@mui/icons-material/DateRange';
 import CalendarView from './CalendarView';
 import WeekView from './WeekView';
+import DayView from './DayView';
+import DaySide from './DaySide';
+import AppointmentPopover from './AppointmentPopover';
+import ConfirmDialog from '../Common/ConfirmDialog';
+import { useDataSync } from '../../hooks/useDataSync';
+import { getClinicHours, isClosedOn, timeLabel } from '../../utils/clinicHours';
 import DateField from '../Common/DateField';
 import PatientAvatar from '../Common/PatientAvatar';
 import PageBar from '../Layout/PageBar';
@@ -94,6 +105,13 @@ const getTimeParts = (time24) => {
   return { hour: hour12.toString(), minute: (minutes || 0).toString().padStart(2, '0'), period };
 };
 
+const VIEWS = [
+  ['day', 'Day'],
+  ['week', 'Week'],
+  ['calendar', 'Month'],
+  ['agenda', 'List'],
+];
+
 function Appointments() {
   // One shared definition — see src/theme/statusTokens.js.
   const getStatusColor = useStatusStyles().appointment;
@@ -106,17 +124,17 @@ function Appointments() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [open, setOpen] = useState(false);
   const [editingAppointment, setEditingAppointment] = useState(null);
-  // The agenda is where the day is actually read: who is coming, in order. It
-  // also fits a narrow window, which the month grid and the seven-column week
-  // do not.
-  // The calendar grid is a planning tool you switch to, not the thing you want
-  // in front of you when you open the screen.
-  const [view, setView] = useState('agenda');
+  // The day, with a column per dentist: who is where, and what is free. A phone
+  // is too narrow for columns, so it opens on the list instead.
+  const [view, setView] = useState(() => (window.innerWidth < 600 ? 'agenda' : 'day'));
+  const [popover, setPopover] = useState(null);
+  const [moved, setMoved] = useState(null);
+  const [clash, setClash] = useState(null);
   const [agendaFilter, setAgendaFilter] = useState('today');
 
   // Get clinic info from context
   const { clinicInfo } = useClinicInfoContext();
-  const doctorName = clinicInfo.doctorName || '';
+  const hours = getClinicHours(clinicInfo);
 
   const [patients, setPatients] = useState([]);
   const [patientsMap, setPatientsMap] = useState({});
@@ -125,7 +143,7 @@ function Appointments() {
   // 'all', or a provider id. Kept out of loadData's dependencies: filtering a
   // list already in memory should not re-query the database.
   const [providerFilter, setProviderFilter] = useState('all');
-  const [waitlistCount, setWaitlistCount] = useState(0);
+  const [waiting, setWaiting] = useState([]);
   const [completeTarget, setCompleteTarget] = useState(null);
   // null = closed. { offeredSlot } when a cancellation just freed time.
   const [waitlistView, setWaitlistView] = useState(null);
@@ -138,7 +156,7 @@ function Appointments() {
         getProcedureTemplatesAsync(),
         getProvidersAsync(),
       ]);
-      setWaitlistCount(await getWaitlistCountAsync());
+      setWaiting(await getWaitlistAsync('waiting'));
       setPatients(patientsData);
       setProviders((providerList || []).filter((p) => p.is_active !== 0));
       registerProcedureColors(procTemplates);
@@ -152,7 +170,7 @@ function Appointments() {
       const all = await getAppointmentsAsync();
       setAllAppointments(all);
 
-      if (view === 'calendar') {
+      if (view === 'calendar' || view === 'day') {
         const dayAppointments = await getAppointmentsAsync(selectedDate);
         setAppointments(dayAppointments);
       } else if (view === 'week') {
@@ -179,6 +197,7 @@ function Appointments() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+  useDataSync(loadData);
 
   // The dashboard has no appointment editor of its own, so its Edit and Book
   // Follow-Up send the appointment here instead. Cleared straight away, or the
@@ -302,6 +321,7 @@ function Appointments() {
   };
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const currentWeekStart = startOfWeek(parseISO(selectedDate), { weekStartsOn: 0 });
 
   // Unassigned bookings stay visible under 'All', but belong to no one
   // specific, so picking a provider hides them.
@@ -315,6 +335,14 @@ function Appointments() {
       ? appointments.filter((apt) => apt.appointment_date >= todayStr)
       : appointments
   ).filter(matchesProvider);
+
+  const bookedCount = filteredAppointments.filter(
+    (a) =>
+      a.status !== 'cancelled' &&
+      (view !== 'week' ||
+        (a.appointment_date >= format(currentWeekStart, 'yyyy-MM-dd') &&
+          a.appointment_date <= format(addDays(currentWeekStart, 6), 'yyyy-MM-dd')))
+  ).length;
 
   const handleExportCSV = () => {
     const headers = [
@@ -343,9 +371,6 @@ function Appointments() {
     downloadCsv(`appointments_${format(new Date(), 'yyyy-MM-dd')}.csv`, headers, rows);
   };
 
-  // Week view state
-  const currentWeekStart = startOfWeek(parseISO(selectedDate), { weekStartsOn: 0 });
-
   const weekAppointments = React.useMemo(() => {
     if (view !== 'week') return [];
     const weekEnd = addDays(currentWeekStart, 6);
@@ -359,15 +384,54 @@ function Appointments() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, allAppointments, selectedDate, matchesProvider]);
 
-  const handleWeekChange = (newWeekStart) => {
-    setSelectedDate(format(newWeekStart, 'yyyy-MM-dd'));
+  const step = (by) =>
+    setSelectedDate(
+      format(addDays(parseISO(selectedDate), by * (view === 'week' ? 7 : 1)), 'yyyy-MM-dd')
+    );
+
+  const shownProviders =
+    providerFilter === 'all'
+      ? providers
+      : providers.filter((p) => String(p.id) === String(providerFilter));
+
+  // Pressing an empty time opens the form already carrying it.
+  const bookAt = (slot) => {
+    setEditingAppointment({ appointment_date: selectedDate, ...slot });
+    setOpen(true);
   };
 
-  const viewButtons = [
-    { key: 'calendar', label: 'Calendar', icon: <CalendarMonthIcon sx={{ fontSize: 18 }} /> },
-    { key: 'week', label: 'Week', icon: <DateRangeIcon sx={{ fontSize: 18 }} /> },
-    { key: 'agenda', label: 'Agenda', icon: <ViewAgendaIcon sx={{ fontSize: 18 }} /> },
-  ];
+  const describeMove = (change) =>
+    `${timeLabel(change.appointment_time)}${change.provider_name ? ` with ${change.provider_name}` : ''}`;
+
+  const saveMove = async (apt, change, { allowOverlap = false, undo = false } = {}) => {
+    // Shown where it was dropped straight away, and put back if it is refused.
+    setAppointments((prev) => prev.map((a) => (a.id === apt.id ? { ...a, ...change } : a)));
+    try {
+      await updateAppointmentAsync(apt.id, {
+        appointment_time: change.appointment_time,
+        provider_id: change.provider_id ?? null,
+        allow_overlap: allowOverlap || undefined,
+      });
+      setMoved(
+        undo
+          ? null
+          : {
+              text: `${apt.patient_name} moved to ${describeMove(change)}`,
+              apt: { ...apt, ...change },
+              back: {
+                appointment_time: apt.appointment_time,
+                provider_id: apt.provider_id,
+                provider_name: apt.provider_name,
+              },
+            }
+      );
+    } catch (e) {
+      if (/conflict/i.test(e?.message || '') && !allowOverlap) setClash({ apt, change });
+      else setMoved({ text: 'Could not move the booking. It is where it was.', failed: true });
+    }
+    loadData();
+  };
+  const moveAppointment = (apt, change) => saveMove(apt, change);
 
   // One definition of the appointment actions, shared with the day list and the
   // dashboard — see AppointmentActions for why. The dense variant drops the
@@ -392,65 +456,85 @@ function Appointments() {
   return (
     <motion.div initial="hidden" animate="visible" variants={animations.container}>
       {/* Enhanced Header */}
-      <PageBar title="Appointments" subtitle={doctorName}>
+      <PageBar
+        title={
+          view === 'day'
+            ? format(parseISO(selectedDate), 'EEEE d MMMM')
+            : view === 'week'
+              ? `${format(currentWeekStart, 'd MMM')} to ${format(addDays(currentWeekStart, 6), 'd MMM yyyy')}`
+              : 'Appointments'
+        }
+        subtitle={`${bookedCount} booked`}
+      >
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen(true)}>
           New appointment
         </Button>
       </PageBar>
 
-      {/* View Toggle */}
       <Stack
         direction="row"
-        spacing={1.5}
-        sx={{ mb: 3 }}
+        sx={{ mb: 2.5, gap: 1.5 }}
         flexWrap="wrap"
         useFlexGap
         alignItems="center"
       >
-        <Paper
-          elevation={0}
-          sx={{
-            display: 'inline-flex',
-            p: 0.5,
-            borderRadius: 2,
-            bgcolor: 'action.hover',
-            border: '1px solid',
-            borderColor: 'divider',
-          }}
-        >
-          {viewButtons.map((btn) => (
+        {(view === 'day' || view === 'week') && (
+          <>
+            <Stack direction="row" spacing={0.5}>
+              <IconButton
+                aria-label={view === 'day' ? 'Previous day' : 'Previous week'}
+                onClick={() => step(-1)}
+              >
+                <ChevronLeftIcon />
+              </IconButton>
+              <IconButton
+                aria-label={view === 'day' ? 'Next day' : 'Next week'}
+                onClick={() => step(1)}
+              >
+                <ChevronRightIcon />
+              </IconButton>
+            </Stack>
             <Button
-              key={btn.key}
-              size="small"
-              startIcon={btn.icon}
-              onClick={() => setView(btn.key)}
-              sx={{
-                px: 2,
-                py: 0.75,
-                borderRadius: 1.5,
-                fontWeight: 600,
-                fontSize: 13,
-                color: view === btn.key ? 'primary.onSoft' : 'text.secondary',
-                bgcolor: view === btn.key ? 'primary.soft' : 'transparent',
-                '&:hover': {
-                  bgcolor: view === btn.key ? 'primary.soft' : 'divider',
-                },
-              }}
+              variant="outlined"
+              onClick={() => setSelectedDate(todayStr)}
+              disabled={selectedDate === todayStr}
             >
-              {btn.label}
+              Today
             </Button>
+            <DateField
+              label="Go to"
+              value={selectedDate}
+              onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+              size="small"
+              fullWidth={false}
+              sx={{ width: 165 }}
+            />
+          </>
+        )}
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={view}
+          onChange={(_, next) => next && setView(next)}
+          aria-label="View"
+          sx={{ bgcolor: 'background.paper' }}
+        >
+          {VIEWS.map(([key, label]) => (
+            <ToggleButton key={key} value={key} sx={{ px: 2 }}>
+              {label}
+            </ToggleButton>
           ))}
-        </Paper>
+        </ToggleButtonGroup>
 
-        {providers.length > 0 && (
-          <FormControl size="small" sx={{ minWidth: 170 }}>
-            <InputLabel>Provider</InputLabel>
+        {providers.length > 1 && (
+          <FormControl size="small" sx={{ minWidth: 160 }}>
+            <InputLabel>Dentist</InputLabel>
             <Select
               value={providerFilter}
-              label="Provider"
+              label="Dentist"
               onChange={(e) => setProviderFilter(e.target.value)}
             >
-              <MenuItem value="all">All providers</MenuItem>
+              <MenuItem value="all">All dentists</MenuItem>
               {/* The way to find bookings nobody is down for, which is how a
                   clinic tidies up the ones made before providers existed. */}
               <MenuItem value="">
@@ -458,46 +542,64 @@ function Appointments() {
               </MenuItem>
               {providers.map((provider) => (
                 <MenuItem key={provider.id} value={provider.id}>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <Box
-                      sx={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        bgcolor: provider.color || 'primary.main',
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span>{provider.name}</span>
-                  </Stack>
+                  {provider.name}
                 </MenuItem>
               ))}
             </Select>
           </FormControl>
         )}
 
-        <Chip
-          label={`${filteredAppointments.length} appointments`}
-          size="small"
-          sx={{ ml: 'auto', fontWeight: 500 }}
-        />
-        <Button
-          size="small"
-          variant="outlined"
-          startIcon={<PlaylistAddIcon />}
-          onClick={() => setWaitlistView({ offeredSlot: null })}
-        >
-          Waitlist{waitlistCount > 0 ? ` (${waitlistCount})` : ''}
-        </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          startIcon={<FileDownloadIcon />}
-          onClick={handleExportCSV}
-        >
-          Export CSV
-        </Button>
+        <Box sx={{ flex: 1 }} />
+        {view !== 'day' && (
+          <Button
+            variant="outlined"
+            startIcon={<PlaylistAddIcon />}
+            onClick={() => setWaitlistView({ offeredSlot: null })}
+          >
+            Waiting list{waiting.length > 0 ? ` (${waiting.length})` : ''}
+          </Button>
+        )}
+        <Tooltip title="Save this list as a spreadsheet">
+          <IconButton aria-label="Export CSV" onClick={handleExportCSV}>
+            <FileDownloadIcon />
+          </IconButton>
+        </Tooltip>
       </Stack>
+
+      {view === 'day' && isClosedOn(hours, selectedDate) && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          The clinic is closed on {format(parseISO(selectedDate), 'EEEE')}s. You can still book if
+          you need to.
+        </Alert>
+      )}
+
+      {view === 'day' && (
+        <Stack direction={{ xs: 'column', lg: 'row' }} spacing={3} alignItems="flex-start">
+          <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+            <DayView
+              date={selectedDate}
+              appointments={filteredAppointments}
+              providers={shownProviders}
+              hours={hours}
+              onBook={bookAt}
+              onSelect={(apt, anchor) => setPopover({ apt, anchor })}
+              onMove={moveAppointment}
+            />
+          </Box>
+          <DaySide
+            waiting={waiting}
+            providers={shownProviders}
+            appointments={filteredAppointments}
+            hours={hours}
+            closed={isClosedOn(hours, selectedDate) || selectedDate < todayStr}
+            from={
+              selectedDate === todayStr ? new Date().getHours() * 60 + new Date().getMinutes() : 0
+            }
+            onOpenWaitlist={() => setWaitlistView({ offeredSlot: null })}
+            onBook={bookAt}
+          />
+        </Stack>
+      )}
 
       {/* Calendar View */}
       {view === 'calendar' && (
@@ -752,21 +854,18 @@ function Appointments() {
         </Grid>
       )}
 
-      {/* Week View */}
       {view === 'week' && (
-        <Card sx={{ borderRadius: 3 }}>
-          <CardContent sx={{ p: 2 }}>
-            <WeekView
-              currentWeekStart={currentWeekStart}
-              appointments={weekAppointments}
-              patientsMap={patientsMap}
-              selectedDate={selectedDate}
-              onDateSelect={(date) => setSelectedDate(date)}
-              onWeekChange={handleWeekChange}
-              onEditAppointment={handleEdit}
-            />
-          </CardContent>
-        </Card>
+        <WeekView
+          currentWeekStart={currentWeekStart}
+          appointments={weekAppointments}
+          hours={hours}
+          onDateSelect={(date) => {
+            setSelectedDate(date);
+            setView('day');
+          }}
+          onBook={bookAt}
+          onSelect={(apt, anchor) => setPopover({ apt, anchor })}
+        />
       )}
 
       {/* Agenda View */}
@@ -819,9 +918,9 @@ function Appointments() {
                 p: 2,
                 mb: 2,
                 borderRadius: 3,
-                bgcolor: agendaFilter === 'today' ? '#EEECFB' : 'action.hover',
+                bgcolor: agendaFilter === 'today' ? 'primary.soft' : 'action.hover',
                 border: '1px solid',
-                borderColor: agendaFilter === 'today' ? '#bae6fd' : 'divider',
+                borderColor: agendaFilter === 'today' ? 'primary.softBorder' : 'divider',
               }}
             >
               <Typography variant="h6" fontWeight={700}>
@@ -1069,14 +1168,14 @@ function Appointments() {
         open={Boolean(waitlistView)}
         onClose={() => {
           setWaitlistView(null);
-          getWaitlistCountAsync().then(setWaitlistCount);
+          getWaitlistAsync('waiting').then(setWaiting);
         }}
         patients={patients}
         offeredSlot={waitlistView?.offeredSlot}
         onBook={handleBookFromWaitlist}
       />
 
-      <CompleteAppointmentDialog
+      <FinishVisitDialog
         open={Boolean(completeTarget)}
         appointment={completeTarget}
         patientName={
@@ -1089,6 +1188,58 @@ function Appointments() {
         onClose={() => setCompleteTarget(null)}
         onCompleted={loadData}
       />
+
+      <AppointmentPopover
+        target={popover}
+        patient={popover ? patientsMap[popover.apt.patient_id] : null}
+        onClose={() => setPopover(null)}
+        onCheckIn={handleCheckIn}
+        onStatusChange={handleQuickStatusChange}
+        onEdit={handleEdit}
+        onBookFollowUp={handleBookFollowUp}
+        onRemind={(a, p) => setRemindTarget({ appointment: a, patient: p })}
+        onToggleConfirmed={handleToggleConfirmed}
+      />
+
+      <ConfirmDialog
+        open={Boolean(clash)}
+        title="That time is taken"
+        message={
+          clash
+            ? `Someone is already booked at ${describeMove(clash.change)}. Put ${clash.apt.patient_name} there as well?`
+            : ''
+        }
+        cancelText="Leave it"
+        confirmText="Book both"
+        onClose={() => setClash(null)}
+        onConfirm={() => {
+          saveMove(clash.apt, clash.change, { allowOverlap: true });
+          setClash(null);
+        }}
+      />
+
+      <Snackbar
+        open={Boolean(moved)}
+        autoHideDuration={8000}
+        onClose={(_, reason) => reason !== 'clickaway' && setMoved(null)}
+      >
+        <Alert
+          severity={moved?.failed ? 'error' : 'success'}
+          action={
+            moved?.back && (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => saveMove(moved.apt, moved.back, { allowOverlap: true, undo: true })}
+              >
+                Undo
+              </Button>
+            )
+          }
+        >
+          {moved?.text}
+        </Alert>
+      </Snackbar>
 
       <RemindDialog
         open={Boolean(remindTarget)}

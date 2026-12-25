@@ -332,7 +332,7 @@ function LabDirectory({ open, onClose, onLabsChange }) {
         confirmText="Delete"
         confirmColor="error"
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteDialog({ open: false, lab: null })}
+        onClose={() => setDeleteDialog({ open: false, lab: null })}
       />
 
       {/* Each lab quotes its own prices — two labs charge differently for the

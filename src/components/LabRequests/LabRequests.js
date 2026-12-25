@@ -521,7 +521,7 @@ function LabRequests() {
         confirmText="Delete"
         confirmColor="error"
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteDialog({ open: false, request: null })}
+        onClose={() => setDeleteDialog({ open: false, request: null })}
       />
     </motion.div>
   );

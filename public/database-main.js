@@ -2980,6 +2980,158 @@ function updateAppointment(id, updates) {
   })();
 }
 
+/**
+ * End a visit in one go: the work done, what it cost, what was paid, and the
+ * next booking.
+ *
+ * All of it or none of it. Done as separate saves, a refused booking at the
+ * end would leave a visit finished and charged while the screen said it had
+ * failed, and pressing the button again would charge the patient twice.
+ *
+ * @param {number} appointmentId
+ * @param {object} visit
+ *   steps    [{ id, teeth }]  plan steps worked on; teeth only when a step
+ *                             covers several and some were done today
+ *   charges  [{ description, amount, treatment_plan_id }]
+ *   payment  { amount, method }
+ *   next     an appointment to book for the same patient
+ */
+function saveFinishedVisit(appointmentId, visit = {}) {
+  const id = toNumber(appointmentId);
+  return db.transaction(() => {
+    const apt = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+    if (!apt) throw new Error('This appointment no longer exists.');
+    // Two devices, or a second press. The first one already saved the charges.
+    if (apt.status === 'completed') throw new Error('This visit is already finished.');
+    if (apt.status === 'cancelled') throw new Error('This appointment was cancelled.');
+
+    const patientId = apt.patient_id;
+    const today = localDateStr();
+
+    const teethOf = (value) =>
+      String(value || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+
+    (visit.steps || []).forEach((step) => {
+      const row = db
+        .prepare('SELECT * FROM treatment_plans WHERE id = ? AND patient_id = ?')
+        .get(toNumber(step.id), patientId);
+      if (!row) throw new Error('A treatment on this list no longer exists.');
+      const all = teethOf(row.teeth);
+      const done = teethOf(step.teeth);
+      let teethStatus = {};
+      try {
+        teethStatus = JSON.parse(row.teeth_status || '{}') || {};
+      } catch {
+        teethStatus = {};
+      }
+      (done.length > 0 ? done : all).forEach((tooth) => {
+        if (all.includes(tooth)) teethStatus[tooth] = 'completed';
+      });
+      updateTreatmentPlan(row.id, {
+        status: all.every((t) => teethStatus[t] === 'completed') ? 'completed' : 'in_progress',
+        date_performed: row.date_performed || apt.appointment_date,
+        ...(all.length > 1 ? { teeth_status: JSON.stringify(teethStatus) } : {}),
+      });
+    });
+
+    const chargeIds = (visit.charges || [])
+      .filter((charge) => Number(charge.amount) > 0)
+      .map((charge) =>
+        addBillingItem(patientId, {
+          description: charge.description,
+          amount: round2(charge.amount),
+          treatment_plan_id: charge.treatment_plan_id ? toNumber(charge.treatment_plan_id) : null,
+          insurance_portion: round2(charge.insurance_portion || 0),
+          insurer_id: charge.insurer_id ? toNumber(charge.insurer_id) : null,
+          service_date: apt.appointment_date,
+        })
+      );
+
+    const paid = takeVisitPayment(patientId, chargeIds, visit.payment, today);
+
+    db.prepare("UPDATE appointments SET status = 'completed' WHERE id = ?").run(id);
+    // Finishing an older visit late must not move the last visit backwards.
+    db.prepare(
+      `UPDATE patients SET last_visit = ?
+       WHERE id = ? AND COALESCE(NULLIF(last_visit, ''), '0') < ?`
+    ).run(apt.appointment_date, patientId, apt.appointment_date);
+
+    const nextId = visit.next
+      ? insertAppointmentChecked({ ...visit.next, patient_id: patientId, status: 'scheduled' })
+      : null;
+
+    return { chargeIds, paid, nextId };
+  })();
+}
+
+/**
+ * Put one payment against today's charges first, then the oldest unpaid bill.
+ *
+ * A bill on an instalment plan is left out: money for that is taken against an
+ * instalment, or the plan would go on asking for something already paid.
+ */
+function takeVisitPayment(patientId, chargeIds, payment, today) {
+  const wanted = round2(payment?.amount);
+  if (!(wanted > 0)) return 0;
+
+  const onPlan = new Set(
+    db
+      .prepare(
+        "SELECT billing_id FROM payment_plans WHERE patient_id = ? AND billing_id IS NOT NULL AND COALESCE(status, 'active') = 'active'"
+      )
+      .all(patientId)
+      .map((r) => r.billing_id)
+  );
+  const isToday = new Set(chargeIds.map(Number));
+  const bills = getBillingItems(patientId)
+    .filter((b) => !onPlan.has(b.id) && outstanding(b) > 0)
+    .sort(
+      (a, b) =>
+        Number(isToday.has(b.id)) - Number(isToday.has(a.id)) ||
+        String(a.service_date || '').localeCompare(String(b.service_date || '')) ||
+        a.id - b.id
+    );
+
+  let left = wanted;
+  bills.forEach((bill) => {
+    if (left <= 0) return;
+    const { accepted } = recordPayment(bill.id, {
+      amount: left,
+      method: payment.method,
+      paid_at: today,
+      created_by: payment.created_by,
+    });
+    left = round2(left - accepted);
+  });
+  // Refused rather than quietly kept short: the till would be over by the rest.
+  if (left > 0) throw new Error('The payment is more than this patient owes.');
+  return wanted;
+}
+
+/**
+ * The version anyone signed in may call. Money is refused here rather than
+ * dropped, because charges and payments need the billing permission.
+ */
+function finishVisit(appointmentId, visit = {}) {
+  if ((visit.charges || []).length > 0 || visit.payment) {
+    throw new Error('You do not have permission to add charges or take payments.');
+  }
+  return saveFinishedVisit(appointmentId, visit);
+}
+
+/** The same, with charges and a payment. Needs manage_billing. */
+function finishVisitWithBilling(appointmentId, visit = {}, actor = {}) {
+  return saveFinishedVisit(appointmentId, {
+    ...visit,
+    payment: visit.payment
+      ? { ...visit.payment, created_by: actor?.created_by || null }
+      : undefined,
+  });
+}
+
 function toggleAppointmentConfirmed(id, confirmed) {
   db.prepare('UPDATE appointments SET confirmed = ? WHERE id = ?').run(
     confirmed ? 1 : 0,
@@ -5817,6 +5969,8 @@ module.exports = {
   updateAppointment,
   toggleAppointmentConfirmed,
   setAppointmentArrival,
+  finishVisit,
+  finishVisitWithBilling,
   getWaitingRoom,
   getPatientsDueForRecall,
   createRecallReminders,

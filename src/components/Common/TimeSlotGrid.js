@@ -1,49 +1,22 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import { clickable } from '../../utils/clickable';
-import { Box, Chip, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Chip, Stack, Tooltip, Typography } from '@mui/material';
+import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import {
+  fromMinutes,
+  getClinicHours,
+  timeLabel,
+  toMinutes,
+  visibleHours,
+} from '../../utils/clinicHours';
 
-// Generate time slots in 12-hour format. `endHour` is inclusive and may run to
-// 24, which is midnight at the close of the day - its value wraps round to
-// "00:00" while it still belongs to the evening section it was generated in.
-const generateTimeSlots = (startHour = 6, endHour = 24, interval = 30) => {
-  const slots = [];
-  for (let hour = startHour; hour <= endHour; hour++) {
-    for (let min = 0; min < 60; min += interval) {
-      if (hour === endHour && min > 0) break;
-      const clockHour = hour % 24;
-      const h12 = clockHour % 12 === 0 ? 12 : clockHour % 12;
-      const period = clockHour >= 12 ? 'PM' : 'AM';
-      const label = `${h12}:${min.toString().padStart(2, '0')} ${period}`;
-      const value = `${clockHour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
-      slots.push({ label, value, hour });
-    }
-  }
-  return slots;
-};
+export const getTimeLabel = timeLabel;
 
-// Time grid sections
-const timeGridSections = [
-  { label: 'Morning', start: 6, end: 11, icon: '\u{1F305}' },
-  { label: 'Afternoon', start: 12, end: 16, icon: '\u{2600}\u{FE0F}' },
-  { label: 'Evening', start: 17, end: 24, icon: '\u{1F319}' },
+const SECTIONS = [
+  { label: 'Morning', from: 0, to: 12 },
+  { label: 'Afternoon', from: 12, to: 17 },
+  { label: 'Evening', from: 17, to: 24 },
 ];
-
-// Convert "HH:MM" to total minutes for comparison
-const timeToMinutes = (time) => {
-  if (!time) return 0;
-  const [h, m] = time.split(':').map(Number);
-  return h * 60 + (m || 0);
-};
-
-// Convert 24h time to display label
-export const getTimeLabel = (time24) => {
-  if (!time24) return '';
-  const [hours, minutes] = time24.split(':').map(Number);
-  if (isNaN(hours)) return time24;
-  const h12 = hours > 12 ? hours - 12 : hours === 0 ? 12 : hours;
-  const period = hours >= 12 ? 'PM' : 'AM';
-  return `${h12}:${(minutes || 0).toString().padStart(2, '0')} ${period}`;
-};
 
 const DURATION_PRESETS = [15, 30, 45, 60, 90, 120];
 
@@ -55,16 +28,20 @@ const formatDuration = (mins) => {
 };
 
 /**
- * TimeSlotGrid - Visual time slot picker with morning/afternoon/evening sections.
+ * Pick a start time, and how long it takes.
+ *
+ * Shows the clinic's own hours, from Settings; anything outside them is one
+ * press away. A second press used to set the end time instead, so changing your
+ * mind from 10:00 to 11:00 quietly made a ninety-minute booking.
  *
  * Props:
- *   value          - Selected start time in "HH:MM" 24h format
- *   onChange        - Callback(timeValue) when start time is selected
- *   bookedSlots     - Array of { time, patient } for occupied slots
- *   interval        - Slot interval in minutes (default 30)
- *   rangeMode       - Enable click-to-click range selection (default false)
- *   duration        - Current duration in minutes (used in range mode)
- *   onDurationChange - Callback(durationMinutes) when duration changes via range or preset
+ *   value            - Selected start time in "HH:MM" 24h format
+ *   onChange         - Callback(timeValue) when a start time is selected
+ *   bookedSlots      - Array of { time, patient } for occupied slots
+ *   interval         - Slot interval in minutes (default 30)
+ *   rangeMode        - Offer lengths, and mark the time taken up (default false)
+ *   duration         - Current duration in minutes (used in range mode)
+ *   onDurationChange - Callback(durationMinutes)
  */
 function TimeSlotGrid({
   value,
@@ -75,75 +52,36 @@ function TimeSlotGrid({
   duration,
   onDurationChange,
 }) {
-  const timeSlots = React.useMemo(() => generateTimeSlots(6, 24, interval), [interval]);
-  const [pendingStart, setPendingStart] = useState(null); // waiting for second click
+  const { clinicInfo } = useClinicInfoContext();
+  const [allHours, setAllHours] = useState(false);
+  const hours = getClinicHours(clinicInfo);
+  const startMinutes = toMinutes(value);
+
+  const timeSlots = React.useMemo(() => {
+    // The chosen time is always on the grid, even when it is out of hours.
+    const range = allHours
+      ? { open: Math.min(6, hours.open), close: 24 }
+      : visibleHours(hours, value ? [{ appointment_time: value, duration: interval }] : []);
+    const slots = [];
+    for (let m = range.open * 60; m < range.close * 60; m += interval) {
+      slots.push({ value: fromMinutes(m), label: timeLabel(m), hour: Math.floor(m / 60) });
+    }
+    return slots;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allHours, hours.open, hours.close, value, interval]);
 
   const bookedTimeSet = new Set(bookedSlots.map((s) => s.time));
-  const getBookedPatient = (time) => {
-    const slot = bookedSlots.find((s) => s.time === time);
-    return slot ? slot.patient : null;
+  const getBookedPatient = (time) => bookedSlots.find((s) => s.time === time)?.patient || null;
+
+  const isInRange = (slotValue) => {
+    if (!rangeMode || startMinutes === null || !duration) return false;
+    const at = toMinutes(slotValue);
+    return at >= startMinutes && at < startMinutes + duration;
   };
 
-  // Compute end time from value + duration for range highlight
-  const startMinutes = value ? timeToMinutes(value) : null;
-  const endMinutes = startMinutes !== null && duration ? startMinutes + duration : null;
+  const handleSlotClick = (slotValue) => onChange?.(slotValue);
 
-  const isInRange = useCallback(
-    (slotValue) => {
-      if (!rangeMode || startMinutes === null || endMinutes === null) return false;
-      const slotMin = timeToMinutes(slotValue);
-      return slotMin >= startMinutes && slotMin < endMinutes;
-    },
-    [rangeMode, startMinutes, endMinutes]
-  );
-
-  const handleSlotClick = useCallback(
-    (slotValue) => {
-      if (!rangeMode) {
-        // Simple mode: just select the time
-        if (onChange) onChange(slotValue);
-        return;
-      }
-
-      // Range mode
-      if (!pendingStart) {
-        // First click: set start time
-        setPendingStart(slotValue);
-        if (onChange) onChange(slotValue);
-      } else {
-        // Second click: calculate duration from pendingStart to this slot
-        const startMin = timeToMinutes(pendingStart);
-        const endMin = timeToMinutes(slotValue);
-
-        if (endMin > startMin) {
-          // Valid range: end is after start
-          const dur = endMin - startMin + interval; // include the clicked slot
-          if (onDurationChange) onDurationChange(dur);
-        } else if (endMin < startMin) {
-          // Clicked before start: treat as new start
-          if (onChange) onChange(slotValue);
-          setPendingStart(slotValue);
-          return;
-        } else {
-          // Same slot clicked: set minimum duration
-          if (onDurationChange) onDurationChange(interval);
-        }
-        setPendingStart(null);
-      }
-    },
-    [rangeMode, pendingStart, onChange, onDurationChange, interval]
-  );
-
-  const handlePresetClick = useCallback(
-    (presetMins) => {
-      if (onDurationChange) onDurationChange(presetMins);
-      setPendingStart(null);
-    },
-    [onDurationChange]
-  );
-
-  // Build header label
-  const headerLabel = rangeMode && pendingStart ? 'SELECT END TIME' : 'SELECT TIME';
+  const handlePresetClick = (minutes) => onDurationChange?.(minutes);
 
   return (
     <Box
@@ -166,7 +104,7 @@ function TimeSlotGrid({
       >
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography variant="caption" fontWeight={600} color="text.secondary">
-            {headerLabel}
+            Time
           </Typography>
           <Stack direction="row" spacing={0.5}>
             {value && (
@@ -190,14 +128,7 @@ function TimeSlotGrid({
                   -
                 </Typography>
                 <Chip
-                  label={getTimeLabel(
-                    (() => {
-                      const endMin = timeToMinutes(value) + duration;
-                      const h = Math.floor(endMin / 60);
-                      const m = endMin % 60;
-                      return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-                    })()
-                  )}
+                  label={timeLabel(startMinutes + duration)}
                   size="small"
                   sx={{
                     height: 22,
@@ -244,7 +175,7 @@ function TimeSlotGrid({
               variant="caption"
               sx={{ fontSize: 10, color: 'text.disabled', fontWeight: 600, mr: 0.5 }}
             >
-              DURATION:
+              Length
             </Typography>
             {DURATION_PRESETS.map((preset) => (
               <Chip
@@ -278,11 +209,9 @@ function TimeSlotGrid({
       )}
 
       <Box sx={{ p: 1.5 }}>
-        {timeGridSections.map((section) => {
-          // Filter on the generated hour, not the wrapped clock hour, so the
-          // midnight slot stays in the evening instead of vanishing.
+        {SECTIONS.map((section) => {
           const sectionSlots = timeSlots.filter(
-            (slot) => slot.hour >= section.start && slot.hour <= section.end
+            (slot) => slot.hour >= section.from && slot.hour < section.to
           );
 
           if (sectionSlots.length === 0) return null;
@@ -301,14 +230,13 @@ function TimeSlotGrid({
                   letterSpacing: '0.05em',
                 }}
               >
-                {section.icon} {section.label}
+                {section.label}
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {sectionSlots.map((slot) => {
                   const isBooked = bookedTimeSet.has(slot.value);
                   const isSelected = value === slot.value;
                   const inRange = isInRange(slot.value);
-                  const isPending = pendingStart === slot.value;
                   const bookedPatient = isBooked ? getBookedPatient(slot.value) : null;
 
                   // A taken slot is a warning, not a wall. Two chairs, or a
@@ -323,10 +251,10 @@ function TimeSlotGrid({
                         isBooked ? 'Choose this time anyway' : 'Choose this time'
                       )}
                       sx={{
-                        px: 1,
-                        py: 0.4,
-                        borderRadius: 1,
-                        fontSize: 11,
+                        px: 1.25,
+                        py: 0.75,
+                        borderRadius: 1.5,
+                        fontSize: 13,
                         fontWeight: isSelected || inRange ? 700 : 500,
                         cursor: 'pointer',
                         border: '1px solid',
@@ -335,30 +263,27 @@ function TimeSlotGrid({
                         // amber, so the whole grid stayed a bright panel inside
                         // a dark window — the most visible place dark mode was
                         // only three-quarters built.
-                        borderColor:
-                          isSelected || isPending
-                            ? 'primary.main'
-                            : inRange
-                              ? 'primary.softBorder'
-                              : isBooked
-                                ? 'warning.softBorder'
-                                : 'divider',
-                        bgcolor:
-                          isSelected || isPending
-                            ? 'primary.main'
-                            : inRange
-                              ? 'primary.soft'
-                              : isBooked
-                                ? 'warning.soft'
-                                : 'background.paper',
-                        color:
-                          isSelected || isPending
-                            ? 'primary.contrastText'
-                            : inRange
-                              ? 'primary.dark'
-                              : isBooked
-                                ? 'warning.dark'
-                                : 'text.primary',
+                        borderColor: isSelected
+                          ? 'primary.main'
+                          : inRange
+                            ? 'primary.softBorder'
+                            : isBooked
+                              ? 'warning.softBorder'
+                              : 'divider',
+                        bgcolor: isSelected
+                          ? 'primary.main'
+                          : inRange
+                            ? 'primary.soft'
+                            : isBooked
+                              ? 'warning.soft'
+                              : 'background.paper',
+                        color: isSelected
+                          ? 'primary.contrastText'
+                          : inRange
+                            ? 'primary.dark'
+                            : isBooked
+                              ? 'warning.dark'
+                              : 'text.primary',
                         transition: 'all 0.15s',
                         userSelect: 'none',
                         '&:hover': !isSelected
@@ -392,23 +317,10 @@ function TimeSlotGrid({
         })}
       </Box>
 
-      {/* Range mode hint */}
-      {rangeMode && (
-        <Box
-          sx={{
-            px: 2,
-            py: 0.75,
-            bgcolor: 'background.default',
-            borderTop: '1px solid',
-            borderColor: 'divider',
-          }}
-        >
-          <Typography variant="caption" sx={{ fontSize: 10, color: 'text.disabled' }}>
-            {pendingStart
-              ? 'Click an end time to set the duration, or use presets above'
-              : 'Click a start time, then click an end time to set duration'}
-          </Typography>
-        </Box>
+      {!allHours && (
+        <Button size="small" onClick={() => setAllHours(true)} sx={{ m: 1, mt: -0.5 }}>
+          Show other times
+        </Button>
       )}
     </Box>
   );

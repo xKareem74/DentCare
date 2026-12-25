@@ -32,7 +32,7 @@ import { useDataSync } from '../../hooks/useDataSync';
 import PageBar from '../Layout/PageBar';
 import WaitingRoom from '../WaitingRoom/WaitingRoom';
 import SetupChecklist from './SetupChecklist';
-import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
+import FinishVisitDialog from '../Common/FinishVisitDialog';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import RemindDialog from '../Appointments/RemindDialog';
 
@@ -461,14 +461,15 @@ function Dashboard() {
             : `Cancel the appointment for ${statusConfirm.apt?.patient_name || 'this patient'}?`
         }
         variant={statusConfirm.newStatus === 'cancelled' ? 'warning' : 'question'}
-        confirmLabel={
+        cancelText="Go back"
+        confirmText={
           statusConfirm.newStatus === 'completed' ? 'Mark Complete' : 'Cancel Appointment'
         }
         onConfirm={confirmStatusChange}
-        onCancel={() => setStatusConfirm({ open: false, apt: null, newStatus: null })}
+        onClose={() => setStatusConfirm({ open: false, apt: null, newStatus: null })}
       />
 
-      <CompleteAppointmentDialog
+      <FinishVisitDialog
         open={Boolean(completeTarget)}
         appointment={completeTarget}
         patientName={

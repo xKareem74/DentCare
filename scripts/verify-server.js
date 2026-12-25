@@ -98,6 +98,7 @@ const login = (username, password) =>
   check('receptionist may not list users', (await call('getUsers', recToken)).status, 403);
   check('receptionist may not read expenses', (await call('getExpenses', recToken)).status, 403);
   check('receptionist may not write billing', (await call('addBillingItem', recToken, [1, {}])).status, 403);
+  check('receptionist may not take money when finishing a visit', (await call('finishVisitWithBilling', recToken, [1, {}])).status, 403);
   check('receptionist may book appointments', (await call('getAppointments', recToken)).status, 200);
   check('a made-up token is refused', (await call('getPatients', 'deadbeef')).status, 401);
 

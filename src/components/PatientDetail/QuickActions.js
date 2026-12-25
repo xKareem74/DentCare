@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Autocomplete,
-  Box,
   Button,
   Chip,
   Dialog,
@@ -20,18 +18,15 @@ import {
 } from '@mui/material';
 import EventIcon from '@mui/icons-material/Event';
 import AddIcon from '@mui/icons-material/Add';
-import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import MedicationIcon from '@mui/icons-material/Medication';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import HistoryIcon from '@mui/icons-material/History';
 import ScienceIcon from '@mui/icons-material/Science';
 import { format, addDays } from 'date-fns';
 import {
-  addAppointmentAsync,
   addTreatmentPlan,
   addPrescription,
   addBillingItemAsync,
-  checkAppointmentConflict,
   getDentalChartAsync,
   addLabRequest,
   getProcedureTemplatesAsync,
@@ -40,7 +35,7 @@ import { getCategoryColor } from '../../data/procedures';
 import TeethPickerDialog from '../Common/TeethPickerDialog';
 import { syncChartForPlan } from '../../services/chartSync';
 import MedicalAlertBanner from '../Common/MedicalAlertBanner';
-import TimeSlotGrid from '../Common/TimeSlotGrid';
+import AppointmentEditor from '../Appointments/AppointmentEditor';
 import DateField from '../Common/DateField';
 import { currencySymbol } from '../../utils/currency';
 import { bidiInputProps, bidiFieldSx } from '../../utils/bidi';
@@ -109,31 +104,6 @@ const commonMedications = [
   { name: 'Acetaminophen', dosage: '500mg', frequency: 'Every 6 hours as needed', duration: 3 },
 ];
 
-// Map procedure category to appointment type
-const categoryToType = (category) => {
-  switch (category) {
-    case 'Diagnostic':
-    case 'Preventive':
-      return 'Checkup';
-    case 'Restorative':
-    case 'Endodontics':
-      return 'Treatment';
-    case 'Periodontics':
-      return 'Cleaning';
-    case 'Oral Surgery':
-    case 'Implants':
-      return 'Treatment';
-    case 'Orthodontics':
-      return 'Consultation';
-    case 'Prosthodontics':
-      return 'Treatment';
-    case 'Adjunctive General':
-      return 'Emergency';
-    default:
-      return '';
-  }
-};
-
 function QuickActions({ patient, onActionComplete }) {
   const [anchor, setAnchor] = useState(null);
   const [activeDialog, setActiveDialog] = useState(null);
@@ -160,15 +130,7 @@ function QuickActions({ patient, onActionComplete }) {
     };
     loadProcs();
   }, []);
-  const [appointmentForm, setAppointmentForm] = useState({
-    date: format(new Date(), 'yyyy-MM-dd'),
-    time: '16:00',
-    type: 'Checkup',
-    notes: '',
-    duration: 30,
-    procedure_code: '',
-    procedure_name: '',
-  });
+  const booking = useMemo(() => ({ patient_id: patient?.id }), [patient?.id]);
   const [procedureForm, setProcedureForm] = useState({
     procedure_code: '',
     procedure_name: '',
@@ -196,7 +158,6 @@ function QuickActions({ patient, onActionComplete }) {
     due_date: format(addDays(new Date(), 14), 'yyyy-MM-dd'),
     special_instructions: '',
   });
-  const [conflict, setConflict] = useState(null);
 
   const handleActionClick = (actionId) => {
     setAnchor(null);
@@ -205,42 +166,6 @@ function QuickActions({ patient, onActionComplete }) {
 
   const handleClose = () => {
     setActiveDialog(null);
-    setConflict(null);
-  };
-
-  // Appointment
-  //
-  // A clash is a warning the front desk can accept, not a veto - two chairs, or
-  // a hygienist working beside a dentist, are ordinary. The first attempt shows
-  // who is already booked; pressing Schedule again books alongside them.
-  const handleAppointmentSubmit = async ({ allowOverlap = false } = {}) => {
-    if (!allowOverlap) {
-      const conflictCheck = await checkAppointmentConflict(
-        appointmentForm.date,
-        appointmentForm.time,
-        appointmentForm.duration
-      );
-
-      if (conflictCheck) {
-        setConflict(conflictCheck);
-        return;
-      }
-    }
-
-    await addAppointmentAsync({
-      allow_overlap: allowOverlap || undefined,
-      patient_id: patient.id,
-      appointment_date: appointmentForm.date,
-      appointment_time: appointmentForm.time,
-      type: appointmentForm.type,
-      notes: appointmentForm.notes,
-      duration: appointmentForm.duration,
-      procedure_code: appointmentForm.procedure_code,
-      procedure_name: appointmentForm.procedure_name,
-      status: 'scheduled',
-    });
-    handleClose();
-    onActionComplete?.('appointment', 'Appointment scheduled successfully');
   };
 
   // Procedure
@@ -332,160 +257,17 @@ function QuickActions({ patient, onActionComplete }) {
   const dialogs = (
     <>
       {/* Appointment Dialog */}
-      <Dialog open={activeDialog === 'appointment'} onClose={handleClose} maxWidth="sm" fullWidth>
-        <DialogTitle>
-          <Stack direction="row" spacing={1} alignItems="center">
-            <EventIcon sx={{ color: 'primary.main' }} />
-            <span>Schedule Appointment</span>
-          </Stack>
-        </DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            {conflict && (
-              <Alert severity="warning">
-                {conflict.patient_name} already has an appointment at this time. Press Schedule
-                again to book alongside it.
-              </Alert>
-            )}
-            <Stack direction="row" spacing={2}>
-              <DateField
-                label="Date"
-                InputLabelProps={{ shrink: true }}
-                value={appointmentForm.date}
-                onChange={(e) => {
-                  setConflict(null);
-                  setAppointmentForm({ ...appointmentForm, date: e.target.value });
-                }}
-                fullWidth
-                size="small"
-              />
-              <TextField
-                label="Duration (min)"
-                type="number"
-                value={appointmentForm.duration}
-                onChange={(e) => {
-                  setConflict(null);
-                  setAppointmentForm({
-                    ...appointmentForm,
-                    duration: parseInt(e.target.value) || 30,
-                  });
-                }}
-                fullWidth
-                size="small"
-              />
-            </Stack>
-            <TimeSlotGrid
-              value={appointmentForm.time}
-              onChange={(time) => {
-                setConflict(null);
-                setAppointmentForm((prev) => ({ ...prev, time }));
-              }}
-              interval={30}
-              rangeMode
-              duration={appointmentForm.duration}
-              onDurationChange={(dur) => {
-                setConflict(null);
-                setAppointmentForm((prev) => ({ ...prev, duration: dur }));
-              }}
-            />
-            <Autocomplete
-              options={procedures}
-              value={procedures.find((p) => p.code === appointmentForm.procedure_code) || null}
-              onChange={(e, newValue) => {
-                if (newValue) {
-                  setAppointmentForm((prev) => ({
-                    ...prev,
-                    procedure_code: newValue.code,
-                    procedure_name: newValue.name,
-                    type: categoryToType(newValue.category) || prev.type,
-                  }));
-                } else {
-                  setAppointmentForm((prev) => ({
-                    ...prev,
-                    procedure_code: '',
-                    procedure_name: '',
-                  }));
-                }
-              }}
-              getOptionLabel={(option) => option.name || ''}
-              groupBy={(option) => option.category}
-              filterOptions={(options, { inputValue }) => {
-                const search = inputValue.toLowerCase();
-                return options.filter(
-                  (opt) =>
-                    opt.code.toLowerCase().includes(search) ||
-                    opt.name.toLowerCase().includes(search) ||
-                    opt.category.toLowerCase().includes(search)
-                );
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Procedure (optional)"
-                  placeholder="Search procedure..."
-                  size="small"
-                  InputProps={{
-                    ...params.InputProps,
-                    startAdornment: (
-                      <>
-                        <MedicalServicesIcon sx={{ color: 'text.disabled', mr: 1, fontSize: 18 }} />
-                        {params.InputProps.startAdornment}
-                      </>
-                    ),
-                  }}
-                />
-              )}
-              fullWidth
-              ListboxProps={{ sx: { maxHeight: 200 } }}
-            />
-            {appointmentForm.procedure_code && (
-              <Box
-                sx={{
-                  p: 1,
-                  borderRadius: 1.5,
-                  bgcolor: 'primary.soft',
-                  border: '1px solid #EEECFB',
-                }}
-              >
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <Chip
-                    label={appointmentForm.procedure_code}
-                    size="small"
-                    sx={{
-                      height: 20,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      bgcolor: 'primary.main',
-                      color: 'white',
-                    }}
-                  />
-                  <Typography variant="caption" fontWeight={500}>
-                    {appointmentForm.procedure_name}
-                  </Typography>
-                </Stack>
-              </Box>
-            )}
-            <TextField
-              label="Notes"
-              value={appointmentForm.notes}
-              onChange={(e) => setAppointmentForm({ ...appointmentForm, notes: e.target.value })}
-              multiline
-              rows={2}
-              fullWidth
-              size="small"
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={handleClose}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={() => handleAppointmentSubmit({ allowOverlap: Boolean(conflict) })}
-          >
-            Schedule
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {activeDialog === 'appointment' && (
+        <AppointmentEditor
+          open
+          appointment={booking}
+          onClose={handleClose}
+          onSave={() => {
+            handleClose();
+            onActionComplete?.('appointment', 'Appointment booked');
+          }}
+        />
+      )}
 
       {/* Procedure Dialog */}
       <Dialog open={activeDialog === 'procedure'} onClose={handleClose} maxWidth="sm" fullWidth>

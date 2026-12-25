@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { usePatientTags } from '../../hooks/usePatientTags';
+import ClinicHoursFields from './ClinicHoursFields';
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_SYMBOL } from '../../utils/currency';
 import {
   FormControlLabel,
@@ -1036,6 +1037,10 @@ function Settings() {
                                 helperText="Used to turn a local patient number into a WhatsApp one. Digits only, no plus."
                                 fullWidth
                                 size="small"
+                              />
+                              <ClinicHoursFields
+                                clinicInfo={clinicInfo}
+                                onChange={(hours) => setClinicInfo({ ...clinicInfo, hours })}
                               />
                               <Button
                                 variant="contained"

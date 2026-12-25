@@ -1884,6 +1884,84 @@ check('tags survived full row', db.getPatientById(id).tags, '["vip","ortho"]');
       db.getPaymentsInRange({ start: '2029-04-20', end: '2029-04-20' }).length, 0);
   }
 
+  console.log('\n--- finishing a visit is all or nothing ---');
+  {
+    const who = db.addPatient({ first_name: 'Finish', last_name: 'Visit' });
+    const day = '2032-02-02';
+    const book = (time, extra = {}) =>
+      db.addAppointment({ patient_id: who, appointment_date: day, appointment_time: time, duration: 30, ...extra });
+    const owes = () => db.getPatientById(who).outstanding_balance;
+    const statusOf = (id) => db.getAppointmentsByPatient(who).find((a) => a.id === id).status;
+    const step = (id) => db.getTreatmentPlans(who).find((s) => s.id === id);
+    const attempt = (fn) => { try { fn(); return 'saved'; } catch (e) { return e.message; } };
+
+    const old = db.addBillingItem(who, { description: 'Old filling', amount: 100, service_date: '2031-12-01' });
+    const crown = db.addTreatmentPlan(who, { procedure_name: 'Crown', teeth: '26', cost: 500, status: 'pending', type: 'step' });
+    const fillings = db.addTreatmentPlan(who, { procedure_name: 'Filling', teeth: '14, 15', cost: 200, status: 'pending', type: 'step' });
+    const first = book('10:00');
+
+    const taken = { appointment_date: '2032-03-01', appointment_time: '10:00', duration: 30 };
+    db.addAppointment({ patient_id: who, ...taken });
+    const visit = {
+      steps: [{ id: crown }, { id: fillings, teeth: '14' }],
+      charges: [
+        { description: 'Crown', amount: 500, treatment_plan_id: crown },
+        { description: 'Filling', amount: 100, treatment_plan_id: fillings },
+      ],
+      payment: { amount: 650, method: 'cash' },
+    };
+    check('a clash on the next visit stops the save', /conflict/i.test(attempt(() =>
+      db.finishVisitWithBilling(first, { ...visit, next: taken }))), true);
+    check('  ...leaving the visit open', statusOf(first), 'scheduled');
+    check('  ...no new charge', owes(), 100);
+    check('  ...and the plan untouched', step(crown).status, 'pending');
+
+    check('more money than is owed is refused', /more than/.test(attempt(() =>
+      db.finishVisitWithBilling(first, { ...visit, payment: { amount: 701, method: 'cash' } }))), true);
+    check('  ...with nothing kept', owes(), 100);
+
+    const saved = db.finishVisitWithBilling(
+      first, { ...visit, next: { ...taken, appointment_time: '11:00' } }, { created_by: 1 });
+    check('it saves', statusOf(first), 'completed');
+    check('the finished step is done', step(crown).status, 'completed');
+    check('one tooth of two leaves the step in progress', step(fillings).status, 'in_progress');
+    check('  ...remembering which', step(fillings).teeth_status, '{"14":"completed"}');
+    check('the balance is what is left', owes(), 50);
+    const oldBill = db.getBillingItems(who).find((b) => b.id === old);
+    check('today is paid first, the rest goes to the old bill', oldBill.paid_amount, 50);
+    check('the payment says who took it', db.getPayments(old)[0].created_by, 1);
+    check('the next visit is booked', db.getAppointmentsByPatient(who).some((a) => a.id === saved.nextId), true);
+    check('last visit is stamped', db.getPatientById(who).last_visit, day);
+    check('a second press cannot charge twice', attempt(() => db.finishVisitWithBilling(first, visit)),
+      'This visit is already finished.');
+
+    const second = book('12:00');
+    check('without billing rights, money is refused', /permission/.test(attempt(() =>
+      db.finishVisit(second, { payment: { amount: 5 } }))), true);
+    db.finishVisit(second, {});
+    check('  ...but the visit can still be finished', statusOf(second), 'completed');
+
+    // A bill on an instalment plan is paid through its instalments.
+    const planned = db.addPatient({ first_name: 'On', last_name: 'Plan' });
+    const planBill = db.addBillingItem(planned, { description: 'Braces', amount: 900, service_date: '2031-01-01' });
+    db.addPaymentPlan({ patient_id: planned, billing_id: planBill, total_amount: 900, installments: 3, installment_amount: 300, frequency: 'monthly', start_date: '2031-02-01' });
+    const third = db.addAppointment({ patient_id: planned, appointment_date: day, appointment_time: '15:00', duration: 30 });
+    check('a payment never lands on an instalment plan', /more than/.test(attempt(() =>
+      db.finishVisitWithBilling(third, { payment: { amount: 300, method: 'cash' } }))), true);
+
+    // The insurer's share is theirs: the patient pays, and owes, only the rest.
+    const insuredOne = db.addPatient({ first_name: 'Has', last_name: 'Cover' });
+    const fourth = db.addAppointment({ patient_id: insuredOne, appointment_date: day, appointment_time: '16:00', duration: 30 });
+    const covered = { charges: [{ description: 'Crown', amount: 500, insurance_portion: 400 }] };
+    check('the insurer\'s share is not taken from the patient', /more than/.test(attempt(() =>
+      db.finishVisitWithBilling(fourth, { ...covered, payment: { amount: 101, method: 'cash' } }))), true);
+    db.finishVisitWithBilling(fourth, { ...covered, payment: { amount: 100, method: 'cash' } });
+    const coveredBill = db.getBillingItems(insuredOne)[0];
+    check('  ...who owes nothing after their own part', db.getPatientById(insuredOne).outstanding_balance, 0);
+    check('  ...while the insurer still owes theirs',
+      [coveredBill.paid_amount, coveredBill.insurance_portion, coveredBill.claim_paid_amount || 0].join(), '100,400,0');
+  }
+
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* db handle still open */ }
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`);
   process.exit(failures === 0 ? 0 : 1);

@@ -406,7 +406,7 @@ function Expenses() {
         confirmText="Delete"
         confirmColor="error"
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteDialog({ open: false, expense: null })}
+        onClose={() => setDeleteDialog({ open: false, expense: null })}
       />
     </motion.div>
   );

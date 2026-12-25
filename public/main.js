@@ -1003,6 +1003,17 @@ handleRead('db-get-appointments-by-patient', (event, patientId) => {
   return dbModule.getAppointmentsByPatient(patientId);
 });
 
+handleWrite('db-finish-visit', (event, id, visit) => {
+  if (!dbModule) return null;
+  return dbModule.finishVisit(id, visit);
+});
+
+handleWrite('db-finish-visit-with-billing', (event, id, visit) => {
+  if (!dbModule) return null;
+  // Who took the money comes from the session, as in db-record-payment.
+  return dbModule.finishVisitWithBilling(id, visit, { created_by: currentSessionUserId });
+});
+
 handleWrite('db-add-appointment-series', (event, appointments) => {
   if (!dbModule) return null;
   return dbModule.addAppointmentSeries(appointments);

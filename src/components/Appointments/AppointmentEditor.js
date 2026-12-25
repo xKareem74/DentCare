@@ -52,6 +52,8 @@ import {
 import { validateRequired } from '../../utils/validation';
 import { procedureCategories } from '../../data/procedures';
 import { useDataSync } from '../../hooks/useDataSync';
+import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import { fromMinutes, getClinicHours, isClosedOn } from '../../utils/clinicHours';
 import TimeSlotGrid, { getTimeLabel } from '../Common/TimeSlotGrid';
 import DateField from '../Common/DateField';
 import { currencySymbol } from '../../utils/currency';
@@ -93,6 +95,10 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
   const [procedures, setProcedures] = useState([]);
   const [bookedSlots, setBookedSlots] = useState([]);
   const isEditing = Boolean(appointment?.id);
+  const { clinicInfo } = useClinicInfoContext();
+  const hours = getClinicHours(clinicInfo);
+  // Late afternoon is when this clinic books most; opening time if that is shut.
+  const usualTime = hours.open <= 16 && hours.close > 16 ? '16:00' : fromMinutes(hours.open * 60);
 
   const loadData = async () => {
     const [patientsData, providersData, procsData] = await Promise.all([
@@ -115,7 +121,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
     patient_id: '',
     provider_id: '',
     appointment_date: initialDate || format(new Date(), 'yyyy-MM-dd'),
-    appointment_time: '16:00',
+    appointment_time: usualTime,
     duration: 30,
     type: '',
     notes: '',
@@ -146,7 +152,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         provider_id: appointment.provider_id || '',
         appointment_date:
           appointment.appointment_date || initialDate || format(new Date(), 'yyyy-MM-dd'),
-        appointment_time: appointment.appointment_time || '16:00',
+        appointment_time: appointment.appointment_time || usualTime,
         duration: appointment.duration || 30,
         type: appointment.type || '',
         notes: appointment.notes || '',
@@ -667,6 +673,10 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                     sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                   />
                 </Stack>
+
+                {isClosedOn(hours, form.appointment_date) && (
+                  <Alert severity="info">The clinic is closed on that day of the week.</Alert>
+                )}
 
                 {/* Visual Time Grid */}
                 <TimeSlotGrid

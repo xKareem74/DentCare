@@ -1393,6 +1393,22 @@ export const setAppointmentArrivalAsync = async (id, stage) => {
   }
 };
 
+/**
+ * End a visit: work done, charges, payment and next booking, saved together or
+ * not at all. Throws with the reason, so the screen can show it.
+ */
+export const finishVisitAsync = async (appointmentId, visit) => {
+  if (!hasIPC || ipcDbAvailable === false) throw new Error('The database is unavailable.');
+  const database = window.electronAPI.database;
+  const money = (visit.charges || []).length > 0 || Boolean(visit.payment);
+  const id = toNumber(appointmentId);
+  const result = money
+    ? await database.finishVisitWithBilling(id, visit)
+    : await database.finishVisit(id, visit);
+  window.dispatchEvent(new CustomEvent('db-changed'));
+  return result;
+};
+
 export const getWaitingRoomAsync = async (date = null) => {
   if (hasIPC && ipcDbAvailable !== false) {
     try {

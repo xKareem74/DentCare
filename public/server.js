@@ -420,6 +420,7 @@ function startServer(dbModule, port = 3000, onWrite, log = () => {}) {
   const ACTOR_STAMPS = {
     recordPayment: { arg: 1, field: 'created_by' },
     refundPayment: { arg: 1, field: 'created_by' },
+    finishVisitWithBilling: { arg: 2, field: 'created_by' },
     issueDocumentNumber: { arg: 0, field: 'issuedBy' }
   };
 
