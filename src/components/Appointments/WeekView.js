@@ -155,7 +155,7 @@ function WeekView({
                   borderColor: 'divider',
                   bgcolor: selected ? '#f5f3ff' : today ? '#fafafe' : 'transparent',
                   borderBottom: selected
-                    ? '3px solid #4F46E5'
+                    ? '3px solid #4338CA'
                     : today
                       ? '3px solid #E0E7FF'
                       : '3px solid transparent',
@@ -363,7 +363,7 @@ function WeekView({
                         const height = Math.max((apt.endH - apt.startH) * HOUR_HEIGHT, 24);
                         const procColor = apt.procedure_code
                           ? getColorByProcedureCode(apt.procedure_code)
-                          : '#4F46E5';
+                          : '#4338CA';
                         const statusColors = getStatusColor(apt.status);
                         const patient = patientsMap[apt.patient_id];
                         const isCompact = height < 44;
@@ -514,7 +514,7 @@ function WeekView({
                                           height: 6,
                                           borderRadius: '50%',
                                           flexShrink: 0,
-                                          bgcolor: apt.provider_color || '#4F46E5',
+                                          bgcolor: apt.provider_color || '#4338CA',
                                         }}
                                       />
                                       <Typography

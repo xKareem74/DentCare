@@ -1,267 +1,189 @@
-import React, { useEffect, useState } from 'react';
-import { clickable } from '../../utils/clickable';
-import { currencySymbol, formatCurrency } from '../../utils/currency';
-import { useStatusStyles } from '../../theme/statusTokens';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Box,
   Button,
   Card,
-  CardContent,
-  Chip,
-  Divider,
-  Grid,
-  IconButton,
+  Checkbox,
+  Menu,
+  MenuItem,
+  Snackbar,
   Stack,
-  Tooltip,
   Typography,
-  useTheme,
 } from '@mui/material';
-import EventIcon from '@mui/icons-material/Event';
-import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
-import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
-import DoDisturbIcon from '@mui/icons-material/DoDisturb';
-import TrendingUpIcon from '@mui/icons-material/TrendingUp';
-import PersonAddIcon from '@mui/icons-material/PersonAdd';
-import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
-import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
-import WarningIcon from '@mui/icons-material/Warning';
-import ScienceIcon from '@mui/icons-material/Science';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import HowToRegIcon from '@mui/icons-material/HowToReg';
-import PendingActionsIcon from '@mui/icons-material/PendingActions';
-import { useNavigate } from 'react-router-dom';
-import { format, parseISO, isValid, isToday, startOfWeek, endOfWeek } from 'date-fns';
-import { motion } from 'framer-motion';
-import { colors, animations } from '../../theme';
+import AddIcon from '@mui/icons-material/Add';
+import { Link, useNavigate } from 'react-router-dom';
+import { addDays, format } from 'date-fns';
+import { formatCurrency } from '../../utils/currency';
 import {
-  getTodayAppointmentCountAsync,
-  getPendingBillingTotalAsync,
-  getAppointmentsAsync,
-  getPatientsAsync,
-  getLowStockItemsAsync,
-  getPendingLabRequestCountAsync,
-  getCompletedAppointmentsTodayAsync,
-  getWeeklyRevenueAsync,
-  getProcedureTemplatesAsync,
-  updateAppointmentAsync,
-  toggleAppointmentConfirmedAsync,
-  setAppointmentArrivalAsync,
-  getRecentActivityAsync,
-  getOverdueBillingPatientsAsync,
+  addContactLogAsync,
   getAllPendingRemindersAsync,
+  getAppointmentsToConfirmAsync,
+  getLowStockItemsAsync,
+  getOverdueBillingPatientsAsync,
+  getPaymentsInRangeAsync,
+  getPendingBillingTotalAsync,
+  getPendingLabRequestCountAsync,
+  toggleAppointmentConfirmedAsync,
+  updateAppointmentAsync,
   updateReminderStatus,
 } from '../../services/database';
-import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
-import { getColorByProcedureCode, registerProcedureColors } from '../../data/procedures';
-import StatCard from './StatCard';
-import SetupChecklist from './SetupChecklist';
-import EmptyState from '../Common/EmptyState';
-import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
-import ActivityFeed from './ActivityFeed';
-import ConfirmDialog from '../Common/ConfirmDialog';
-import AppointmentActions from '../Appointments/AppointmentActions';
-import MedicalAlertChip from '../Common/MedicalAlertChip';
-import PatientAvatar from '../Common/PatientAvatar';
-import ProviderChip from '../Appointments/ProviderChip';
-import RemindDialog from '../Appointments/RemindDialog';
 import { useDataSync } from '../../hooks/useDataSync';
+import PageBar from '../Layout/PageBar';
+import WaitingRoom from '../WaitingRoom/WaitingRoom';
+import SetupChecklist from './SetupChecklist';
+import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
+import ConfirmDialog from '../Common/ConfirmDialog';
+import RemindDialog from '../Appointments/RemindDialog';
 
-// Use enhanced animations from theme
-const containerVariants = animations.container;
-const itemVariants = animations.item;
-// Blocks that appear only once data arrives animate themselves in; inheriting
-// from the container leaves them stuck at opacity 0. See theme.js.
-const itemOnMount = animations.itemOnMount;
-const headerVariants = animations.header;
+/**
+ * Today, on one screen.
+ *
+ * The left side is the people: who is in the chair, who is waiting, who is
+ * still to come. The right side is the work: calls to make for tomorrow,
+ * reminders that are due, and the day's money. Those used to be four separate
+ * pages, and the front desk spent the day moving between them.
+ */
 
 /** A read whose failure should dim one card, not empty the whole screen. */
 const safely = (promise, fallback) => promise.then((v) => v ?? fallback).catch(() => fallback);
 
+const dayStr = (date) => format(date, 'yyyy-MM-dd');
+
+const to12h = (time) => {
+  const [h, m] = String(time || '')
+    .split(':')
+    .map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return time || '';
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+
+const CALL_OUTCOMES = [
+  ['confirmed', 'Confirmed'],
+  ['no_answer', 'No answer'],
+  ['left_message', 'Left a message'],
+  ['reschedule', 'Wants to reschedule'],
+];
+
+// How many calls and reminders to list before pointing at the full page.
+const LIST_LIMIT = 5;
+
+function SideCard({ title, note, linkLabel, to, children }) {
+  return (
+    <Card component="section" sx={{ p: 2.25 }}>
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="baseline"
+        spacing={1.5}
+        sx={{ mb: 1.25 }}
+      >
+        <Typography component="h2" sx={{ fontSize: 17, fontWeight: 600 }}>
+          {title}
+        </Typography>
+        <SideLink to={to}>{linkLabel}</SideLink>
+      </Stack>
+      {note && (
+        <Typography sx={{ mt: -0.75, mb: 1.5, fontSize: 13, color: 'text.secondary' }}>
+          {note}
+        </Typography>
+      )}
+      {children}
+    </Card>
+  );
+}
+
+function SideLink({ to, state, children }) {
+  return (
+    <Typography
+      component={Link}
+      to={to}
+      state={state}
+      sx={{
+        fontSize: 14,
+        fontWeight: 600,
+        color: 'primary.onSoft',
+        textDecoration: 'none',
+        whiteSpace: 'nowrap',
+        '&:hover': { textDecoration: 'underline' },
+      }}
+    >
+      {children}
+    </Typography>
+  );
+}
+
+function MoneyRow({ label, amount, alert = false }) {
+  return (
+    <Stack
+      direction="row"
+      justifyContent="space-between"
+      sx={{ py: 0.5, color: alert ? 'error.main' : 'text.primary' }}
+    >
+      <Typography sx={{ fontSize: 15 }}>{label}</Typography>
+      <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{formatCurrency(amount)}</Typography>
+    </Stack>
+  );
+}
+
+const Quiet = ({ children }) => (
+  <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{children}</Typography>
+);
+
 function Dashboard() {
-  // One shared definition — see src/theme/statusTokens.js.
-  const getStatusColor = useStatusStyles().appointment;
-
   const navigate = useNavigate();
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
-
-  // Get doctor name from clinic settings via context
-  const { clinicInfo } = useClinicInfoContext();
-
-  const [stats, setStats] = useState({
-    todayAppointments: 0,
-    pendingBilling: 0,
-    upcomingAppointments: [],
-    completedToday: 0,
-    weeklyRevenue: 0,
-  });
-  const [patientsMap, setPatientsMap] = useState({});
-  const [lowStockItems, setLowStockItems] = useState([]);
-  const [pendingLabRequests, setPendingLabRequests] = useState(0);
-  const [recentActivities, setRecentActivities] = useState([]);
-  const [overdueBalances, setOverdueBalances] = useState({ patientCount: 0, totalAmount: 0 });
+  const [day, setDay] = useState({ total: 0, done: 0, longestWait: 0 });
+  const [calls, setCalls] = useState([]);
+  const [reminders, setReminders] = useState([]);
+  const [money, setMoney] = useState({ collected: 0, owed: 0, overdue: 0, overduePatients: 0 });
+  const [lowStock, setLowStock] = useState([]);
+  const [labPending, setLabPending] = useState(0);
+  const [callMenu, setCallMenu] = useState({ anchor: null, row: null });
+  const [doneReminder, setDoneReminder] = useState(null);
   const [statusConfirm, setStatusConfirm] = useState({ open: false, apt: null, newStatus: null });
-  const [remindTarget, setRemindTarget] = useState(null);
   const [completeTarget, setCompleteTarget] = useState(null);
-  const [pendingReminders, setPendingReminders] = useState([]);
+  const [remindTarget, setRemindTarget] = useState(null);
+  // Bumped after a change made here, so the board beside it reads again.
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const loadData = async () => {
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-      now.getDate()
-    ).padStart(2, '0')}`;
-
-    // Asked for all at once. These twelve reads have nothing to do with one
-    // another, and waiting for each before starting the next made the screen
-    // people open most often pay twelve round trips end to end before it drew
-    // anything.
-    const [
-      patients,
-      procTemplates,
-      completedToday,
-      weeklyRevenue,
-      todayApts,
-      todayCount,
-      pendingBilling,
-      lowStock,
-      labCount,
-      overdue,
-      reminders,
-      recent,
-    ] = await Promise.all([
-      safely(getPatientsAsync(), []),
-      safely(getProcedureTemplatesAsync(), []),
-      safely(getCompletedAppointmentsTodayAsync(), 0),
-      safely(
-        getWeeklyRevenueAsync({
-          start: format(startOfWeek(now, { weekStartsOn: 0 }), 'yyyy-MM-dd'),
-          end: format(endOfWeek(now, { weekStartsOn: 0 }), 'yyyy-MM-dd'),
-        }),
-        0
-      ),
-      safely(getAppointmentsAsync(todayStr), []),
-      safely(getTodayAppointmentCountAsync(), 0),
+  const loadData = useCallback(async () => {
+    const today = dayStr(new Date());
+    // Asked for all at once: none of these depends on another.
+    const [toConfirm, pending, payments, owed, overdue, stock, labs] = await Promise.all([
+      safely(getAppointmentsToConfirmAsync(dayStr(addDays(new Date(), 1))), []),
+      safely(getAllPendingRemindersAsync(), []),
+      safely(getPaymentsInRangeAsync({ start: today, end: today }), []),
       safely(getPendingBillingTotalAsync(), 0),
+      safely(getOverdueBillingPatientsAsync(30), { patientCount: 0, totalAmount: 0 }),
       safely(getLowStockItemsAsync(), []),
       safely(getPendingLabRequestCountAsync(), 0),
-      safely(getOverdueBillingPatientsAsync(30), { patientCount: 0, totalAmount: 0 }),
-      safely(getAllPendingRemindersAsync(), []),
-      // Asked for already sorted and limited, rather than by loading every
-      // appointment and every charge in the clinic and throwing nearly all of
-      // it away — on the screen people open most often.
-      safely(getRecentActivityAsync(10), { appointments: [], payments: [], patients: [] }),
     ]);
-
-    const map = {};
-    patients.forEach((p) => {
-      map[p.id] = p;
+    setCalls(toConfirm);
+    setReminders(pending);
+    setMoney({
+      // Refunds are negative here, so this is what is actually in the till.
+      collected: payments.reduce((sum, p) => sum + (Number(p.signed_amount) || 0), 0),
+      owed,
+      overdue: overdue.totalAmount,
+      overduePatients: overdue.patientCount,
     });
-    setPatientsMap(map);
-
-    // Register procedure templates for correct category-based colors
-    registerProcedureColors(procTemplates);
-
-    setStats({
-      todayAppointments: todayCount,
-      pendingBilling,
-      upcomingAppointments: todayApts,
-      completedToday,
-      weeklyRevenue,
-    });
-
-    setLowStockItems(lowStock);
-    setPendingLabRequests(labCount);
-    setOverdueBalances(overdue);
-    setPendingReminders(reminders);
-
-    // Build activity feed from recent data
-    try {
-      const activities = [];
-
-      recent.appointments.forEach((apt) => {
-        activities.push({
-          id: `apt-${apt.id}`,
-          type: apt.status === 'completed' ? 'appointment_completed' : 'appointment_scheduled',
-          title: apt.patient_name || `Patient #${apt.patient_id}`,
-          description:
-            apt.type ||
-            `${(apt.status || 'scheduled').charAt(0).toUpperCase() + (apt.status || 'scheduled').slice(1)} appointment`,
-          timestamp: apt.appointment_date,
-        });
-      });
-
-      // Money actually received, by the day it arrived. This used to list
-      // charges whose status happened to read 'paid', dated by when the charge
-      // was raised — a different event on a different day.
-      recent.payments.forEach((payment) => {
-        activities.push({
-          id: `pay-${payment.id}`,
-          type: 'payment_received',
-          title: `${formatCurrency(payment.amount)} received`,
-          description: payment.patient_name || '',
-          timestamp: payment.paid_at || '',
-        });
-      });
-
-      recent.patients.forEach((p) => {
-        activities.push({
-          id: `patient-${p.id}`,
-          type: 'patient_added',
-          title: `${p.first_name} ${p.last_name}`,
-          description: 'Patient registered',
-          timestamp: p.registered_at || '',
-        });
-      });
-
-      activities.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-      setRecentActivities(activities.slice(0, 8));
-    } catch (e) {
-      console.error('Failed to load activity feed:', e);
-    }
-  };
+    setLowStock(stock);
+    setLabPending(labs);
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
-
+  }, [loadData]);
   useDataSync(loadData);
 
-  // Quick status change — ask for confirmation first
-  const handleQuickStatusChange = (apt, newStatus, event) => {
-    if (event) event.stopPropagation();
-    if (newStatus === 'completed') {
-      setCompleteTarget(apt);
-      return;
-    }
-    setStatusConfirm({ open: true, apt, newStatus });
+  const reload = () => {
+    loadData();
+    setRefreshKey((k) => k + 1);
   };
 
-  // Walking in is recorded here as well as in the Waiting Room, so the front
-  // desk does not have to change screens to say someone has arrived.
-  const handleCheckIn = async (apt, stage, event) => {
-    if (event) event.stopPropagation();
-    try {
-      await setAppointmentArrivalAsync(apt.id, stage);
-      loadData();
-    } catch (e) {
-      console.error('Failed to check in:', e);
-    }
-  };
-
-  // Reception confirms most appointments over the phone the day before, so the
-  // toggle lives on the card itself — no dialog, no opening the editor.
-  const handleToggleConfirmed = async (apt, event) => {
-    if (event) event.stopPropagation();
-    try {
-      await toggleAppointmentConfirmedAsync(apt.id, apt.confirmed ? 0 : 1);
-      loadData();
-    } catch (e) {
-      console.error('Failed to toggle confirmation:', e);
-    }
+  const handleQuickStatusChange = (apt, newStatus) => {
+    if (newStatus === 'completed') setCompleteTarget(apt);
+    else setStatusConfirm({ open: true, apt, newStatus });
   };
 
   const confirmStatusChange = async () => {
@@ -269,684 +191,257 @@ function Dashboard() {
     setStatusConfirm({ open: false, apt: null, newStatus: null });
     try {
       await updateAppointmentAsync(apt.id, { ...apt, status: newStatus });
-      loadData();
     } catch (e) {
       console.error('Failed to update status:', e);
     }
+    reload();
   };
 
-  const formatTime = (time24) => {
-    if (!time24 || typeof time24 !== 'string') return time24;
-    if (time24.includes('AM') || time24.includes('PM')) return time24;
-    const [hours, minutes] = time24.split(':').map(Number);
-    if (isNaN(hours) || isNaN(minutes)) return time24;
-    const period = hours >= 12 ? 'PM' : 'AM';
-    const hour12 = hours % 12 || 12;
-    return `${hour12}:${minutes.toString().padStart(2, '0')} ${period}`;
+  const handleToggleConfirmed = async (apt) => {
+    try {
+      await toggleAppointmentConfirmedAsync(apt.id, apt.confirmed ? 0 : 1);
+    } catch (e) {
+      console.error('Failed to toggle confirmation:', e);
+    }
+    reload();
   };
 
-  const greeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
+  const logCall = async (outcome) => {
+    const { row } = callMenu;
+    setCallMenu({ anchor: null, row: null });
+    try {
+      await addContactLogAsync({
+        patient_id: row.patient_id,
+        appointment_id: row.id,
+        channel: 'phone',
+        outcome,
+      });
+    } catch (e) {
+      console.error('Failed to log the call:', e);
+    }
+    loadData();
   };
 
-  // The shipped default was the literal string 'Dr. ' — a placeholder prefix
-  // that is truthy, so `|| 'Doctor'` never fired and every new clinic was
-  // greeted "Good evening, Dr. !". Strip any title the user typed and add one
-  // back, so 'Smith', 'Dr Smith' and 'Dr. Smith' all read the same.
-  const configuredName = (clinicInfo.doctorName || '')
-    .trim()
-    .replace(/^dr\.?\s*/i, '')
-    .trim();
-  const doctorName = configuredName ? `Dr. ${configuredName}` : 'Doctor';
+  const finishReminder = async (reminder) => {
+    setReminders((prev) => prev.filter((r) => r.id !== reminder.id));
+    setDoneReminder(reminder);
+    await updateReminderStatus(reminder.id, 'completed');
+  };
+
+  const undoReminder = async () => {
+    const reminder = doneReminder;
+    setDoneReminder(null);
+    await updateReminderStatus(reminder.id, 'pending');
+    loadData();
+  };
+
+  const today = dayStr(new Date());
+  const callsLeft = calls.filter((row) => !row.confirmed);
+  const dueReminders = reminders.filter((r) => r.due_date <= today);
+
+  const subtitle = [
+    `${day.total} appointment${day.total === 1 ? '' : 's'}, ${day.done} done`,
+    day.longestWait >= 15 ? `longest wait ${day.longestWait} min` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
-    <motion.div variants={containerVariants} initial="hidden" animate="visible">
-      {/* The page header.
-          This was a full-width indigo slab carrying a radial gradient, a
-          decorative circle, a text shadow and two glassmorphism buttons that
-          forced their colours with !important. It was the largest block of
-          colour in the app and it sat above the numbers, so the first thing
-          anyone saw each morning was decoration. It also repeated the
-          appointment count that the card directly below it already gives.
-          A greeting and the date do the same job quietly. */}
-      <motion.div variants={headerVariants}>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'flex-end' }}
-          spacing={2}
-          sx={{ mb: 3 }}
+    <>
+      <PageBar title={format(new Date(), 'EEEE d MMMM')} subtitle={subtitle}>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={() => navigate('/appointments', { state: { newAppointment: true } })}
         >
-          <Box>
-            <Typography variant="h4" fontWeight={700} sx={{ letterSpacing: '-0.02em' }}>
-              {greeting()}, {doctorName}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              {format(new Date(), 'EEEE d MMMM yyyy')}
-            </Typography>
-          </Box>
-          <Stack direction="row" spacing={1.5}>
-            <Button
-              variant="outlined"
-              startIcon={<PersonAddIcon />}
-              onClick={() => navigate('/patients')}
-            >
-              Add Patient
-            </Button>
-            <Button
-              variant="contained"
-              startIcon={<CalendarMonthIcon />}
-              onClick={() => navigate('/appointments')}
-            >
-              New Appointment
-            </Button>
-          </Stack>
-        </Stack>
-      </motion.div>
+          New appointment
+        </Button>
+      </PageBar>
 
-      {/* Above the figures on purpose: on a new install the figures are all
-          zero, and this says why and what to do about it. Removes itself once
-          the clinic is set up. */}
+      {/* On a new install there is nothing to show below, and this says why and
+          what to do about it. Removes itself once the clinic is set up. */}
       <SetupChecklist />
 
-      {/* Main Stats Cards */}
-      <Grid container spacing={2.5} sx={{ mb: 4 }}>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <motion.div variants={itemVariants}>
-            <StatCard
-              title="Today's Appointments"
-              value={stats.todayAppointments}
-              icon={<EventIcon />}
-              onClick={() => navigate('/appointments')}
-            />
-          </motion.div>
-        </Grid>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <motion.div variants={itemVariants}>
-            <StatCard
-              title="Completed Today"
-              value={stats.completedToday}
-              icon={<CheckCircleIcon />}
-              onClick={() => navigate('/appointments')}
-            />
-          </motion.div>
-        </Grid>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <motion.div variants={itemVariants}>
-            <StatCard
-              title="Pending Payments"
-              value={`${currencySymbol()}${stats.pendingBilling.toLocaleString()}`}
-              icon={<AttachMoneyIcon />}
-              color="warning"
-              // Straight to what is owed. This used to open Billing on
-              // whichever tab it defaulted to — today's takings — which says
-              // nothing about a debt from March.
-              onClick={() => navigate('/billing', { state: { tab: 'pending' } })}
-            />
-          </motion.div>
-        </Grid>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <motion.div variants={itemVariants}>
-            <StatCard
-              title="Weekly Revenue"
-              value={`${currencySymbol()}${stats.weeklyRevenue.toLocaleString()}`}
-              icon={<TrendingUpIcon />}
-              color="success"
-              onClick={() => navigate('/reports')}
-            />
-          </motion.div>
-        </Grid>
-      </Grid>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 340px' },
+          gap: 4,
+          alignItems: 'start',
+        }}
+      >
+        <WaitingRoom
+          refreshKey={refreshKey}
+          onSummary={setDay}
+          onRemind={(a, p) => setRemindTarget({ appointment: a, patient: p })}
+          onStatusChange={handleQuickStatusChange}
+          onToggleConfirmed={handleToggleConfirmed}
+          onEdit={(a) => navigate('/appointments', { state: { editAppointment: a } })}
+        />
 
-      {/* Alerts */}
-      {lowStockItems.length > 0 && (
-        <motion.div {...itemOnMount}>
-          <Alert
-            severity="warning"
-            sx={{
-              mb: 2,
-              borderRadius: 2,
-              '& .MuiAlert-icon': { alignItems: 'center' },
-            }}
-            icon={<WarningIcon />}
-            action={
-              <Button color="warning" size="small" onClick={() => navigate('/inventory')}>
-                View
-              </Button>
-            }
+        <Stack component="aside" spacing={2.5}>
+          <SideCard
+            title="Call to confirm"
+            note={calls.length > 0 ? `Tomorrow, ${callsLeft.length} left of ${calls.length}` : ''}
+            linkLabel="See all"
+            to="/to-confirm"
           >
-            <Typography variant="body2" fontWeight={500}>
-              {lowStockItems.length} item{lowStockItems.length > 1 ? 's' : ''} low on stock
-              {lowStockItems.length <= 3 && ': ' + lowStockItems.map((i) => i.name).join(', ')}
-            </Typography>
-          </Alert>
-        </motion.div>
-      )}
-      {pendingLabRequests > 0 && (
-        <motion.div {...itemOnMount}>
-          <Alert
-            severity="info"
-            sx={{
-              mb: 2,
-              borderRadius: 2,
-              '& .MuiAlert-icon': { alignItems: 'center' },
-            }}
-            icon={<ScienceIcon />}
-            action={
-              <Button color="info" size="small" onClick={() => navigate('/lab-requests')}>
-                View
-              </Button>
-            }
-          >
-            <Typography variant="body2" fontWeight={500}>
-              {pendingLabRequests} pending lab request{pendingLabRequests > 1 ? 's' : ''}
-            </Typography>
-          </Alert>
-        </motion.div>
-      )}
-      {overdueBalances.patientCount > 0 && (
-        <motion.div {...itemOnMount}>
-          <Alert
-            severity="error"
-            sx={{
-              mb: 2,
-              borderRadius: 2,
-              '& .MuiAlert-icon': { alignItems: 'center' },
-            }}
-            icon={<AttachMoneyIcon />}
-            action={
-              <Button
-                color="error"
-                size="small"
-                // Same reasoning as the Pending Payments card: an alert about
-                // money owed has to open the list of money owed.
-                onClick={() => navigate('/billing', { state: { tab: 'pending' } })}
-              >
-                View
-              </Button>
-            }
-          >
-            <Typography variant="body2" fontWeight={500}>
-              {overdueBalances.patientCount} patient{overdueBalances.patientCount !== 1 ? 's' : ''}{' '}
-              with overdue balance — total {currencySymbol()}
-              {Math.round(overdueBalances.totalAmount).toLocaleString()} past due
-            </Typography>
-          </Alert>
-        </motion.div>
-      )}
-
-      {/* Reminders Widget */}
-      {pendingReminders.length > 0 &&
-        (() => {
-          const today = (() => {
-            const d = new Date();
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-          })();
-          const REMINDER_ICONS = {
-            call: '📞',
-            appointment: '📅',
-            checkup: '🔍',
-            xray: '🩻',
-            prescription: '💊',
-            other: '📋',
-          };
-          const overdueList = pendingReminders.filter((r) => r.due_date < today);
-          const todayList = pendingReminders.filter((r) => r.due_date === today);
-          const displayList = [...overdueList, ...todayList].slice(0, 5);
-          // The card is guarded on there being any pending reminder at all,
-          // but it only ever lists the overdue and due-today ones. With
-          // nothing but future reminders on file it rendered a header and an
-          // empty body — a pale band across the dashboard that came and went
-          // as reminders aged into today.
-          if (displayList.length === 0) return null;
-          const totalCount = pendingReminders.length;
-          return (
-            <motion.div {...itemOnMount}>
-              {/* White, like every other card. It used to be a full amber
-                  wash sitting directly beneath the amber alerts, so the top of
-                  the dashboard was two stacked blocks of the same colour. The
-                  heading carries the urgency instead. */}
-              <Card sx={{ mb: 4 }}>
-                <CardContent sx={{ p: 0 }}>
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    alignItems="center"
-                    sx={{ px: 2.5, py: 1.75 }}
-                  >
-                    <Stack direction="row" spacing={1.5} alignItems="center">
-                      <Box
-                        sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 2,
-                          bgcolor: 'warning.main',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
+            {callsLeft.length === 0 ? (
+              <Quiet>
+                {calls.length > 0
+                  ? 'Everyone tomorrow is confirmed.'
+                  : 'Nothing is booked tomorrow.'}
+              </Quiet>
+            ) : (
+              <Stack spacing={1.5}>
+                {callsLeft.slice(0, LIST_LIMIT).map((row) => (
+                  <Stack key={row.id} direction="row" spacing={1.5} alignItems="center">
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography
+                        dir="auto"
+                        sx={{ fontSize: 15, fontWeight: 600, textAlign: 'left' }}
+                        noWrap
                       >
-                        <NotificationsActiveIcon sx={{ color: 'white', fontSize: 17 }} />
-                      </Box>
-                      <Box>
-                        <Typography variant="subtitle2" fontWeight={700}>
-                          Reminders Due
-                          {overdueList.length > 0 && (
-                            <Typography
-                              component="span"
-                              sx={{ ml: 1, fontSize: 11, fontWeight: 700, color: 'error.main' }}
-                            >
-                              · {overdueList.length} overdue
-                            </Typography>
-                          )}
+                        {row.patient_name}
+                      </Typography>
+                      <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                        {[to12h(row.appointment_time), row.phone || 'No phone number']
+                          .filter(Boolean)
+                          .join(', ')}
+                      </Typography>
+                      {row.attempts > 0 && (
+                        <Typography sx={{ fontSize: 13, color: 'warning.main' }}>
+                          Tried {row.attempts === 1 ? 'once' : `${row.attempts} times`}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {totalCount} pending across all patients
-                        </Typography>
-                      </Box>
-                    </Stack>
+                      )}
+                    </Box>
                     <Button
-                      size="small"
-                      endIcon={<ArrowForwardIcon sx={{ fontSize: 13 }} />}
-                      onClick={() => navigate('/reminders')}
-                      sx={{ color: 'warning.dark', fontSize: 12, textTransform: 'none' }}
+                      variant="outlined"
+                      aria-haspopup="menu"
+                      aria-label={`Log call with ${row.patient_name}`}
+                      onClick={(e) => setCallMenu({ anchor: e.currentTarget, row })}
+                      sx={{ flexShrink: 0 }}
                     >
-                      View All
+                      Log call
                     </Button>
                   </Stack>
-                  <Divider sx={{ borderColor: 'warning.softBorder' }} />
-                  <Stack spacing={0}>
-                    {displayList.map((r, i) => {
-                      const isOverdue = r.due_date < today;
-                      const isToday2 = r.due_date === today;
-                      return (
-                        <Box
-                          key={r.id}
-                          sx={{
-                            px: 2.5,
-                            py: 1.25,
-                            borderBottom: i < displayList.length - 1 ? '1px solid #FFFBEB' : 'none',
-                          }}
-                        >
-                          <Stack direction="row" justifyContent="space-between" alignItems="center">
-                            <Stack
-                              direction="row"
-                              spacing={1.5}
-                              alignItems="center"
-                              sx={{ flex: 1, minWidth: 0 }}
-                            >
-                              <Typography fontSize={18} lineHeight={1}>
-                                {REMINDER_ICONS[r.type] || '📋'}
-                              </Typography>
-                              <Box sx={{ minWidth: 0, flex: 1 }}>
-                                <Typography variant="body2" fontWeight={600} noWrap>
-                                  {r.title}
-                                </Typography>
-                                <Stack direction="row" spacing={0.75} alignItems="center">
-                                  <Typography
-                                    variant="caption"
-                                    sx={{
-                                      fontWeight: 600,
-                                      color: isOverdue
-                                        ? '#DC2626'
-                                        : isToday2
-                                          ? '#B45309'
-                                          : 'text.secondary',
-                                    }}
-                                  >
-                                    {isOverdue ? '⚠ Overdue · ' : isToday2 ? '· Today · ' : ''}
-                                    {r.first_name} {r.last_name}
-                                    {r.patient_code ? ` (${r.patient_code})` : ''}
-                                  </Typography>
-                                </Stack>
-                              </Box>
-                            </Stack>
-                            <Stack direction="row" spacing={0.5}>
-                              <Tooltip title="Mark done">
-                                <IconButton
-                                  size="small"
-                                  sx={{ color: 'success.dark' }}
-                                  onClick={() => {
-                                    updateReminderStatus(r.id, 'completed');
-                                    setPendingReminders((prev) =>
-                                      prev.filter((x) => x.id !== r.id)
-                                    );
-                                  }}
-                                >
-                                  <CheckCircleIcon sx={{ fontSize: 18 }} />
-                                </IconButton>
-                              </Tooltip>
-                              <Tooltip title="Dismiss">
-                                <IconButton
-                                  size="small"
-                                  sx={{ opacity: 0.5 }}
-                                  onClick={() => {
-                                    updateReminderStatus(r.id, 'dismissed');
-                                    setPendingReminders((prev) =>
-                                      prev.filter((x) => x.id !== r.id)
-                                    );
-                                  }}
-                                >
-                                  <DoDisturbIcon sx={{ fontSize: 18 }} />
-                                </IconButton>
-                              </Tooltip>
-                              <Tooltip title="Open patient">
-                                <Button
-                                  size="small"
-                                  variant="text"
-                                  onClick={() =>
-                                    navigate(`/patients/${r.patient_id}?tab=reminders`)
-                                  }
-                                  sx={{
-                                    minWidth: 0,
-                                    px: 1,
-                                    fontSize: 11,
-                                    color: 'warning.dark',
-                                    textTransform: 'none',
-                                  }}
-                                >
-                                  Open
-                                </Button>
-                              </Tooltip>
-                            </Stack>
-                          </Stack>
-                        </Box>
-                      );
-                    })}
-                    {totalCount > 5 && (
-                      <Box sx={{ px: 2.5, py: 1.25, textAlign: 'center' }}>
-                        <Typography variant="caption" color="text.secondary">
-                          + {totalCount - 5} more ·{' '}
-                          <Typography
-                            component="span"
-                            variant="caption"
-                            sx={{ color: 'warning.dark', cursor: 'pointer', fontWeight: 600 }}
-                            onClick={() => navigate('/reminders')}
-                          >
-                            View all
-                          </Typography>
-                        </Typography>
-                      </Box>
-                    )}
-                  </Stack>
-                </CardContent>
-              </Card>
-            </motion.div>
-          );
-        })()}
-
-      {/* Today's Schedule + Activity Feed */}
-      <Grid container spacing={2.5}>
-        <Grid size={{ xs: 12, md: 7 }}>
-          <motion.div
-            variants={itemVariants}
-            // Let the card fill its grid cell, so a shorter card in a row does
-            // not leave a gap beneath it.
-            style={{ height: '100%' }}
-          >
-            <Card
-              sx={{
-                borderRadius: 3,
-                border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}`,
-                height: '100%',
-              }}
-            >
-              <CardContent sx={{ p: 0 }}>
-                <Stack
-                  direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
-                  sx={{ p: 2.5, pb: 0 }}
-                >
-                  <Stack direction="row" spacing={1.5} alignItems="center">
-                    <Box
-                      sx={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 2,
-                        background: 'transparent',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <CalendarTodayIcon sx={{ color: '#64748B', fontSize: 18 }} />
-                    </Box>
-                    <Box>
-                      <Typography variant="subtitle1" fontWeight={600}>
-                        Today&apos;s Schedule
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {stats.upcomingAppointments.length} appointment
-                        {stats.upcomingAppointments.length !== 1 ? 's' : ''} today
-                      </Typography>
-                    </Box>
-                  </Stack>
-                  <Button
-                    size="small"
-                    endIcon={<ArrowForwardIcon sx={{ fontSize: 14 }} />}
-                    onClick={() => navigate('/appointments')}
-                    sx={{ color: colors.primary.main, fontSize: 13 }}
-                  >
-                    View All
-                  </Button>
-                </Stack>
-                <Divider sx={{ mt: 2 }} />
-                {stats.upcomingAppointments.length === 0 ? (
-                  // A grey sentence and no way forward. The shared empty state
-                  // gives the day's most likely next action instead.
-                  <EmptyState
-                    type="appointments"
-                    title="Nothing booked today"
-                    description="A free day, or the diary has not been filled in yet."
-                    actionLabel="Book an appointment"
-                    onAction={() => navigate('/appointments')}
-                  />
-                ) : (
-                  <Stack sx={{ p: 1 }}>
-                    {stats.upcomingAppointments.map((apt) => {
-                      const patient = patientsMap[apt.patient_id];
-                      const aptDate = parseISO(apt.appointment_date);
-                      const isAptToday = isValid(aptDate) && isToday(aptDate);
-                      const procedureColor = apt.procedure_code
-                        ? getColorByProcedureCode(apt.procedure_code)
-                        : null;
-                      const statusColors = getStatusColor(apt.status);
-
-                      return (
-                        <Box
-                          key={apt.id}
-                          {...clickable(() => navigate(`/patients/${apt.patient_id}`))}
-                          sx={{
-                            p: 1.5,
-                            mx: 1,
-                            mb: 0.5,
-                            borderRadius: 2,
-                            cursor: 'pointer',
-                            borderLeft: `3px solid ${procedureColor || (isAptToday ? colors.primary.main : colors.neutral[300])}`,
-                            transition: 'all 0.15s',
-                            '&:hover': {
-                              bgcolor: isDark ? 'rgba(255,255,255,0.03)' : colors.neutral[50],
-                              transform: 'translateX(2px)',
-                            },
-                          }}
-                        >
-                          <Stack
-                            direction="row"
-                            justifyContent="space-between"
-                            alignItems="flex-start"
-                          >
-                            <Stack
-                              direction="row"
-                              spacing={1.5}
-                              alignItems="center"
-                              sx={{ minWidth: 0, flex: 1 }}
-                            >
-                              <PatientAvatar size={38} iconSize={20} />
-                              <Box sx={{ minWidth: 0 }}>
-                                <Stack direction="row" spacing={1} alignItems="center">
-                                  <Typography variant="body2" fontWeight={600} noWrap>
-                                    {patient
-                                      ? `${patient.first_name} ${patient.last_name}`
-                                      : `Patient #${apt.patient_id}`}
-                                  </Typography>
-                                  <MedicalAlertChip patient={patient} dense />
-                                  <ProviderChip appointment={apt} dense />
-                                  <Chip
-                                    label={apt.status || 'scheduled'}
-                                    size="small"
-                                    sx={{
-                                      height: 18,
-                                      fontSize: 10,
-                                      fontWeight: 600,
-                                      bgcolor: statusColors.bg,
-                                      color: statusColors.color,
-                                      textTransform: 'capitalize',
-                                    }}
-                                  />
-                                  {(apt.status === 'scheduled' || apt.status === 'in-progress') && (
-                                    <Tooltip
-                                      title={
-                                        apt.confirmed
-                                          ? 'Patient confirmed — click to undo'
-                                          : 'Click when the patient confirms'
-                                      }
-                                    >
-                                      <Chip
-                                        icon={
-                                          apt.confirmed ? (
-                                            <HowToRegIcon sx={{ fontSize: '12px !important' }} />
-                                          ) : (
-                                            <PendingActionsIcon
-                                              sx={{ fontSize: '12px !important' }}
-                                            />
-                                          )
-                                        }
-                                        label={apt.confirmed ? 'Confirmed' : 'Pending'}
-                                        size="small"
-                                        onClick={(e) => handleToggleConfirmed(apt, e)}
-                                        sx={{
-                                          height: 18,
-                                          fontSize: 10,
-                                          fontWeight: 600,
-                                          cursor: 'pointer',
-                                          bgcolor: apt.confirmed ? 'info.soft' : 'action.hover',
-                                          color: apt.confirmed ? 'info.main' : 'text.disabled',
-                                          '& .MuiChip-icon': { color: 'inherit', ml: 0.5 },
-                                          '&:hover': {
-                                            bgcolor: apt.confirmed
-                                              ? 'info.softBorder'
-                                              : 'action.selected',
-                                          },
-                                        }}
-                                      />
-                                    </Tooltip>
-                                  )}
-                                </Stack>
-                                <Stack
-                                  direction="row"
-                                  spacing={0.5}
-                                  alignItems="center"
-                                  sx={{ mt: 0.25 }}
-                                >
-                                  <AccessTimeIcon
-                                    sx={{ fontSize: 12, color: colors.neutral[400] }}
-                                  />
-                                  <Typography
-                                    variant="caption"
-                                    color="text.secondary"
-                                    fontWeight={500}
-                                    sx={{ fontSize: 11 }}
-                                  >
-                                    {formatTime(apt.appointment_time)}
-                                  </Typography>
-                                  {apt.duration && (
-                                    <Typography
-                                      variant="caption"
-                                      sx={{ fontSize: 10, color: colors.neutral[400] }}
-                                    >
-                                      • {apt.duration}min
-                                    </Typography>
-                                  )}
-                                </Stack>
-                              </Box>
-                            </Stack>
-                          </Stack>
-
-                          {/* Procedure Box */}
-                          {apt.procedure_name && (
-                            <Box
-                              sx={{
-                                mt: 1,
-                                ml: 6.5,
-                                p: 0.75,
-                                borderRadius: 1.5,
-                                bgcolor: procedureColor ? `${procedureColor}10` : '#EEF2FF',
-                                border: `1px solid ${procedureColor ? `${procedureColor}25` : '#f3e8ff'}`,
-                              }}
-                            >
-                              <Stack direction="row" spacing={0.75} alignItems="center">
-                                <MedicalServicesIcon
-                                  sx={{ fontSize: 13, color: procedureColor || '#4F46E5' }}
-                                />
-                                <Typography
-                                  variant="caption"
-                                  fontWeight={600}
-                                  sx={{ fontSize: 11, color: procedureColor || '#4338CA', flex: 1 }}
-                                  noWrap
-                                >
-                                  {apt.procedure_code && (
-                                    <Box
-                                      component="span"
-                                      sx={{ fontWeight: 500, opacity: 0.7, mr: 0.5 }}
-                                    >
-                                      {apt.procedure_code}
-                                    </Box>
-                                  )}
-                                  {apt.procedure_name}
-                                </Typography>
-                              </Stack>
-                            </Box>
-                          )}
-
-                          {/* Same actions as the Appointments page — see
-                              AppointmentActions. */}
-                          <Box sx={{ mt: 1, pl: 6.5 }}>
-                            <AppointmentActions
-                              appointment={apt}
-                              patient={patient}
-                              dense
-                              onRemind={(a, p) => setRemindTarget({ appointment: a, patient: p })}
-                              onStatusChange={handleQuickStatusChange}
-                              onCheckIn={handleCheckIn}
-                              onBookFollowUp={(a) =>
-                                navigate('/appointments', {
-                                  state: { bookFollowUpFor: a.patient_id },
-                                })
-                              }
-                              onEdit={(a) =>
-                                navigate('/appointments', { state: { editAppointment: a } })
-                              }
-                            />
-                          </Box>
-                        </Box>
-                      );
-                    })}
-                  </Stack>
+                ))}
+                {callsLeft.length > LIST_LIMIT && (
+                  <Quiet>and {callsLeft.length - LIST_LIMIT} more</Quiet>
                 )}
-              </CardContent>
-            </Card>
-          </motion.div>
-        </Grid>
-        <Grid size={{ xs: 12, md: 5 }}>
-          <motion.div variants={itemVariants} style={{ height: '100%' }}>
-            <ActivityFeed activities={recentActivities} maxItems={8} />
-          </motion.div>
-        </Grid>
-      </Grid>
+              </Stack>
+            )}
+          </SideCard>
+
+          <SideCard title="Reminders" linkLabel="See all" to="/reminders">
+            {dueReminders.length === 0 ? (
+              <Quiet>Nothing is due today.</Quiet>
+            ) : (
+              <Stack spacing={0.75}>
+                {dueReminders.slice(0, LIST_LIMIT).map((r) => (
+                  <Stack
+                    key={r.id}
+                    component="label"
+                    direction="row"
+                    spacing={1}
+                    alignItems="flex-start"
+                    sx={{ cursor: 'pointer' }}
+                  >
+                    <Checkbox
+                      checked={false}
+                      onChange={() => finishReminder(r)}
+                      sx={{ p: 0.5, ml: -0.5 }}
+                    />
+                    <Box sx={{ minWidth: 0, pt: 0.5 }}>
+                      <Typography dir="auto" sx={{ fontSize: 15, textAlign: 'left' }}>
+                        {r.title}
+                      </Typography>
+                      <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                        {r.first_name} {r.last_name}
+                        {r.due_date < today && (
+                          <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>
+                            , overdue
+                          </Box>
+                        )}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                ))}
+                {dueReminders.length > LIST_LIMIT && (
+                  <Quiet>and {dueReminders.length - LIST_LIMIT} more</Quiet>
+                )}
+              </Stack>
+            )}
+            <Box sx={{ mt: 1.25 }}>
+              <SideLink to="/reminders" state={{ add: true }}>
+                Add a reminder
+              </SideLink>
+            </Box>
+          </SideCard>
+
+          <SideCard title="Money today" linkLabel="Open billing" to="/billing">
+            <MoneyRow label="Collected today" amount={money.collected} />
+            <MoneyRow label="Owed by all patients" amount={money.owed} />
+            {money.overduePatients > 0 && (
+              <MoneyRow
+                alert
+                label={`Overdue, ${money.overduePatients} patient${
+                  money.overduePatients === 1 ? '' : 's'
+                }`}
+                amount={money.overdue}
+              />
+            )}
+          </SideCard>
+
+          {lowStock.length > 0 && (
+            <SideCard title="Low stock" linkLabel="Open inventory" to="/inventory">
+              <Quiet>
+                {lowStock
+                  .slice(0, 3)
+                  .map((i) => i.name)
+                  .join(', ')}
+                {lowStock.length > 3 && ` and ${lowStock.length - 3} more`}
+              </Quiet>
+            </SideCard>
+          )}
+          {labPending > 0 && (
+            <SideCard title="Lab" linkLabel="Open lab requests" to="/lab-requests">
+              <Quiet>
+                {labPending} request{labPending === 1 ? '' : 's'} not back yet
+              </Quiet>
+            </SideCard>
+          )}
+        </Stack>
+      </Box>
+
+      <Menu
+        anchorEl={callMenu.anchor}
+        open={Boolean(callMenu.anchor)}
+        onClose={() => setCallMenu({ anchor: null, row: null })}
+      >
+        {CALL_OUTCOMES.map(([value, label]) => (
+          <MenuItem key={value} onClick={() => logCall(value)}>
+            {label}
+          </MenuItem>
+        ))}
+      </Menu>
+
+      <Snackbar
+        open={Boolean(doneReminder)}
+        autoHideDuration={6000}
+        onClose={(_, reason) => reason !== 'clickaway' && setDoneReminder(null)}
+      >
+        <Alert
+          severity="success"
+          action={
+            <Button color="inherit" size="small" onClick={undoReminder}>
+              Undo
+            </Button>
+          }
+        >
+          Reminder done
+        </Alert>
+      </Snackbar>
 
       <RemindDialog
         open={Boolean(remindTarget)}
@@ -978,15 +473,13 @@ function Dashboard() {
         appointment={completeTarget}
         patientName={
           completeTarget
-            ? `${patientsMap[completeTarget.patient_id]?.first_name || ''} ${
-                patientsMap[completeTarget.patient_id]?.last_name || ''
-              }`.trim()
+            ? `${completeTarget.first_name || ''} ${completeTarget.last_name || ''}`.trim()
             : ''
         }
         onClose={() => setCompleteTarget(null)}
-        onCompleted={loadData}
+        onCompleted={reload}
       />
-    </motion.div>
+    </>
   );
 }
 

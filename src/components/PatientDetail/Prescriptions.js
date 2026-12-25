@@ -265,19 +265,19 @@ function Prescriptions({ patientId, patientName, patient }) {
               font-size: 12px;
             }
             .header { 
-              border-bottom: 3px solid #4F46E5; 
+              border-bottom: 3px solid #4338CA; 
               padding-bottom: 15px; 
               margin-bottom: 20px;
               display: flex;
               justify-content: space-between;
               align-items: flex-start;
             }
-            .header h1 { color: #4F46E5; margin: 0 0 3px 0; font-size: 20px; }
-            .header .doctor-name { color: #1e293b; font-size: 14px; font-weight: 600; margin: 4px 0; }
+            .header h1 { color: #4338CA; margin: 0 0 3px 0; font-size: 20px; }
+            .header .doctor-name { color: #1F2229; font-size: 14px; font-weight: 600; margin: 4px 0; }
             .header p { margin: 0; color: #666; font-size: 11px; }
             .header-right { text-align: right; }
             .patient-info { 
-              background: #f8fafc; 
+              background: #F6F6F8; 
               padding: 12px 15px; 
               border-radius: 8px; 
               margin-bottom: 20px;
@@ -285,11 +285,11 @@ function Prescriptions({ patientId, patientName, patient }) {
               justify-content: space-between;
             }
             .prescription { margin-bottom: 20px; padding-bottom: 15px; }
-            .prescription-separator { border-top: 2px dashed #e2e8f0; padding-top: 20px; }
+            .prescription-separator { border-top: 2px dashed #E4E5E9; padding-top: 20px; }
             .rx-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-            .rx-symbol { font-size: 28px; color: #4F46E5; font-weight: bold; }
+            .rx-symbol { font-size: 28px; color: #4338CA; font-weight: bold; }
             .rx-number { 
-              background: #4F46E5; 
+              background: #4338CA; 
               color: white; 
               width: 24px; 
               height: 24px; 
@@ -300,10 +300,10 @@ function Prescriptions({ patientId, patientName, patient }) {
               font-size: 12px;
               font-weight: 600;
             }
-            .medication { font-size: 16px; font-weight: bold; color: #1e293b; margin-bottom: 10px; }
+            .medication { font-size: 16px; font-weight: bold; color: #1F2229; margin-bottom: 10px; }
             .details-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
             .details-table td { padding: 4px 8px 4px 0; vertical-align: top; }
-            .details-table .label { font-weight: 600; color: #64748b; width: 70px; }
+            .details-table .label { font-weight: 600; color: #5B616E; width: 70px; }
             .instructions { 
               background: #fffbeb; 
               padding: 10px 12px; 
@@ -315,7 +315,7 @@ function Prescriptions({ patientId, patientName, patient }) {
             .footer { 
               margin-top: 30px; 
               padding-top: 15px; 
-              border-top: 1px solid #e2e8f0;
+              border-top: 1px solid #E4E5E9;
               display: flex;
               justify-content: space-between;
               align-items: flex-end;
@@ -326,7 +326,7 @@ function Prescriptions({ patientId, patientName, patient }) {
               padding-top: 5px;
               font-size: 11px;
             }
-            .footer-note { color: #64748B; font-size: 10px; max-width: 300px; }
+            .footer-note { color: #5B616E; font-size: 10px; max-width: 300px; }
           </style>
         </head>
         <body>
@@ -450,28 +450,28 @@ function Prescriptions({ patientId, patientName, patient }) {
               margin: 0 auto;
             }
             .header { 
-              border-bottom: 3px solid #4F46E5; 
+              border-bottom: 3px solid #4338CA; 
               padding-bottom: 15px; 
               margin-bottom: 20px;
               display: flex;
               justify-content: space-between;
               align-items: flex-start;
             }
-            .header h1 { color: #4F46E5; margin: 0 0 3px 0; font-size: 20px; }
-            .header .doctor-name { color: #1e293b; font-size: 14px; font-weight: 600; margin: 4px 0; }
+            .header h1 { color: #4338CA; margin: 0 0 3px 0; font-size: 20px; }
+            .header .doctor-name { color: #1F2229; font-size: 14px; font-weight: 600; margin: 4px 0; }
             .header p { margin: 0; color: #666; font-size: 11px; }
             .patient-info { 
-              background: #f8fafc; 
+              background: #F6F6F8; 
               padding: 12px 15px; 
               border-radius: 8px; 
               margin-bottom: 20px;
             }
             .prescription { margin-bottom: 20px; padding-bottom: 15px; }
-            .prescription-separator { border-top: 2px dashed #e2e8f0; padding-top: 20px; }
+            .prescription-separator { border-top: 2px dashed #E4E5E9; padding-top: 20px; }
             .rx-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-            .rx-symbol { font-size: 28px; color: #4F46E5; font-weight: bold; }
+            .rx-symbol { font-size: 28px; color: #4338CA; font-weight: bold; }
             .rx-number { 
-              background: #4F46E5; 
+              background: #4338CA; 
               color: white; 
               width: 24px; 
               height: 24px; 
@@ -482,10 +482,10 @@ function Prescriptions({ patientId, patientName, patient }) {
               font-size: 12px;
               font-weight: 600;
             }
-            .medication { font-size: 16px; font-weight: bold; color: #1e293b; margin-bottom: 10px; }
+            .medication { font-size: 16px; font-weight: bold; color: #1F2229; margin-bottom: 10px; }
             .details-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
             .details-table td { padding: 4px 8px 4px 0; vertical-align: top; }
-            .details-table .label { font-weight: 600; color: #64748b; width: 70px; }
+            .details-table .label { font-weight: 600; color: #5B616E; width: 70px; }
             .instructions { 
               background: #fffbeb; 
               padding: 10px 12px; 
@@ -497,7 +497,7 @@ function Prescriptions({ patientId, patientName, patient }) {
             .footer { 
               margin-top: 30px; 
               padding-top: 15px; 
-              border-top: 1px solid #e2e8f0;
+              border-top: 1px solid #E4E5E9;
             }
             .signature-line { 
               border-top: 1px solid #333; 
@@ -581,10 +581,9 @@ Please take medications as prescribed.`;
         sx={{
           borderRadius: 3,
           mb: 3,
-          background: '#4F46E5',
         }}
       >
-        <CardContent sx={{ color: 'white' }}>
+        <CardContent>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             justifyContent="space-between"
@@ -605,18 +604,10 @@ Please take medications as prescribed.`;
                 <Chip
                   icon={<WarningIcon sx={{ color: '#B45309 !important' }} />}
                   label={`${expiringSoon.length} expiring soon`}
-                  sx={{ bgcolor: 'rgba(251, 191, 36, 0.2)', color: 'white', fontWeight: 500 }}
+                  sx={{ bgcolor: 'warning.soft', color: 'warning.dark', fontWeight: 500 }}
                 />
               )}
-              <Button
-                startIcon={<AddIcon />}
-                variant="contained"
-                onClick={() => setOpen(true)}
-                sx={{
-                  bgcolor: 'rgba(255,255,255,0.2)',
-                  '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' },
-                }}
-              >
+              <Button startIcon={<AddIcon />} variant="contained" onClick={() => setOpen(true)}>
                 New Prescription
               </Button>
             </Stack>

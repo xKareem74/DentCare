@@ -3,10 +3,11 @@ import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import Header from './Header';
 import Sidebar from './Sidebar';
+import { PageBarProvider } from './PageBar';
 import CommandPalette from '../Common/CommandPalette';
 import { useAuth } from '../../contexts/AuthContext';
 
-const DRAWER_WIDTH = 240;
+const DRAWER_WIDTH = 216;
 const MINI_DRAWER_WIDTH = 72;
 
 // How often to check for idle (ms)
@@ -116,43 +117,47 @@ function MainLayout({ children }) {
   const currentSidebarWidth = isMobile ? 0 : sidebarCollapsed ? MINI_DRAWER_WIDTH : DRAWER_WIDTH;
 
   return (
-    <Box sx={{ display: 'flex', height: '100vh' }}>
-      <Sidebar
-        isMobile={isMobile}
-        mobileOpen={mobileOpen}
-        onClose={() => setMobileOpen(false)}
-        collapsed={sidebarCollapsed}
-        onCollapseChange={setSidebarCollapsed}
-      />
-      <Box
-        sx={{
-          flexGrow: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          width: isMobile ? '100%' : `calc(100% - ${currentSidebarWidth}px)`,
-          transition: 'width 0.3s ease',
-        }}
-      >
-        <Header
+    <PageBarProvider>
+      <Box sx={{ display: 'flex', height: '100vh' }}>
+        <Sidebar
           isMobile={isMobile}
-          onMenuClick={handleDrawerToggle}
-          onSearchClick={() => setCommandPaletteOpen(true)}
+          mobileOpen={mobileOpen}
+          onClose={() => setMobileOpen(false)}
+          collapsed={sidebarCollapsed}
+          onCollapseChange={setSidebarCollapsed}
         />
         <Box
           sx={{
             flexGrow: 1,
-            p: { xs: 2, sm: 3 },
-            backgroundColor: 'background.default',
-            overflow: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 0,
+            width: isMobile ? '100%' : `calc(100% - ${currentSidebarWidth}px)`,
+            transition: 'width 0.3s ease',
           }}
         >
-          {children}
+          <Header
+            isMobile={isMobile}
+            onMenuClick={handleDrawerToggle}
+            onSearchClick={() => setCommandPaletteOpen(true)}
+          />
+          <Box
+            sx={{
+              flexGrow: 1,
+              px: { xs: 2, sm: 4 },
+              py: { xs: 2, sm: 3.5 },
+              backgroundColor: 'background.default',
+              overflow: 'auto',
+            }}
+          >
+            {children}
+          </Box>
         </Box>
-      </Box>
 
-      {/* Command Palette */}
-      <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
-    </Box>
+        {/* Command Palette */}
+        <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
+      </Box>
+    </PageBarProvider>
   );
 }
 

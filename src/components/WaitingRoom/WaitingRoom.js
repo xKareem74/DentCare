@@ -1,22 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Box, Button, Chip, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Button, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
-import EventSeatIcon from '@mui/icons-material/EventSeat';
-import HowToRegIcon from '@mui/icons-material/HowToReg';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import UndoIcon from '@mui/icons-material/Undo';
-import ScheduleIcon from '@mui/icons-material/Schedule';
-import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { gradients } from '../../theme';
 import { parseAlertList } from '../Common/MedicalAlertBanner';
 import EmptyState from '../Common/EmptyState';
 import CompleteAppointmentDialog from '../Common/CompleteAppointmentDialog';
 import { getWaitingRoomAsync, setAppointmentArrivalAsync } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
-import PatientAvatar from '../Common/PatientAvatar';
+import AppointmentActions from '../Appointments/AppointmentActions';
 
 /**
  * Who is here, right now.
@@ -63,30 +57,24 @@ const to12h = (time24) => {
 const LONG_WAIT_MINUTES = 15;
 
 const COLUMNS = [
-  {
-    key: 'expected',
-    label: 'Expected',
-    caption: 'Booked for today, not arrived yet',
-    palette: 'info',
-    icon: <ScheduleIcon />,
-  },
-  {
-    key: 'waiting',
-    label: 'Waiting',
-    caption: 'Arrived, waiting to be seen',
-    palette: 'warning',
-    icon: <MeetingRoomIcon />,
-  },
-  {
-    key: 'seated',
-    label: 'In chair',
-    caption: 'Currently being treated',
-    palette: 'success',
-    icon: <EventSeatIcon />,
-  },
+  { key: 'seated', label: 'In chair', caption: 'Being treated now' },
+  { key: 'waiting', label: 'Waiting', caption: 'Arrived, not seen yet' },
+  { key: 'expected', label: 'Expected', caption: 'Still to arrive today' },
 ];
 
-function WaitingRoom() {
+/**
+ * Drawn by the Dashboard, which is where the front desk already is. It keeps
+ * its own data and timers; `onSummary` tells the page above how the day is
+ * going, and the remaining handlers fill each card's "More" menu.
+ */
+function WaitingRoom({
+  onSummary,
+  onRemind,
+  onStatusChange,
+  onToggleConfirmed,
+  onEdit,
+  refreshKey,
+}) {
   const theme = useTheme();
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
@@ -102,7 +90,7 @@ function WaitingRoom() {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   useDataSync(load);
 
@@ -146,6 +134,10 @@ function WaitingRoom() {
     0
   );
 
+  useEffect(() => {
+    onSummary?.({ total: rows.length, done: doneCount, longestWait });
+  }, [onSummary, rows.length, doneCount, longestWait]);
+
   const renderCard = (apt, columnKey) => {
     const allergies = parseAlertList(apt.allergies);
     const alerts = parseAlertList(apt.medical_alerts);
@@ -153,13 +145,9 @@ function WaitingRoom() {
     const seatedFor = minutesSince(apt.seated_at, now);
     const overdue = columnKey === 'waiting' && waited >= LONG_WAIT_MINUTES;
     const name = `${apt.first_name || ''} ${apt.last_name || ''}`.trim() || 'Unknown patient';
-    const subtitle = [
-      to12h(apt.appointment_time),
-      apt.procedure_name || apt.type,
-      apt.provider_name,
-    ]
+    const subtitle = [apt.procedure_name || apt.type, apt.provider_name]
       .filter(Boolean)
-      .join(' · ');
+      .join(' with ');
 
     return (
       <motion.div
@@ -173,51 +161,70 @@ function WaitingRoom() {
         <Paper
           elevation={0}
           sx={{
-            p: 1.5,
+            p: 1.75,
             mb: 1.25,
-            borderRadius: 2,
+            borderRadius: 3,
             border: '1px solid',
             borderColor: overdue ? 'error.main' : 'divider',
             bgcolor: overdue ? alpha(theme.palette.error.main, 0.06) : 'background.paper',
           }}
         >
-          <Stack direction="row" spacing={1.25} alignItems="flex-start">
-            <PatientAvatar size={36} />
-            <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Typography
-                variant="subtitle2"
-                sx={{ fontWeight: 700, cursor: 'pointer', '&:hover': { color: 'primary.main' } }}
-                onClick={() => navigate(`/patients/${apt.patient_id}`)}
-                noWrap
-              >
-                {name}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                {subtitle}
-              </Typography>
-
-              {(allergies.length > 0 || alerts.length > 0) && (
-                <Tooltip title={[...allergies, ...alerts].join(', ')}>
-                  <Chip
-                    size="small"
-                    icon={<WarningAmberIcon />}
-                    label={allergies.length > 0 ? allergies.join(', ') : alerts.join(', ')}
-                    sx={{
-                      mt: 0.75,
-                      maxWidth: '100%',
-                      height: 22,
-                      fontWeight: 700,
-                      fontSize: 11,
-                      bgcolor: alpha(theme.palette.error.main, 0.12),
-                      color:
-                        theme.palette.mode === 'dark'
-                          ? theme.palette.error.light
-                          : theme.palette.error.dark,
-                    }}
-                  />
-                </Tooltip>
+          <Box>
+            <Box>
+              <Stack direction="row" spacing={1} justifyContent="space-between">
+                <Typography
+                  component={Link}
+                  to={`/patients/${apt.patient_id}`}
+                  dir="auto"
+                  sx={{
+                    fontSize: 16,
+                    fontWeight: 600,
+                    minWidth: 0,
+                    overflowWrap: 'anywhere',
+                    color: 'text.primary',
+                    textDecoration: 'none',
+                    '&:hover': { color: 'primary.onSoft', textDecoration: 'underline' },
+                  }}
+                >
+                  {name}
+                </Typography>
+                <Typography sx={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  {to12h(apt.appointment_time)}
+                </Typography>
+              </Stack>
+              {subtitle && (
+                <Typography sx={{ mt: 0.25, fontSize: 14 }} color="text.secondary">
+                  {subtitle}
+                </Typography>
               )}
 
+              {(allergies.length > 0 || alerts.length > 0) && (
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  sx={{
+                    mt: 0.75,
+                    color: theme.palette.mode === 'dark' ? 'error.light' : 'error.dark',
+                  }}
+                >
+                  <WarningAmberIcon sx={{ fontSize: 18 }} />
+                  <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
+                    {[...allergies.map((a) => `Allergy: ${a}`), ...alerts].join(', ')}
+                  </Typography>
+                </Stack>
+              )}
+
+              {columnKey === 'expected' && (
+                <Typography
+                  sx={{
+                    mt: 0.5,
+                    fontSize: 13,
+                    color: apt.confirmed ? 'success.main' : 'text.secondary',
+                  }}
+                >
+                  {apt.confirmed ? 'Confirmed' : 'Not confirmed yet'}
+                </Typography>
+              )}
               {columnKey === 'waiting' && (
                 <Typography
                   variant="caption"
@@ -240,30 +247,19 @@ function WaitingRoom() {
                 </Typography>
               )}
 
-              <Stack direction="row" spacing={0.75} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
+              <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 1.25 }}>
                 {columnKey === 'expected' && (
-                  <Button
-                    size="small"
-                    variant="contained"
-                    startIcon={<HowToRegIcon />}
-                    onClick={() => move(apt, 'waiting')}
-                  >
+                  <Button fullWidth variant="outlined" onClick={() => move(apt, 'waiting')}>
                     Check in
                   </Button>
                 )}
                 {columnKey === 'waiting' && (
                   <>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      color="success"
-                      startIcon={<EventSeatIcon />}
-                      onClick={() => move(apt, 'seated')}
-                    >
-                      Seat
+                    <Button fullWidth variant="outlined" onClick={() => move(apt, 'seated')}>
+                      Seat patient
                     </Button>
                     <Tooltip title="Undo check-in">
-                      <IconButton size="small" onClick={() => move(apt, null)}>
+                      <IconButton aria-label="Undo check-in" onClick={() => move(apt, null)}>
                         <UndoIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
@@ -271,25 +267,28 @@ function WaitingRoom() {
                 )}
                 {columnKey === 'seated' && (
                   <>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      color="success"
-                      startIcon={<CheckCircleIcon />}
-                      onClick={() => setCompleteTarget(apt)}
-                    >
-                      Done
+                    <Button fullWidth variant="contained" onClick={() => setCompleteTarget(apt)}>
+                      Finish visit
                     </Button>
                     <Tooltip title="Back to waiting">
-                      <IconButton size="small" onClick={() => move(apt, 'waiting')}>
+                      <IconButton aria-label="Back to waiting" onClick={() => move(apt, 'waiting')}>
                         <UndoIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
                   </>
                 )}
+                <AppointmentActions
+                  menuOnly
+                  appointment={apt}
+                  patient={{ ...apt, id: apt.patient_id }}
+                  onRemind={onRemind}
+                  onStatusChange={onStatusChange}
+                  onToggleConfirmed={onToggleConfirmed}
+                  onEdit={onEdit}
+                />
               </Stack>
             </Box>
-          </Stack>
+          </Box>
         </Paper>
       </motion.div>
     );
@@ -301,115 +300,34 @@ function WaitingRoom() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1400, mx: 'auto' }}>
-        <Stack
-          direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          flexWrap="wrap"
-          useFlexGap
-          sx={{ mb: 3, gap: 2 }}
-        >
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <Box
-              sx={{
-                width: 40,
-                height: 40,
-                borderRadius: 2,
-                background: gradients.primary,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fff',
-              }}
-            >
-              <MeetingRoomIcon />
-            </Box>
-            <Box>
-              <Typography variant="h5" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
-                Waiting Room
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {new Date().toLocaleDateString(undefined, {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            {longestWait >= LONG_WAIT_MINUTES && (
-              <Chip
-                icon={<WarningAmberIcon />}
-                label={`Longest wait ${formatWait(longestWait)}`}
-                sx={{
-                  fontWeight: 700,
-                  bgcolor: alpha(theme.palette.error.main, 0.12),
-                  color:
-                    theme.palette.mode === 'dark'
-                      ? theme.palette.error.light
-                      : theme.palette.error.dark,
-                }}
-              />
-            )}
-            <Chip label={`${doneCount} done today`} variant="outlined" sx={{ fontWeight: 700 }} />
-          </Stack>
-        </Stack>
-
+      <Box>
         {!loading && rows.length === 0 ? (
           <EmptyState
             type="appointments"
             title="Nothing booked today"
-            subtitle="Bookings made for today show up here as soon as they exist."
-            actionLabel="Go to appointments"
-            onAction={() => navigate('/appointments')}
+            description="Bookings made for today show up here as soon as they exist."
+            actionLabel="Book an appointment"
+            onAction={() => navigate('/appointments', { state: { newAppointment: true } })}
           />
         ) : (
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="stretch">
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2.5} alignItems="flex-start">
             {COLUMNS.map((col) => {
               const items = grouped[col.key];
               return (
-                <Paper
+                <Box
                   key={col.key}
-                  elevation={0}
-                  sx={{
-                    flex: 1,
-                    minWidth: 0,
-                    p: 2,
-                    borderRadius: 3,
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    bgcolor: alpha(
-                      theme.palette[col.palette].main,
-                      theme.palette.mode === 'dark' ? 0.08 : 0.04
-                    ),
-                  }}
+                  component="section"
+                  sx={{ flex: 1, minWidth: 0, width: { xs: '100%', md: 'auto' } }}
                 >
-                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-                    <Box sx={{ color: `${col.palette}.main`, display: 'flex' }}>{col.icon}</Box>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                  <Stack direction="row" spacing={1} alignItems="baseline">
+                    <Typography component="h2" sx={{ fontSize: 17, fontWeight: 600 }}>
                       {col.label}
                     </Typography>
-                    <Chip
-                      size="small"
-                      label={items.length}
-                      sx={{
-                        fontWeight: 800,
-                        bgcolor: alpha(theme.palette[col.palette].main, 0.18),
-                        color:
-                          theme.palette.mode === 'dark'
-                            ? theme.palette[col.palette].light
-                            : theme.palette[col.palette].dark,
-                      }}
-                    />
+                    <Typography sx={{ fontSize: 17, color: 'text.secondary' }}>
+                      {items.length}
+                    </Typography>
                   </Stack>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ mb: 1.5, display: 'block' }}
-                  >
+                  <Typography color="text.secondary" sx={{ mt: 0.25, mb: 1.5, fontSize: 13 }}>
                     {col.caption}
                   </Typography>
 
@@ -419,14 +337,20 @@ function WaitingRoom() {
 
                   {items.length === 0 && (
                     <Typography
-                      variant="body2"
-                      color="text.disabled"
-                      sx={{ textAlign: 'center', py: 3 }}
+                      color="text.secondary"
+                      sx={{
+                        py: 3,
+                        fontSize: 14,
+                        textAlign: 'center',
+                        border: '1px dashed',
+                        borderColor: 'border.control',
+                        borderRadius: 3,
+                      }}
                     >
                       Nobody here
                     </Typography>
                   )}
-                </Paper>
+                </Box>
               );
             })}
           </Stack>

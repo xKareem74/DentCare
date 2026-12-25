@@ -60,6 +60,7 @@ import EmptyState from '../Common/EmptyState';
 import { animations } from '../../theme';
 import { matchesSearch } from '../../../public/search-text';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import PageBar from '../Layout/PageBar';
 
 /**
  * Four states, in the order they happen.
@@ -227,225 +228,66 @@ function LabRequests() {
   }
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={animations.container}
-      style={{ padding: 24 }}
-    >
+    <motion.div initial="hidden" animate="visible" variants={animations.container}>
       {/* Enhanced Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 3,
-            mb: 3,
-            borderRadius: 4,
-            bgcolor: 'primary.main',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              top: -50,
-              right: -50,
-              width: 150,
-              height: 150,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none',
-            },
-          }}
+      <PageBar title="Lab requests">
+        <Button
+          variant="outlined"
+          startIcon={<BusinessIcon />}
+          onClick={() => setLabDirectoryOpen(true)}
         >
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
-              <motion.div
-                initial={{ scale: 0, rotate: -180 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0, duration: 0.25, type: 'tween', ease: 'easeOut' }}
-              >
-                <Box
-                  sx={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 3,
-                    background: 'rgba(255,255,255,0.2)',
-                    backdropFilter: 'blur(10px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <ScienceIcon sx={{ fontSize: 28 }} />
-                </Box>
-              </motion.div>
-              <Box>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0, duration: 0.2 }}
-                >
-                  <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
-                    Lab Requests
-                  </Typography>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.03, duration: 0.2 }}
-                >
-                  <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                    {requests.length} total requests
-                  </Typography>
-                </motion.div>
-              </Box>
-            </Stack>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.4, duration: 0.3 }}
-            >
-              <Stack direction="row" spacing={1.5}>
-                <Button
-                  component={motion.button}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  variant="outlined"
-                  startIcon={<BusinessIcon />}
-                  onClick={() => setLabDirectoryOpen(true)}
-                  sx={{
-                    backgroundColor: 'transparent !important',
-                    color: '#ffffff !important',
-                    fontWeight: 600,
-                    px: 2,
-                    py: 1,
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    border: '1px solid rgba(255,255,255,0.5) !important',
-                    '&:hover': {
-                      backgroundColor: 'rgba(255,255,255,0.1) !important',
-                      border: '1px solid rgba(255,255,255,0.8) !important',
-                    },
-                  }}
-                >
-                  Lab Directory
-                </Button>
-                <Button
-                  component={motion.button}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  variant="contained"
-                  startIcon={<AddIcon />}
-                  onClick={handleAddNew}
-                  sx={{
-                    backgroundColor: 'rgba(255,255,255,0.2) !important',
-                    backdropFilter: 'blur(10px)',
-                    color: '#ffffff !important',
-                    fontWeight: 600,
-                    px: 2.5,
-                    py: 1.2,
-                    borderRadius: 2.5,
-                    textTransform: 'none',
-                    border: '1px solid rgba(255,255,255,0.3)',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.2)',
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      backgroundColor: 'rgba(255,255,255,0.3) !important',
-                      boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
-                    },
-                  }}
-                >
-                  New Request
-                </Button>
-              </Stack>
-            </motion.div>
-          </Stack>
-        </Paper>
-      </motion.div>
+          Lab directory
+        </Button>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNew}>
+          New request
+        </Button>
+      </PageBar>
 
       {/* Summary Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card
-            sx={{
-              borderRadius: 3,
-              bgcolor: 'primary.main',
-            }}
-          >
+          <Card>
             <CardContent sx={{ py: 2 }}>
-              <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+              <Typography variant="body2" color="text.secondary">
                 Total Requests
               </Typography>
-              <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
+              <Typography variant="h5" fontWeight={700}>
                 {requests.length}
               </Typography>
             </CardContent>
           </Card>
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card
-            sx={{
-              borderRadius: 3,
-              bgcolor: 'warning.dark',
-            }}
-          >
+          <Card>
             <CardContent sx={{ py: 2 }}>
-              <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+              <Typography variant="body2" color="text.secondary">
                 Pending
               </Typography>
-              <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
+              <Typography variant="h5" fontWeight={700}>
                 {pendingCount}
               </Typography>
             </CardContent>
           </Card>
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card
-            sx={{
-              borderRadius: 3,
-              bgcolor: 'success.main',
-            }}
-          >
+          <Card>
             <CardContent sx={{ py: 2 }}>
-              <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+              <Typography variant="body2" color="text.secondary">
                 Received
               </Typography>
-              <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
+              <Typography variant="h5" fontWeight={700}>
                 {requests.filter((r) => r.status === 'received').length}
               </Typography>
             </CardContent>
           </Card>
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <Card
-            sx={{
-              borderRadius: 3,
-              bgcolor: 'primary.main',
-            }}
-          >
+          <Card>
             <CardContent sx={{ py: 2 }}>
-              <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+              <Typography variant="body2" color="text.secondary">
                 Labs
               </Typography>
-              <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
+              <Typography variant="h5" fontWeight={700}>
                 {labs.length}
               </Typography>
             </CardContent>

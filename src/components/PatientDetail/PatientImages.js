@@ -55,10 +55,10 @@ import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 
 const categoryColors = {
-  xrays: '#4F46E5',
+  xrays: '#4338CA',
   photos: '#059669',
-  scans: '#4F46E5',
-  other: '#64748b',
+  scans: '#4338CA',
+  other: '#5B616E',
 };
 
 /**
@@ -426,10 +426,7 @@ function PatientImages({ patientId, patientName = '' }) {
           Download and Clear buttons stay in the page, and tabbing through the
           gallery lands on buttons nobody can see. */}
       <Collapse in={selectedIds.size > 0} unmountOnExit>
-        <Paper
-          elevation={3}
-          sx={{ mb: 2, p: 1.5, borderRadius: 2, background: '#4F46E5', color: 'white' }}
-        >
+        <Paper elevation={3} sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: 'primary.soft' }}>
           <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
             <Typography variant="subtitle2" fontWeight={700} sx={{ flex: 1 }}>
               {selectedIds.size} image{selectedIds.size !== 1 ? 's' : ''} selected
@@ -440,19 +437,10 @@ function PatientImages({ patientId, patientName = '' }) {
               disabled={downloading}
               startIcon={<FileDownloadIcon />}
               onClick={handleDownloadSelected}
-              sx={{
-                color: 'white',
-                borderColor: 'rgba(255,255,255,0.5)',
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' },
-              }}
             >
               {downloading ? 'Saving...' : 'Download'}
             </Button>
-            <Button
-              size="small"
-              onClick={() => setSelectedIds(new Set())}
-              sx={{ color: 'white', '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' } }}
-            >
+            <Button size="small" onClick={() => setSelectedIds(new Set())}>
               Clear
             </Button>
           </Stack>

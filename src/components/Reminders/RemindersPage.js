@@ -33,10 +33,9 @@ import PersonIcon from '@mui/icons-material/Person';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import { format, parseISO, isValid, isToday, addDays } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import PatientPicker from '../Common/PatientPicker';
-import { gradients } from '../../theme';
 import {
   getAllPendingRemindersAsync,
   getPatientsDueForRecallAsync,
@@ -50,12 +49,14 @@ import {
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import DateField from '../Common/DateField';
+import PageBar from '../Layout/PageBar';
+import BackToDashboard from '../Layout/BackToDashboard';
 
 const REMINDER_TYPES = [
-  { value: 'call', label: 'Call Patient', icon: '📞', color: '#4F46E5' },
-  { value: 'appointment', label: 'Schedule Appt.', icon: '📅', color: '#4F46E5' },
+  { value: 'call', label: 'Call Patient', icon: '📞', color: '#4338CA' },
+  { value: 'appointment', label: 'Schedule Appt.', icon: '📅', color: '#4338CA' },
   { value: 'checkup', label: 'Follow-Up Check', icon: '🔍', color: '#059669' },
-  { value: 'recall', label: 'Recall / Check-up', icon: '🔁', color: '#4F46E5' },
+  { value: 'recall', label: 'Recall / Check-up', icon: '🔁', color: '#4338CA' },
   { value: 'xray', label: 'Request X-Ray', icon: '🩻', color: '#B45309' },
   { value: 'prescription', label: 'Check Prescription', icon: '💊', color: '#ec4899' },
   { value: 'other', label: 'Other', icon: '📋', color: 'text.secondary' },
@@ -169,6 +170,14 @@ export default function RemindersPage() {
     setDialogOpen(true);
   };
 
+  // The Dashboard's "Add" comes here asking for the form straight away.
+  const location = useLocation();
+  useEffect(() => {
+    if (!location.state?.add) return;
+    openAdd();
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
+
   const openEdit = (r) => {
     setEditingId(r.id);
     setForm({
@@ -251,59 +260,19 @@ export default function RemindersPage() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1100, mx: 'auto' }}>
-        {/* Page header */}
-        <Stack
-          direction="row"
-          justifyContent="space-between"
-          alignItems="flex-start"
-          sx={{ mb: 3 }}
-        >
-          <Box>
-            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 0.5 }}>
-              <Box
-                sx={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 2,
-                  background: gradients.primary,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Typography fontSize={20}>🔔</Typography>
-              </Box>
-              <Box>
-                <Typography variant="h5" fontWeight={800}>
-                  Reminders & Tasks
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  All pending follow-up tasks across patients
-                </Typography>
-              </Box>
-            </Stack>
-          </Box>
-          <Stack direction="row" spacing={1}>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<FilterListIcon />}
-              onClick={() => setShowFilters((f) => !f)}
-              sx={{ textTransform: 'none', borderRadius: 2 }}
-            >
-              Filters
-            </Button>
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={openAdd}
-              sx={{ textTransform: 'none', borderRadius: 2 }}
-            >
-              Add Reminder
-            </Button>
-          </Stack>
-        </Stack>
+      <Box sx={{ maxWidth: 1100 }}>
+        <PageBar title="Reminders" before={<BackToDashboard />}>
+          <Button
+            variant="outlined"
+            startIcon={<FilterListIcon />}
+            onClick={() => setShowFilters((f) => !f)}
+          >
+            Filters
+          </Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openAdd}>
+            Add reminder
+          </Button>
+        </PageBar>
 
         {/* Recall: patients whose check-up is due and who have nothing booked */}
         {recallDue.length > 0 && (
@@ -780,7 +749,7 @@ export default function RemindersPage() {
                         cursor: 'pointer',
                         fontWeight: 600,
                         fontSize: 11,
-                        bgcolor: active ? '#4F46E5' : 'action.hover',
+                        bgcolor: active ? '#4338CA' : 'action.hover',
                         color: active ? 'white' : 'text.primary',
                         '&:hover': { bgcolor: active ? '#4f46e5' : 'divider' },
                       }}

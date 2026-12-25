@@ -52,8 +52,8 @@ const noteTypes = [
   { value: 'general', label: 'General', icon: NoteAltIcon, color: 'text.secondary' },
   { value: 'clinical', label: 'Clinical', icon: MedicalInformationIcon, color: '#059669' },
   { value: 'billing', label: 'Billing', icon: PaymentIcon, color: '#B45309' },
-  { value: 'appointment', label: 'Appointment', icon: EventIcon, color: '#4F46E5' },
-  { value: 'personal', label: 'Personal', icon: PersonIcon, color: '#4F46E5' },
+  { value: 'appointment', label: 'Appointment', icon: EventIcon, color: '#4338CA' },
+  { value: 'personal', label: 'Personal', icon: PersonIcon, color: '#4338CA' },
 ];
 
 const getNoteTypeInfo = (type) => noteTypes.find((t) => t.value === type) || noteTypes[0];
@@ -393,7 +393,7 @@ function PatientNotes({ patientId, noteTrigger }) {
               onClick={() => setFilter('all')}
               sx={{
                 fontWeight: 500,
-                bgcolor: filter === 'all' ? '#4F46E5' : 'action.hover',
+                bgcolor: filter === 'all' ? '#4338CA' : 'action.hover',
                 color: filter === 'all' ? 'white' : 'text.primary',
                 '&:hover': { bgcolor: filter === 'all' ? '#5a67d8' : 'divider' },
               }}

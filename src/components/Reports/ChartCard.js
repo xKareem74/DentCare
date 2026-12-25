@@ -52,7 +52,7 @@ function BarChart({ data, maxValue }) {
                 transition={{ delay: index * 0.1 + 0.2, duration: 0.5, ease: 'easeOut' }}
                 style={{
                   height: '100%',
-                  backgroundColor: item.color || '#4F46E5',
+                  backgroundColor: item.color || '#4338CA',
                   borderRadius: 5,
                 }}
               />

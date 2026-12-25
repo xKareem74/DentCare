@@ -1,25 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Alert,
   Autocomplete,
   Box,
   Button,
-  ButtonBase,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
-  Fab,
   Grid,
+  ListItemIcon,
+  Menu,
   MenuItem,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
-import { motion, AnimatePresence } from 'framer-motion';
 import EventIcon from '@mui/icons-material/Event';
 import AddIcon from '@mui/icons-material/Add';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
@@ -53,7 +51,7 @@ const quickActionItems = [
     label: 'Schedule Appointment',
     shortLabel: 'Schedule',
     icon: EventIcon,
-    color: '#4F46E5',
+    color: '#4338CA',
     description: 'Book a new appointment',
   },
   {
@@ -69,7 +67,7 @@ const quickActionItems = [
     label: 'New Prescription',
     shortLabel: 'Prescribe',
     icon: MedicationIcon,
-    color: '#4F46E5',
+    color: '#4338CA',
     description: 'Write a prescription',
   },
   {
@@ -77,7 +75,7 @@ const quickActionItems = [
     label: 'Lab Request',
     shortLabel: 'Lab',
     icon: ScienceIcon,
-    color: '#4F46E5',
+    color: '#4338CA',
     description: 'Create lab work request',
   },
   {
@@ -137,7 +135,7 @@ const categoryToType = (category) => {
 };
 
 function QuickActions({ patient, onActionComplete }) {
-  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState(null);
   const [activeDialog, setActiveDialog] = useState(null);
   const [teethPickerOpen, setTeethPickerOpen] = useState(false);
   const [dentalChart, setDentalChart] = useState({});
@@ -201,7 +199,7 @@ function QuickActions({ patient, onActionComplete }) {
   const [conflict, setConflict] = useState(null);
 
   const handleActionClick = (actionId) => {
-    setOpen(false);
+    setAnchor(null);
     setActiveDialog(actionId);
   };
 
@@ -446,7 +444,7 @@ function QuickActions({ patient, onActionComplete }) {
                   p: 1,
                   borderRadius: 1.5,
                   bgcolor: 'primary.soft',
-                  border: '1px solid #EEF2FF',
+                  border: '1px solid #EEECFB',
                 }}
               >
                 <Stack direction="row" spacing={1} alignItems="center">
@@ -635,7 +633,7 @@ function QuickActions({ patient, onActionComplete }) {
                   onClick={() => handleMedicationSelect(med)}
                   sx={{
                     cursor: 'pointer',
-                    bgcolor: prescriptionForm.medication === med.name ? '#4F46E5' : 'action.hover',
+                    bgcolor: prescriptionForm.medication === med.name ? '#4338CA' : 'action.hover',
                     color: prescriptionForm.medication === med.name ? 'white' : 'text.primary',
                   }}
                 />
@@ -856,145 +854,27 @@ function QuickActions({ patient, onActionComplete }) {
     </>
   );
 
-  const floatingMenu = (
-    <>
-      {/* Floating Menu */}
-      <Box
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        sx={{
-          position: 'fixed',
-          top: 186,
-          right: 42,
-          zIndex: 1300,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-end',
-        }}
-      >
-        {/* Main FAB */}
-        <Fab
-          disableRipple
-          sx={{
-            width: 52,
-            height: 52,
-            background: open ? '#4338CA' : '#4F46E5',
-            boxShadow: open
-              ? '0 4px 20px rgba(124,58,237,0.6)'
-              : '0 4px 16px rgba(124,58,237,0.45)',
-            transition: 'all 0.25s ease',
-            '&:hover': {
-              background: '#4338CA',
-              boxShadow: '0 6px 24px rgba(124,58,237,0.55)',
-              transform: 'scale(1.06)',
-            },
-          }}
-        >
-          <motion.div
-            animate={{ rotate: open ? 45 : 0 }}
-            transition={{ duration: 0.2, ease: 'easeInOut' }}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <AddIcon sx={{ color: 'white', fontSize: 26 }} />
-          </motion.div>
-        </Fab>
-
-        {/* Action Cards */}
-        <AnimatePresence>
-          {open && (
-            <motion.div
-              initial={{ opacity: 0, y: -6, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.97 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              style={{
-                marginTop: 10,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 7,
-                width: 220,
-              }}
-            >
-              {quickActionItems.map((action, index) => {
-                const Icon = action.icon;
-                return (
-                  <motion.div
-                    key={action.id}
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ delay: index * 0.04, duration: 0.15, ease: 'easeOut' }}
-                    style={{ width: '100%' }}
-                  >
-                    <ButtonBase
-                      onClick={() => handleActionClick(action.id)}
-                      sx={{
-                        display: 'grid',
-                        gridTemplateColumns: '40px 1fr',
-                        columnGap: '12px',
-                        alignItems: 'center',
-                        px: '14px',
-                        py: '10px',
-                        bgcolor: 'background.paper',
-                        borderRadius: 2.5,
-                        boxShadow: '0 4px 20px rgba(0,0,0,0.1), 0 1px 4px rgba(0,0,0,0.06)',
-                        border: `1.5px solid ${action.color}22`,
-                        textAlign: 'left',
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        transition: 'all 0.18s ease',
-                        '&:hover': {
-                          bgcolor: 'background.paper',
-                          borderColor: action.color,
-                          boxShadow: `0 6px 28px ${action.color}40, 0 2px 8px rgba(0,0,0,0.08)`,
-                        },
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 2,
-                          background: `${action.color}14`,
-                          border: `1.5px solid ${action.color}30`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Icon sx={{ color: action.color, fontSize: 21, display: 'block' }} />
-                      </Box>
-                      <Box>
-                        <Typography
-                          variant="body2"
-                          fontWeight={700}
-                          noWrap
-                          sx={{ color: 'text.primary', lineHeight: 1.3, fontSize: 13 }}
-                        >
-                          {action.label}
-                        </Typography>
-                        <Typography
-                          variant="caption"
-                          noWrap
-                          sx={{ color: 'text.disabled', lineHeight: 1.2, fontSize: 11 }}
-                        >
-                          {action.description}
-                        </Typography>
-                      </Box>
-                    </ButtonBase>
-                  </motion.div>
-                );
-              })}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </Box>
-    </>
-  );
-
   return (
     <>
-      {createPortal(floatingMenu, document.body)}
+      <Button
+        variant="outlined"
+        startIcon={<AddIcon />}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchor)}
+        onClick={(e) => setAnchor(e.currentTarget)}
+      >
+        Add
+      </Button>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+        {quickActionItems.map(({ id, label, icon: Icon }) => (
+          <MenuItem key={id} onClick={() => handleActionClick(id)}>
+            <ListItemIcon>
+              <Icon fontSize="small" />
+            </ListItemIcon>
+            {label}
+          </MenuItem>
+        ))}
+      </Menu>
       {dialogs}
     </>
   );

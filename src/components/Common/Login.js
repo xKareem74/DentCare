@@ -19,7 +19,6 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
-import { gradients, colors } from '../../theme';
 
 export default function Login() {
   const { login } = useAuth();
@@ -69,24 +68,25 @@ export default function Login() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#1E293B',
+        bgcolor: 'background.default',
         p: 2,
       }}
     >
       <Paper
-        elevation={24}
+        elevation={0}
         sx={{
           width: '100%',
           maxWidth: 400,
-          borderRadius: 3,
-          overflow: 'hidden',
+          borderRadius: 4,
+          border: '1px solid',
+          borderColor: 'divider',
         }}
       >
         {/* Header */}
         <Box
           sx={{
-            background: gradients.primary,
-            p: 4,
+            pt: 5,
+            px: 4,
             textAlign: 'center',
           }}
         >
@@ -95,7 +95,7 @@ export default function Login() {
               width: 56,
               height: 56,
               borderRadius: 2,
-              background: 'rgba(255,255,255,0.2)',
+              bgcolor: 'primary.main',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -105,10 +105,10 @@ export default function Login() {
           >
             <Typography sx={{ fontSize: 28, fontWeight: 800, color: 'white' }}>D</Typography>
           </Box>
-          <Typography variant="h5" fontWeight={700} color="white">
+          <Typography variant="h5" fontWeight={700}>
             {clinicInfo?.name || clinicInfo?.clinicName || 'DentCare'}
           </Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.5 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             Sign in to continue
           </Typography>
         </Box>
@@ -198,16 +198,9 @@ export default function Login() {
               fullWidth
               size="large"
               disabled={loading}
-              sx={{
-                background: gradients.primary,
-                borderRadius: 2,
-                py: 1.5,
-                fontWeight: 600,
-                fontSize: 15,
-                '&:hover': { background: colors.primary.dark },
-              }}
+              sx={{ py: 1.25 }}
             >
-              {loading ? <CircularProgress size={22} color="inherit" /> : 'Sign In'}
+              {loading ? <CircularProgress size={22} color="inherit" /> : 'Sign in'}
             </Button>
           </Stack>
         </Box>

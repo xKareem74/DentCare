@@ -18,7 +18,7 @@ function ProviderChip({ appointment, dense = false }) {
   const name = appointment?.provider_name;
   if (!name) return null;
 
-  const colour = appointment.provider_color || '#4F46E5';
+  const colour = appointment.provider_color || '#4338CA';
 
   return (
     <Chip

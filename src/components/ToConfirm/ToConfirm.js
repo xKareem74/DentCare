@@ -14,7 +14,6 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { alpha, useTheme } from '@mui/material/styles';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import PhoneMissedIcon from '@mui/icons-material/PhoneMissed';
@@ -28,7 +27,6 @@ import PhoneIcon from '@mui/icons-material/Phone';
 import { addDays, format, parseISO, isValid } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { gradients } from '../../theme';
 import EmptyState from '../Common/EmptyState';
 import RemindDialog from '../Appointments/RemindDialog';
 import ProviderChip from '../Appointments/ProviderChip';
@@ -40,6 +38,8 @@ import {
 } from '../../services/database';
 import { useDataSync } from '../../hooks/useDataSync';
 import PatientAvatar from '../Common/PatientAvatar';
+import PageBar from '../Layout/PageBar';
+import BackToDashboard from '../Layout/BackToDashboard';
 
 /**
  * The day's chasing list.
@@ -103,7 +103,6 @@ function formatTime(time24) {
 }
 
 function ToConfirm() {
-  const theme = useTheme();
   const navigate = useNavigate();
 
   const [when, setWhen] = useState('tomorrow');
@@ -191,56 +190,27 @@ function ToConfirm() {
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-      <Paper
-        elevation={0}
-        sx={{
-          p: 3,
-          mb: 3,
-          borderRadius: 4,
-          background: gradients.primary,
-          color: 'white',
-        }}
+      <PageBar
+        title="Calls to confirm"
+        before={<BackToDashboard />}
+        subtitle={`${dayLabel}, ${outstanding.length} still to reach${
+          confirmed.length > 0 ? `, ${confirmed.length} confirmed` : ''
+        }`}
       >
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
-          spacing={2}
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={when}
+          onChange={(_, value) => value && setWhen(value)}
         >
-          <Box>
-            <Typography variant="h5" fontWeight={800}>
-              To Confirm
-            </Typography>
-            <Typography variant="body2" sx={{ opacity: 0.9 }}>
-              {dayLabel} · {outstanding.length} still to reach
-              {confirmed.length > 0 && ` · ${confirmed.length} confirmed`}
-            </Typography>
-          </Box>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={when}
-            onChange={(_, value) => value && setWhen(value)}
-            sx={{
-              bgcolor: alpha('#fff', 0.15),
-              '& .MuiToggleButton-root': {
-                color: 'white',
-                border: 'none',
-                px: 2,
-                textTransform: 'none',
-                fontWeight: 700,
-              },
-              '& .Mui-selected': {
-                bgcolor: alpha('#fff', 0.9) + ' !important',
-                color: theme.palette.primary.main + ' !important',
-              },
-            }}
-          >
-            <ToggleButton value="tomorrow">Tomorrow</ToggleButton>
-            <ToggleButton value="today">Today</ToggleButton>
-          </ToggleButtonGroup>
-        </Stack>
-      </Paper>
+          <ToggleButton value="tomorrow" sx={{ px: 2 }}>
+            Tomorrow
+          </ToggleButton>
+          <ToggleButton value="today" sx={{ px: 2 }}>
+            Today
+          </ToggleButton>
+        </ToggleButtonGroup>
+      </PageBar>
 
       {!loading && outstanding.length === 0 && (
         <EmptyState

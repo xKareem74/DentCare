@@ -29,7 +29,6 @@ import {
   InputAdornment,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   Tab,
@@ -44,7 +43,6 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import PaymentIcon from '@mui/icons-material/Payment';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
@@ -78,6 +76,7 @@ import EmptyState from '../Common/EmptyState';
 import DateField from '../Common/DateField';
 import { matchesSearch } from '../../../public/search-text';
 import PatientAvatar from '../Common/PatientAvatar';
+import PageBar from '../Layout/PageBar';
 
 /**
  * The tabs, by name.
@@ -238,7 +237,7 @@ function SummaryCards({ items, claimSummary = { count: 0, outstanding: 0 } }) {
     <Grid container spacing={2.5} sx={{ mb: 3 }}>
       {cards.map((c) => (
         <Grid key={c.title} size={{ xs: 12, sm: 6, md: 2.4 }}>
-          <Card sx={{ borderRadius: 3, bgcolor: c.tone, color: 'white', border: 'none' }}>
+          <Card>
             <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
               <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                 <Box>
@@ -262,7 +261,7 @@ function SummaryCards({ items, claimSummary = { count: 0, outstanding: 0 } }) {
                     width: 38,
                     height: 38,
                     borderRadius: 2,
-                    bgcolor: 'rgba(255,255,255,0.2)',
+                    color: c.tone,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -437,72 +436,15 @@ function GlobalBilling() {
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible">
       {/* Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 3,
-            mb: 3,
-            borderRadius: 4,
-            background: '#059669',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              inset: 0,
-              background:
-                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-          }}
+      <PageBar title="Billing">
+        <Button
+          variant="outlined"
+          startIcon={<FileDownloadIcon />}
+          onClick={() => exportCSV(filtered)}
         >
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
-              <Box
-                sx={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 3,
-                  background: 'rgba(255,255,255,0.2)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <PaymentIcon sx={{ fontSize: 28 }} />
-              </Box>
-              <Box>
-                <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
-                  Billing
-                </Typography>
-                <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                  Manage all patient billing and payments
-                </Typography>
-              </Box>
-            </Stack>
-            <Button
-              variant="contained"
-              startIcon={<FileDownloadIcon />}
-              onClick={() => exportCSV(filtered)}
-              sx={{
-                bgcolor: 'rgba(255,255,255,0.2)',
-                backdropFilter: 'blur(4px)',
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' },
-                boxShadow: 'none',
-              }}
-            >
-              Export CSV
-            </Button>
-          </Stack>
-        </Paper>
-      </motion.div>
+          Export CSV
+        </Button>
+      </PageBar>
 
       {/* Tab switcher */}
       <motion.div variants={itemVariants}>
@@ -710,30 +652,22 @@ function GlobalBilling() {
                 sx={{
                   mb: 2,
                   borderRadius: 3,
-                  background: '#4F46E5',
-                  color: 'white',
+                  bgcolor: 'primary.soft',
+                  border: '1px solid',
+                  borderColor: 'primary.softBorder',
                 }}
               >
                 <CardContent sx={{ py: 1.5 }}>
                   <Stack direction="row" spacing={2} alignItems="center">
-                    <Typography variant="body2" fontWeight={600} sx={{ color: 'white' }}>
+                    <Typography variant="body2" fontWeight={600}>
                       {selectedIds.size} selected
                     </Typography>
-                    <Divider
-                      orientation="vertical"
-                      flexItem
-                      sx={{ bgcolor: 'rgba(255,255,255,0.3)' }}
-                    />
+                    <Divider orientation="vertical" flexItem />
                     {canManageBilling && (
                       <Button
                         size="small"
                         startIcon={<DoneAllIcon />}
                         onClick={() => setBulkConfirmOpen(true)}
-                        sx={{
-                          color: 'white',
-                          borderColor: 'rgba(255,255,255,0.5)',
-                          '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
-                        }}
                         variant="outlined"
                       >
                         Mark Paid
@@ -743,11 +677,6 @@ function GlobalBilling() {
                       size="small"
                       startIcon={<FileDownloadIcon />}
                       onClick={handleBulkExport}
-                      sx={{
-                        color: 'white',
-                        borderColor: 'rgba(255,255,255,0.5)',
-                        '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
-                      }}
                       variant="outlined"
                     >
                       Export Selected
@@ -756,7 +685,7 @@ function GlobalBilling() {
                       size="small"
                       startIcon={<ClearIcon />}
                       onClick={() => setSelectedIds(new Set())}
-                      sx={{ color: 'rgba(255,255,255,0.8)', ml: 'auto !important' }}
+                      sx={{ ml: 'auto !important' }}
                     >
                       Clear
                     </Button>
@@ -916,9 +845,9 @@ function GlobalBilling() {
                               selected={selectedIds.has(item.id)}
                               sx={{
                                 borderLeft: overdue ? '3px solid #DC2626' : '3px solid transparent',
-                                bgcolor: selectedIds.has(item.id) ? '#EEF2FF' : undefined,
+                                bgcolor: selectedIds.has(item.id) ? '#EEECFB' : undefined,
                                 '&:hover': {
-                                  bgcolor: selectedIds.has(item.id) ? '#EEF2FF' : 'action.hover',
+                                  bgcolor: selectedIds.has(item.id) ? '#EEECFB' : 'action.hover',
                                 },
                               }}
                             >

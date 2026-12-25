@@ -136,7 +136,7 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                     justifyContent: 'center',
                   }}
                 >
-                  <EventIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                  <EventIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                 </Box>
                 <Box>
                   <Typography variant="subtitle1" fontWeight={700}>
@@ -233,8 +233,8 @@ function AppointmentsHistory({ patientId, onScheduleNew, onAddNote }) {
                             sx={{
                               p: 2,
                               borderRadius: 2,
-                              border: isAptToday ? '2px solid #8b5cf6' : '1px solid #e2e8f0',
-                              bgcolor: isAptToday ? '#EEF2FF' : 'white',
+                              border: isAptToday ? '2px solid #8b5cf6' : '1px solid #E4E5E9',
+                              bgcolor: isAptToday ? '#EEECFB' : 'white',
                             }}
                           >
                             <Stack

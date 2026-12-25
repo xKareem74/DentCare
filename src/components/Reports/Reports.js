@@ -92,6 +92,7 @@ import EmptyState from '../Common/EmptyState';
 import { useDataSync } from '../../hooks/useDataSync';
 import DateField from '../Common/DateField';
 import PatientAvatar from '../Common/PatientAvatar';
+import PageBar from '../Layout/PageBar';
 
 /**
  * 'YYYY-MM' as 'March 2026'. Built by hand rather than through a Date: a bare
@@ -712,25 +713,25 @@ function Reports() {
           <style>
             @page { size: letter; margin: 0.75in; }
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #333; max-width: 800px; margin: 0 auto; padding: 20px; }
-            .header { border-bottom: 3px solid #4F46E5; padding-bottom: 20px; margin-bottom: 30px; }
-            .header h1 { color: #4F46E5; margin: 0 0 5px 0; font-size: 28px; }
+            .header { border-bottom: 3px solid #4338CA; padding-bottom: 20px; margin-bottom: 30px; }
+            .header h1 { color: #4338CA; margin: 0 0 5px 0; font-size: 28px; }
             .header p { margin: 0; color: #666; }
-            .date-range { background: #EEF2FF; padding: 10px 15px; border-radius: 8px; margin-bottom: 25px; font-size: 14px; }
+            .date-range { background: #EEECFB; padding: 10px 15px; border-radius: 8px; margin-bottom: 25px; font-size: 14px; }
             .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 30px; }
-            .stat-card { background: #f8fafc; padding: 15px; border-radius: 8px; text-align: center; }
-            .stat-value { font-size: 24px; font-weight: 700; color: #4F46E5; }
-            .stat-label { font-size: 12px; color: #64748b; margin-top: 5px; }
+            .stat-card { background: #F6F6F8; padding: 15px; border-radius: 8px; text-align: center; }
+            .stat-value { font-size: 24px; font-weight: 700; color: #4338CA; }
+            .stat-label { font-size: 12px; color: #5B616E; margin-top: 5px; }
             .section { margin-bottom: 30px; }
-            .section h2 { font-size: 18px; color: #334155; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+            .section h2 { font-size: 18px; color: #334155; border-bottom: 1px solid #E4E5E9; padding-bottom: 10px; }
             table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
-            th { background: #4F46E5; color: white; padding: 10px; text-align: left; }
-            td { border: 1px solid #e2e8f0; padding: 8px 10px; }
-            tr:nth-child(even) { background: #f8fafc; }
-            .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 11px; text-align: center; }
+            th { background: #4338CA; color: white; padding: 10px; text-align: left; }
+            td { border: 1px solid #E4E5E9; padding: 8px 10px; }
+            tr:nth-child(even) { background: #F6F6F8; }
+            .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #E4E5E9; color: #8A909C; font-size: 11px; text-align: center; }
             .chart-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
-            .chart-card { background: #f8fafc; padding: 15px; border-radius: 8px; }
-            .chart-card h3 { margin: 0 0 10px 0; font-size: 14px; color: #1E293B; }
-            .chart-item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #e2e8f0; }
+            .chart-card { background: #F6F6F8; padding: 15px; border-radius: 8px; }
+            .chart-card h3 { margin: 0 0 10px 0; font-size: 14px; color: #1F2229; }
+            .chart-item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E4E5E9; }
             .chart-item:last-child { border-bottom: none; }
           </style>
         </head>
@@ -827,7 +828,7 @@ function Reports() {
         data.appointmentStats.total -
         data.appointmentStats.completed -
         data.appointmentStats.cancelled,
-      color: '#4F46E5',
+      color: '#4338CA',
     },
   ];
 
@@ -876,151 +877,14 @@ function Reports() {
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible">
       {/* Enhanced Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 3,
-            mb: 3,
-            borderRadius: 4,
-            background: '#4F46E5',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              top: -50,
-              right: -50,
-              width: 150,
-              height: 150,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none',
-            },
-          }}
-        >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'flex-start', sm: 'center' }}
-            spacing={2}
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
-              <motion.div
-                initial={{ scale: 0, rotate: -180 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0, duration: 0.25, type: 'tween', ease: 'easeOut' }}
-              >
-                <Box
-                  sx={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 3,
-                    background: 'rgba(255,255,255,0.2)',
-                    backdropFilter: 'blur(10px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <AssessmentIcon sx={{ fontSize: 28 }} />
-                </Box>
-              </motion.div>
-              <Box>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0, duration: 0.2 }}
-                >
-                  <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
-                    Reports
-                  </Typography>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.03, duration: 0.2 }}
-                >
-                  <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                    Analytics and insights for your clinic
-                  </Typography>
-                </motion.div>
-              </Box>
-            </Stack>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.4, duration: 0.3 }}
-            >
-              <Stack direction="row" spacing={1}>
-                <Button
-                  component={motion.button}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  variant="contained"
-                  startIcon={<PictureAsPdfIcon />}
-                  onClick={exportToPDF}
-                  sx={{
-                    backgroundColor: 'rgba(255,255,255,0.2) !important',
-                    backdropFilter: 'blur(10px)',
-                    color: '#ffffff !important',
-                    fontWeight: 600,
-                    px: 2,
-                    py: 1,
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    border: '1px solid rgba(255,255,255,0.3)',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
-                    '&:hover': {
-                      backgroundColor: 'rgba(255,255,255,0.3) !important',
-                    },
-                  }}
-                >
-                  Export PDF
-                </Button>
-                <Button
-                  component={motion.button}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  variant="outlined"
-                  startIcon={<DownloadIcon />}
-                  onClick={exportToCSV}
-                  sx={{
-                    backgroundColor: 'transparent !important',
-                    color: '#ffffff !important',
-                    fontWeight: 600,
-                    px: 2,
-                    py: 1,
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    border: '1px solid rgba(255,255,255,0.5) !important',
-                    '&:hover': {
-                      backgroundColor: 'rgba(255,255,255,0.1) !important',
-                      border: '1px solid rgba(255,255,255,0.8) !important',
-                    },
-                  }}
-                >
-                  Export CSV
-                </Button>
-              </Stack>
-            </motion.div>
-          </Stack>
-        </Paper>
-      </motion.div>
+      <PageBar title="Reports">
+        <Button variant="outlined" startIcon={<DownloadIcon />} onClick={exportToCSV}>
+          Export CSV
+        </Button>
+        <Button variant="contained" startIcon={<PictureAsPdfIcon />} onClick={exportToPDF}>
+          Export PDF
+        </Button>
+      </PageBar>
 
       {/* Date Filter */}
       <motion.div variants={itemVariants}>
@@ -1076,10 +940,10 @@ function Reports() {
                   onClick={() => setDatePreset(preset.value)}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: datePreset === preset.value ? '#4F46E5' : 'action.hover',
+                    bgcolor: datePreset === preset.value ? '#4338CA' : 'action.hover',
                     color: datePreset === preset.value ? 'white' : 'text.primary',
                     '&:hover': {
-                      bgcolor: datePreset === preset.value ? '#4F46E5' : 'divider',
+                      bgcolor: datePreset === preset.value ? '#4338CA' : 'divider',
                     },
                   }}
                 />
@@ -1090,10 +954,10 @@ function Reports() {
                 onClick={() => setDatePreset('custom')}
                 sx={{
                   fontWeight: 500,
-                  bgcolor: datePreset === 'custom' ? '#4F46E5' : 'action.hover',
+                  bgcolor: datePreset === 'custom' ? '#4338CA' : 'action.hover',
                   color: datePreset === 'custom' ? 'white' : 'text.primary',
                   '&:hover': {
-                    bgcolor: datePreset === 'custom' ? '#4F46E5' : 'divider',
+                    bgcolor: datePreset === 'custom' ? '#4338CA' : 'divider',
                   },
                 }}
               />
@@ -1166,16 +1030,7 @@ function Reports() {
             {statCards.map((card) => (
               <Grid key={card.title} size={{ xs: 6, md: 3 }}>
                 <motion.div {...itemOnMount}>
-                  <Card
-                    sx={{
-                      borderRadius: 3,
-                      bgcolor: card.tone,
-                      color: 'white',
-                      border: 'none',
-                      '&:hover': { transform: 'translateY(-2px)' },
-                      transition: 'all 0.2s ease',
-                    }}
-                  >
+                  <Card>
                     <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
                       <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                         <Box>
@@ -1199,7 +1054,7 @@ function Reports() {
                             width: 40,
                             height: 40,
                             borderRadius: 2,
-                            bgcolor: 'rgba(255,255,255,0.2)',
+                            color: card.tone,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1256,7 +1111,7 @@ function Reports() {
                             justifyContent: 'center',
                           }}
                         >
-                          <AttachMoneyIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                          <AttachMoneyIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                         </Box>
                         <Box>
                           <Typography variant="subtitle1" fontWeight={700}>
@@ -1341,7 +1196,7 @@ function Reports() {
                       justifyContent: 'center',
                     }}
                   >
-                    <MedicalServicesIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                    <MedicalServicesIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                   </Box>
                   <Box>
                     <Typography variant="subtitle1" fontWeight={700}>
@@ -1619,7 +1474,7 @@ function Reports() {
                       justifyContent: 'center',
                     }}
                   >
-                    <AccountBalanceIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                    <AccountBalanceIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                   </Box>
                   <Box>
                     <Typography variant="subtitle1" fontWeight={700}>
@@ -2283,9 +2138,9 @@ function Reports() {
                   onClick={() => setSummaryMode('month')}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: summaryMode === 'month' ? '#4F46E5' : 'action.hover',
+                    bgcolor: summaryMode === 'month' ? '#4338CA' : 'action.hover',
                     color: summaryMode === 'month' ? 'white' : 'text.primary',
-                    '&:hover': { bgcolor: summaryMode === 'month' ? '#4F46E5' : 'divider' },
+                    '&:hover': { bgcolor: summaryMode === 'month' ? '#4338CA' : 'divider' },
                   }}
                 />
                 <Chip
@@ -2294,9 +2149,9 @@ function Reports() {
                   onClick={() => setSummaryMode('custom')}
                   sx={{
                     fontWeight: 500,
-                    bgcolor: summaryMode === 'custom' ? '#4F46E5' : 'action.hover',
+                    bgcolor: summaryMode === 'custom' ? '#4338CA' : 'action.hover',
                     color: summaryMode === 'custom' ? 'white' : 'text.primary',
-                    '&:hover': { bgcolor: summaryMode === 'custom' ? '#4F46E5' : 'divider' },
+                    '&:hover': { bgcolor: summaryMode === 'custom' ? '#4338CA' : 'divider' },
                   }}
                 />
               </Stack>
@@ -2344,8 +2199,6 @@ function Reports() {
                 sx={{
                   p: 2.5,
                   borderRadius: 3,
-                  background: '#4F46E5',
-                  color: 'white',
                 }}
               >
                 <Typography variant="body2" sx={{ opacity: 0.9, fontWeight: 500, fontSize: 12 }}>
@@ -2365,8 +2218,6 @@ function Reports() {
                 sx={{
                   p: 2.5,
                   borderRadius: 3,
-                  background: '#4F46E5',
-                  color: 'white',
                 }}
               >
                 <Typography variant="body2" sx={{ opacity: 0.9, fontWeight: 500, fontSize: 12 }}>
@@ -2386,8 +2237,6 @@ function Reports() {
                 sx={{
                   p: 2.5,
                   borderRadius: 3,
-                  background: '#4F46E5',
-                  color: 'white',
                 }}
               >
                 <Typography variant="body2" sx={{ opacity: 0.9, fontWeight: 500, fontSize: 12 }}>

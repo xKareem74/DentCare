@@ -14,7 +14,6 @@ import {
   InputLabel,
   LinearProgress,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -43,14 +42,15 @@ import InventoryEditor from './InventoryEditor';
 import { useDataSync } from '../../hooks/useDataSync';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
+import PageBar from '../Layout/PageBar';
 
 const categoryColors = {
-  Consumables: '#4F46E5',
-  Instruments: '#4F46E5',
+  Consumables: '#4338CA',
+  Instruments: '#4338CA',
   Medications: '#059669',
   Equipment: '#B45309',
-  'Office Supplies': '#64748b',
-  Other: '#64748B',
+  'Office Supplies': '#5B616E',
+  Other: '#5B616E',
 };
 
 // Use enhanced animations from theme
@@ -165,135 +165,15 @@ function Inventory() {
   }
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={containerVariants}
-      style={{ padding: 24 }}
-    >
+    <motion.div initial="hidden" animate="visible" variants={containerVariants}>
       {/* Enhanced Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 3,
-            mb: 3,
-            borderRadius: 4,
-            background: '#4F46E5',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              top: -50,
-              right: -50,
-              width: 150,
-              height: 150,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none',
-            },
-          }}
-        >
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
-              <motion.div
-                initial={{ scale: 0, rotate: -180 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0, duration: 0.25, type: 'tween', ease: 'easeOut' }}
-              >
-                <Box
-                  sx={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 3,
-                    background: 'rgba(255,255,255,0.2)',
-                    backdropFilter: 'blur(10px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <Inventory2Icon sx={{ fontSize: 28 }} />
-                </Box>
-              </motion.div>
-              <Box>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0, duration: 0.2 }}
-                >
-                  <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
-                    Inventory
-                  </Typography>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.03, duration: 0.2 }}
-                >
-                  <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                    {items.length} items in stock
-                  </Typography>
-                </motion.div>
-              </Box>
-            </Stack>
-            {canManageInventory && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.4, duration: 0.3 }}
-              >
-                <Button
-                  component={motion.button}
-                  whileHover={{ scale: 1.03, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                  variant="contained"
-                  startIcon={<AddIcon />}
-                  onClick={handleAddNew}
-                  sx={{
-                    backgroundColor: 'rgba(255,255,255,0.2) !important',
-                    backdropFilter: 'blur(10px)',
-                    color: '#ffffff !important',
-                    fontWeight: 600,
-                    px: 2.5,
-                    py: 1.2,
-                    borderRadius: 2.5,
-                    textTransform: 'none',
-                    border: '1px solid rgba(255,255,255,0.3)',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.2)',
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      backgroundColor: 'rgba(255,255,255,0.3) !important',
-                      boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
-                    },
-                  }}
-                >
-                  Add Item
-                </Button>
-              </motion.div>
-            )}
-          </Stack>
-        </Paper>
-      </motion.div>
+      <PageBar title="Inventory" subtitle={`${items.length} item${items.length === 1 ? '' : 's'}`}>
+        {canManageInventory && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNew}>
+            Add item
+          </Button>
+        )}
+      </PageBar>
 
       {/* Low Stock Alert */}
       {lowStockCount > 0 && (
@@ -415,8 +295,8 @@ function Inventory() {
                               size="small"
                               sx={{
                                 mt: 0.5,
-                                bgcolor: `${categoryColors[item.category] || '#64748b'}20`,
-                                color: categoryColors[item.category] || '#64748b',
+                                bgcolor: `${categoryColors[item.category] || '#5B616E'}20`,
+                                color: categoryColors[item.category] || '#5B616E',
                                 fontWeight: 500,
                               }}
                             />

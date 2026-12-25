@@ -22,6 +22,7 @@ import { INSTRUCTION_TEMPLATES } from '../../data/instructionTemplates';
 import { printInstruction, downloadInstructionPDF, buildWhatsAppMessage } from './InstructionPrint';
 import { shareToWhatsApp } from '../../utils/pdfUtils';
 import { useClinicInfoContext } from '../../contexts/ClinicInfoContext';
+import PageBar from '../Layout/PageBar';
 
 /**
  * Aftercare instruction sheets.
@@ -42,7 +43,7 @@ const LANGUAGES = [
   { value: 'ar', label: 'Arabic' },
 ];
 
-function Instructions() {
+function Instructions({ embedded = false }) {
   const { clinicInfo } = useClinicInfoContext();
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(INSTRUCTION_TEMPLATES[0]?.id || null);
@@ -91,14 +92,11 @@ function Instructions() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h4" fontWeight={700} sx={{ letterSpacing: '-0.02em' }}>
-          Instructions
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          Aftercare sheets to print or send. The same sheet suits anyone who had that procedure.
-        </Typography>
-      </Box>
+      {/* Opened from Settings it is one section of that page, not a page itself. */}
+      {!embedded && <PageBar title="Instructions" />}
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Aftercare sheets to print or send. The same sheet suits anyone who had that procedure.
+      </Typography>
 
       <Box sx={{ display: 'flex', gap: 2.5, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {/* The sheets */}

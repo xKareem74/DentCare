@@ -1,4 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+/* Shipped with the app. It came from Google's servers, so a clinic PC with no
+   internet quietly fell back to a different typeface. */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
 
 /* CSS Custom Properties - Indigo/Purple Theme */
 :root {

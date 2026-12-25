@@ -90,7 +90,7 @@ const commonMedications = [
     frequencies: ['Every 6 hours as needed', 'Every 4-6 hours', '3 times daily'],
     defaultDuration: 5,
     instructions: 'Take with food. Do not exceed 2400mg per day.',
-    color: '#4F46E5',
+    color: '#4338CA',
   },
   {
     name: 'Acetaminophen (Paracetamol)',
@@ -99,7 +99,7 @@ const commonMedications = [
     frequencies: ['Every 4-6 hours as needed', 'Every 6 hours', '4 times daily'],
     defaultDuration: 5,
     instructions: 'Do not exceed 3000mg per day. Avoid alcohol.',
-    color: '#4F46E5',
+    color: '#4338CA',
   },
   {
     name: 'Diclofenac',
@@ -108,7 +108,7 @@ const commonMedications = [
     frequencies: ['Twice daily', '3 times daily'],
     defaultDuration: 5,
     instructions: 'Take with food. Avoid if you have stomach ulcers.',
-    color: '#4F46E5',
+    color: '#4338CA',
   },
   {
     name: 'Naproxen',
@@ -117,7 +117,7 @@ const commonMedications = [
     frequencies: ['Twice daily', 'Every 12 hours'],
     defaultDuration: 5,
     instructions: 'Take with food or milk. Do not exceed 1250mg per day.',
-    color: '#4F46E5',
+    color: '#4338CA',
   },
   {
     name: 'Tramadol',
@@ -126,7 +126,7 @@ const commonMedications = [
     frequencies: ['Every 4-6 hours as needed', '3 times daily'],
     defaultDuration: 5,
     instructions: 'May cause drowsiness. Do not drive or operate machinery.',
-    color: '#4F46E5',
+    color: '#4338CA',
   },
   // Mouth Rinses
   {
@@ -193,7 +193,7 @@ const commonMedications = [
     frequencies: ['Apply as needed', 'Up to 4 times daily'],
     defaultDuration: 7,
     instructions: 'Apply small amount to affected area. Do not swallow.',
-    color: '#4F46E5',
+    color: '#4338CA',
   },
   {
     name: 'Kenacomb (Triamcinolone + Neomycin)',
@@ -202,7 +202,7 @@ const commonMedications = [
     frequencies: ['2-3 times daily', 'After meals and at bedtime'],
     defaultDuration: 7,
     instructions: 'Apply thin layer to affected area.',
-    color: '#4F46E5',
+    color: '#4338CA',
   },
   // Antifungal
   {
@@ -246,10 +246,10 @@ const commonMedications = [
 
 const categoryColors = {
   Antibiotic: '#DC2626',
-  'Pain Relief': '#4F46E5',
+  'Pain Relief': '#4338CA',
   'Mouth Rinse': '#059669',
   Steroid: '#B45309',
-  Topical: '#4F46E5',
+  Topical: '#4338CA',
   Antifungal: '#ec4899',
   Supplement: '#B45309',
 };
@@ -458,7 +458,7 @@ function PrescriptionEditor({ open, onClose, onSave, editPrescription, patient }
 
   const getMedCategoryColor = (medName) => {
     const med = commonMedications.find((m) => m.name === medName);
-    return med ? categoryColors[med.category] : '#64748b';
+    return med ? categoryColors[med.category] : '#5B616E';
   };
 
   return (

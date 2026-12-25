@@ -20,7 +20,7 @@ const illustrations = {
       <path d="M94 90H106M100 84V96" stroke="#059669" strokeWidth="2.5" strokeLinecap="round" />
       <defs>
         <linearGradient id="grad1" x1="0" y1="0" x2="140" y2="140">
-          <stop stopColor="#4F46E5" />
+          <stop stopColor="#4338CA" />
           <stop offset="1" stopColor="#14b8a6" />
         </linearGradient>
       </defs>
@@ -36,11 +36,11 @@ const illustrations = {
       <rect x="62" y="62" width="18" height="18" rx="4" fill="url(#grad2)" fillOpacity="0.12" />
       <rect x="84" y="62" width="18" height="18" rx="4" fill="url(#grad2)" fillOpacity="0.12" />
       <rect x="40" y="84" width="18" height="18" rx="4" fill="url(#grad2)" fillOpacity="0.12" />
-      <rect x="62" y="84" width="18" height="18" rx="4" fill="#4F46E5" fillOpacity="0.25" />
+      <rect x="62" y="84" width="18" height="18" rx="4" fill="#4338CA" fillOpacity="0.25" />
       <defs>
         <linearGradient id="grad2" x1="0" y1="0" x2="140" y2="140">
-          <stop stopColor="#4F46E5" />
-          <stop offset="1" stopColor="#4F46E5" />
+          <stop stopColor="#4338CA" />
+          <stop offset="1" stopColor="#4338CA" />
         </linearGradient>
       </defs>
     </svg>
@@ -102,8 +102,8 @@ const illustrations = {
       />
       <defs>
         <linearGradient id="grad5" x1="0" y1="0" x2="140" y2="140">
-          <stop stopColor="#4F46E5" />
-          <stop offset="1" stopColor="#4F46E5" />
+          <stop stopColor="#4338CA" />
+          <stop offset="1" stopColor="#4338CA" />
         </linearGradient>
       </defs>
     </svg>
@@ -117,12 +117,12 @@ const illustrations = {
         fill="url(#grad6)"
         fillOpacity="0.12"
       />
-      <circle cx="108" cy="48" r="18" fill="#4F46E5" fillOpacity="0.15" />
-      <path d="M102 48H114M108 42V54" stroke="#4F46E5" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="108" cy="48" r="18" fill="#4338CA" fillOpacity="0.15" />
+      <path d="M102 48H114M108 42V54" stroke="#4338CA" strokeWidth="2.5" strokeLinecap="round" />
       <defs>
         <linearGradient id="grad6" x1="0" y1="0" x2="140" y2="140">
-          <stop stopColor="#4F46E5" />
-          <stop offset="1" stopColor="#4F46E5" />
+          <stop stopColor="#4338CA" />
+          <stop offset="1" stopColor="#4338CA" />
         </linearGradient>
       </defs>
     </svg>
@@ -150,7 +150,7 @@ const illustrations = {
       />
       <defs>
         <linearGradient id="grad7" x1="0" y1="0" x2="140" y2="140">
-          <stop stopColor="#4F46E5" />
+          <stop stopColor="#4338CA" />
           <stop offset="1" stopColor="#14b8a6" />
         </linearGradient>
       </defs>

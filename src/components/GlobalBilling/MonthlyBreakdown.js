@@ -147,7 +147,7 @@ function MonthlyChart({ months }) {
                         transition={{ duration: 0.5, ease: 'easeOut' }}
                         style={{
                           width: 14,
-                          backgroundColor: '#4F46E5',
+                          backgroundColor: '#4338CA',
                           borderRadius: '3px 3px 0 0',
                           alignSelf: 'flex-end',
                         }}

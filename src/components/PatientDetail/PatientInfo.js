@@ -35,10 +35,9 @@ import MenuItem from '@mui/material/MenuItem';
 import { parseISO, isValid, differenceInYears, addMonths, format } from 'date-fns';
 import { motion } from 'framer-motion';
 import { updatePatient, getInsurersAsync } from '../../services/database';
-import MedicalAlertBanner, {
+import {
   COMMON_ALLERGIES,
   COMMON_MEDICAL_ALERTS,
-  hasMedicalAlerts,
   parseAlertList,
 } from '../Common/MedicalAlertBanner';
 import DateField from '../Common/DateField';
@@ -348,12 +347,6 @@ function PatientInfo({ patient, onUpdated }) {
                     </Box>
                   </Grid>
                 )}
-              {hasMedicalAlerts(patient) && (
-                <Grid size={12}>
-                  <Divider sx={{ mb: 2 }} />
-                  <MedicalAlertBanner patient={patient} dense />
-                </Grid>
-              )}
               <Grid size={12}>
                 <Divider sx={{ mb: 2 }} />
                 <InfoItem

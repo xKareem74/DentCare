@@ -49,6 +49,7 @@ import ExpenseChart from './ExpenseChart';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import EmptyState from '../Common/EmptyState';
 import { animations } from '../../theme';
+import PageBar from '../Layout/PageBar';
 
 const datePresets = [
   { label: 'Today', value: 'today' },
@@ -163,7 +164,7 @@ function Expenses() {
 
   const getCategoryColor = (categoryName) => {
     const cat = categories.find((c) => c.name === categoryName);
-    return cat?.color || '#64748b';
+    return cat?.color || '#5B616E';
   };
 
   const filteredExpenses = expenses.filter((exp) => {
@@ -184,177 +185,47 @@ function Expenses() {
   }
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={animations.container}
-      style={{ padding: 24 }}
-    >
+    <motion.div initial="hidden" animate="visible" variants={animations.container}>
       {/* Enhanced Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 3,
-            mb: 3,
-            borderRadius: 4,
-            background: '#059669',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              top: -50,
-              right: -50,
-              width: 150,
-              height: 150,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none',
-            },
-          }}
-        >
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
-              <motion.div
-                initial={{ scale: 0, rotate: -180 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0, duration: 0.25, type: 'tween', ease: 'easeOut' }}
-              >
-                <Box
-                  sx={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 3,
-                    background: 'rgba(255,255,255,0.2)',
-                    backdropFilter: 'blur(10px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <AccountBalanceWalletIcon sx={{ fontSize: 28 }} />
-                </Box>
-              </motion.div>
-              <Box>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0, duration: 0.2 }}
-                >
-                  <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
-                    Expenses
-                  </Typography>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.03, duration: 0.2 }}
-                >
-                  <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                    Track and manage clinic expenses
-                  </Typography>
-                </motion.div>
-              </Box>
-            </Stack>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.4, duration: 0.3 }}
-            >
-              <Button
-                component={motion.button}
-                whileHover={{ scale: 1.03, y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={handleAddNew}
-                sx={{
-                  backgroundColor: 'rgba(255,255,255,0.2) !important',
-                  backdropFilter: 'blur(10px)',
-                  color: '#ffffff !important',
-                  fontWeight: 600,
-                  px: 2.5,
-                  py: 1.2,
-                  borderRadius: 2.5,
-                  textTransform: 'none',
-                  border: '1px solid rgba(255,255,255,0.3)',
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.2)',
-                  transition: 'all 0.2s ease',
-                  '&:hover': {
-                    backgroundColor: 'rgba(255,255,255,0.3) !important',
-                    boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
-                  },
-                }}
-              >
-                Add Expense
-              </Button>
-            </motion.div>
-          </Stack>
-        </Paper>
-      </motion.div>
+      <PageBar title="Expenses">
+        <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNew}>
+          Add expense
+        </Button>
+      </PageBar>
 
       {/* Summary Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <Card
-            sx={{
-              borderRadius: 3,
-              background: '#4F46E5',
-            }}
-          >
+          <Card>
             <CardContent>
               <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                <AccountBalanceWalletIcon sx={{ color: 'rgba(255,255,255,0.8)' }} />
-                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+                <AccountBalanceWalletIcon sx={{ color: 'text.secondary' }} />
+                <Typography variant="body2" color="text.secondary">
                   Total Expenses
                 </Typography>
               </Stack>
-              <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
+              <Typography variant="h5" fontWeight={700}>
                 {formatCurrency(totalExpenses)}
               </Typography>
-              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)' }}>
+              <Typography variant="caption" color="text.secondary">
                 {datePresets.find((p) => p.value === datePreset)?.label}
               </Typography>
             </CardContent>
           </Card>
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <Card
-            sx={{
-              borderRadius: 3,
-              background: '#059669',
-            }}
-          >
+          <Card>
             <CardContent>
               <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                <TrendingUpIcon sx={{ color: 'rgba(255,255,255,0.8)' }} />
-                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+                <TrendingUpIcon sx={{ color: 'text.secondary' }} />
+                <Typography variant="body2" color="text.secondary">
                   Transactions
                 </Typography>
               </Stack>
-              <Typography variant="h4" fontWeight={700} sx={{ color: 'white' }}>
+              <Typography variant="h5" fontWeight={700}>
                 {expenses.length}
               </Typography>
-              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)' }}>
+              <Typography variant="caption" color="text.secondary">
                 Expense entries
               </Typography>
             </CardContent>

@@ -96,6 +96,32 @@ function MedicalAlertBanner({ patient, dense = false, sx }) {
     />
   );
 
+  if (dense) {
+    return (
+      <Box
+        role="alert"
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: 1,
+          px: 1.75,
+          py: 1.25,
+          borderRadius: 2,
+          bgcolor: 'error.soft',
+          color: theme.palette.mode === 'dark' ? 'error.light' : 'error.dark',
+          fontWeight: 600,
+          fontSize: 15,
+          ...sx,
+        }}
+      >
+        <WarningAmberIcon fontSize="small" />
+        {allergies.length > 0 && <span>Allergies: {allergies.join(', ')}</span>}
+        {alerts.length > 0 && <span>Medical alerts: {alerts.join(', ')}</span>}
+      </Box>
+    );
+  }
+
   return (
     <Alert
       severity="error"

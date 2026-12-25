@@ -65,10 +65,10 @@ jest.mock('../../../services/database', () => ({
 
 jest.mock('../../../hooks/useDataSync', () => ({ useDataSync: jest.fn() }));
 
-const renderRoom = () =>
+const renderRoom = (props = {}) =>
   render(
     <MemoryRouter>
-      <WaitingRoom />
+      <WaitingRoom {...props} />
     </MemoryRouter>
   );
 
@@ -82,25 +82,27 @@ beforeEach(() => {
 
 describe('<WaitingRoom />', () => {
   it('sorts today into the three columns', async () => {
-    renderRoom();
+    const onSummary = jest.fn();
+    renderRoom({ onSummary });
     await waitFor(() => expect(screen.getByText('Amira Hassan')).toBeInTheDocument());
     expect(screen.getByText('Expected')).toBeInTheDocument();
     expect(screen.getByText('Waiting')).toBeInTheDocument();
     expect(screen.getByText('In chair')).toBeInTheDocument();
     // The completed one leaves the columns and is counted instead.
     expect(screen.queryByText('Leila Omar')).not.toBeInTheDocument();
-    expect(screen.getByText('1 done today')).toBeInTheDocument();
+    expect(onSummary).toHaveBeenLastCalledWith(expect.objectContaining({ total: 3, done: 1 }));
   });
 
   it('surfaces an allergy on the card', async () => {
     renderRoom();
-    await waitFor(() => expect(screen.getByText('Penicillin')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Allergy: Penicillin')).toBeInTheDocument());
   });
 
-  it('raises a header chip once someone has waited too long', async () => {
-    renderRoom();
-    await waitFor(() => expect(screen.getByText(/Longest wait/)).toBeInTheDocument());
-    expect(screen.getByText(/Longest wait 40m/)).toBeInTheDocument();
+  it('reports the longest wait to the page above', async () => {
+    const onSummary = jest.fn();
+    renderRoom({ onSummary });
+    await waitFor(() => expect(screen.getByText('Waiting 40m')).toBeInTheDocument());
+    expect(onSummary).toHaveBeenLastCalledWith(expect.objectContaining({ longestWait: 40 }));
   });
 
   it('checks a patient in', async () => {
@@ -113,7 +115,7 @@ describe('<WaitingRoom />', () => {
   it('seats a waiting patient', async () => {
     renderRoom();
     await waitFor(() => expect(screen.getByText('David Nguyen')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /^seat$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^seat patient$/i }));
     await waitFor(() => expect(mockSetArrival).toHaveBeenCalledWith(2, 'seated'));
   });
 
@@ -125,7 +127,7 @@ describe('<WaitingRoom />', () => {
     renderRoom();
     await waitFor(() => expect(screen.getByText('David Nguyen')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^finish visit$/i }));
     await waitFor(() => expect(screen.getByText('Complete appointment')).toBeInTheDocument());
     // Nothing has happened yet.
     expect(mockUpdateAppointment).not.toHaveBeenCalled();
@@ -147,7 +149,7 @@ describe('<WaitingRoom />', () => {
     renderRoom();
     await waitFor(() => expect(screen.getByText('David Nguyen')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^finish visit$/i }));
     await waitFor(() => expect(screen.getByText('Complete appointment')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('checkbox'));
 

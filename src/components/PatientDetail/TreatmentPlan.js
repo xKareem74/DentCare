@@ -854,26 +854,26 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
       <head>
         <style>
           body { font-family: Arial, sans-serif; padding: 20px; color: #333; }
-          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #4F46E5; padding-bottom: 15px; }
-          .header h1 { color: #4F46E5; margin: 0; font-size: 24px; }
+          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #4338CA; padding-bottom: 15px; }
+          .header h1 { color: #4338CA; margin: 0; font-size: 24px; }
           .header p { margin: 5px 0; color: #666; font-size: 12px; }
-          .patient-info { background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
-          .patient-info h3 { margin: 0 0 10px 0; color: #1e293b; }
+          .patient-info { background: #F6F6F8; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+          .patient-info h3 { margin: 0 0 10px 0; color: #1F2229; }
           .summary { display: flex; justify-content: space-between; margin-bottom: 20px; }
-          .summary-item { text-align: center; padding: 10px; background: #E2E8F0; border-radius: 8px; flex: 1; margin: 0 5px; }
-          .summary-item .value { font-size: 20px; font-weight: bold; color: #4F46E5; }
-          .summary-item .label { font-size: 11px; color: #64748b; }
+          .summary-item { text-align: center; padding: 10px; background: #E4E5E9; border-radius: 8px; flex: 1; margin: 0 5px; }
+          .summary-item .value { font-size: 20px; font-weight: bold; color: #4338CA; }
+          .summary-item .label { font-size: 11px; color: #5B616E; }
           table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-          th { background: #4F46E5; color: white; padding: 10px; text-align: left; font-size: 12px; }
-          td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; }
-          tr:nth-child(even) { background: #f8fafc; }
+          th { background: #4338CA; color: white; padding: 10px; text-align: left; font-size: 12px; }
+          td { padding: 10px; border-bottom: 1px solid #E4E5E9; font-size: 12px; }
+          tr:nth-child(even) { background: #F6F6F8; }
           .status { padding: 3px 8px; border-radius: 12px; font-size: 10px; font-weight: 600; }
           .status-completed { background: #dcfce7; color: #16a34a; }
-          .status-pending { background: #f1f5f9; color: #64748b; }
+          .status-pending { background: #f1f5f9; color: #5B616E; }
           .status-in_progress { background: #dbeafe; color: #2563eb; }
           .status-cancelled { background: #fee2e2; color: #dc2626; }
-          .footer { margin-top: 30px; text-align: center; font-size: 10px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 15px; }
-          .total-row { font-weight: bold; background: #EEF2FF !important; }
+          .footer { margin-top: 30px; text-align: center; font-size: 10px; color: #8A909C; border-top: 1px solid #E4E5E9; padding-top: 15px; }
+          .total-row { font-weight: bold; background: #EEECFB !important; }
         </style>
       </head>
       <body>
@@ -926,7 +926,7 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 <td>${index + 1}</td>
                 <td>
                   <strong>${step.procedure_name || 'Treatment'}</strong>
-                  ${step.procedure_code ? `<br><small style="color: #64748b;">${step.procedure_code}</small>` : ''}
+                  ${step.procedure_code ? `<br><small style="color: #5B616E;">${step.procedure_code}</small>` : ''}
                 </td>
                 <td>${step.teeth || '-'}</td>
                 <td>
@@ -996,10 +996,9 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
         sx={{
           borderRadius: 3,
           mb: 3,
-          background: '#4F46E5',
         }}
       >
-        <CardContent sx={{ color: 'white' }}>
+        <CardContent>
           <Stack
             direction={{ xs: 'column', md: 'row' }}
             justifyContent="space-between"
@@ -1020,57 +1019,21 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 variant="contained"
                 startIcon={<AddIcon />}
                 onClick={() => openEditor('planned')}
-                sx={{
-                  background: 'rgba(255,255,255,0.2) !important',
-                  backdropFilter: 'blur(10px)',
-                  color: '#ffffff !important',
-                  fontWeight: 600,
-                  border: '2px solid rgba(255,255,255,0.4)',
-                  '& .MuiSvgIcon-root': { color: '#ffffff !important' },
-                  '&:hover': {
-                    background: 'rgba(255,255,255,0.3) !important',
-                    borderColor: 'rgba(255,255,255,0.6)',
-                  },
-                }}
               >
                 Add Step
               </Button>
               <Button
-                variant="contained"
+                variant="outlined"
                 startIcon={<HistoryIcon />}
                 onClick={() => openEditor('done')}
-                sx={{
-                  background: 'rgba(255,255,255,0.2) !important',
-                  backdropFilter: 'blur(10px)',
-                  color: '#ffffff !important',
-                  fontWeight: 600,
-                  border: '2px solid rgba(255,255,255,0.4)',
-                  '& .MuiSvgIcon-root': { color: '#ffffff !important' },
-                  '&:hover': {
-                    background: 'rgba(255,255,255,0.3) !important',
-                    borderColor: 'rgba(255,255,255,0.6)',
-                  },
-                }}
               >
                 Record Procedure
               </Button>
               {planSteps.length > 0 && (
                 <Button
-                  variant="contained"
+                  variant="outlined"
                   startIcon={<PictureAsPdfIcon />}
                   onClick={generateTreatmentPlanPDF}
-                  sx={{
-                    background: 'rgba(255,255,255,0.2) !important',
-                    backdropFilter: 'blur(10px)',
-                    color: '#ffffff !important',
-                    fontWeight: 600,
-                    border: '2px solid rgba(255,255,255,0.4)',
-                    '& .MuiSvgIcon-root': { color: '#ffffff !important' },
-                    '&:hover': {
-                      background: 'rgba(255,255,255,0.3) !important',
-                      borderColor: 'rgba(255,255,255,0.6)',
-                    },
-                  }}
                 >
                   Export PDF
                 </Button>
@@ -1093,8 +1056,11 @@ function TreatmentPlan({ patientId, patientName, onAddNote }) {
                 sx={{
                   height: 8,
                   borderRadius: 4,
-                  bgcolor: 'rgba(255,255,255,0.2)',
-                  '& .MuiLinearProgress-bar': { bgcolor: '#4ade80', borderRadius: 4 },
+                  '& .MuiLinearProgress-bar': {
+                    background: 'none',
+                    bgcolor: 'success.main',
+                    borderRadius: 4,
+                  },
                 }}
               />
             </Box>

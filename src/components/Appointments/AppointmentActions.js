@@ -21,6 +21,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import PersonIcon from '@mui/icons-material/Person';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
 
 /**
  * The one definition of what you can do to an appointment.
@@ -49,7 +50,10 @@ function AppointmentActions({
   onCheckIn,
   onEdit,
   onOpenPatient,
+  onToggleConfirmed,
   dense = false,
+  // For a card that already has its own main button: everything goes in the menu.
+  menuOnly = false,
 }) {
   const [anchor, setAnchor] = useState(null);
 
@@ -80,7 +84,9 @@ function AppointmentActions({
 
   // The obvious next thing for a booking in this state, and only one.
   let primary = null;
-  if (scheduled && isToday && !apt.checked_in_at && onCheckIn) {
+  if (menuOnly) {
+    primary = null;
+  } else if (scheduled && isToday && !apt.checked_in_at && onCheckIn) {
     primary = {
       label: 'Check in',
       icon: <MeetingRoomIcon sx={{ fontSize: dense ? 14 : 16 }} />,
@@ -114,6 +120,14 @@ function AppointmentActions({
       label: 'Send reminder',
       icon: <WhatsAppIcon fontSize="small" />,
       onClick: fromMenu((e) => onRemind(apt, patient, e)),
+    });
+  }
+  if (scheduled && onToggleConfirmed) {
+    items.push({
+      key: 'confirm',
+      label: apt.confirmed ? 'Mark not confirmed' : 'Patient confirmed',
+      icon: <HowToRegIcon fontSize="small" />,
+      onClick: fromMenu((e) => onToggleConfirmed(apt, e)),
     });
   }
   if (scheduled && onStatusChange && primary?.label !== 'Complete') {

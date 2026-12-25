@@ -57,6 +57,7 @@ import CalendarView from './CalendarView';
 import WeekView from './WeekView';
 import DateField from '../Common/DateField';
 import PatientAvatar from '../Common/PatientAvatar';
+import PageBar from '../Layout/PageBar';
 
 // Format 24-hour time (HH:MM) to 12-hour format with AM/PM
 const formatTime = (time24) => {
@@ -184,8 +185,11 @@ function Appointments() {
   // editor would reopen on every back-navigation to this page.
   useEffect(() => {
     const handoff = location.state;
-    if (!handoff?.editAppointment && !handoff?.bookFollowUpFor) return;
-    setEditingAppointment(handoff.editAppointment || { patient_id: handoff.bookFollowUpFor });
+    if (!handoff?.editAppointment && !handoff?.bookFollowUpFor && !handoff?.newAppointment) return;
+    setEditingAppointment(
+      handoff.editAppointment ||
+        (handoff.bookFollowUpFor ? { patient_id: handoff.bookFollowUpFor } : null)
+    );
     setOpen(true);
     navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate]);
@@ -388,127 +392,11 @@ function Appointments() {
   return (
     <motion.div initial="hidden" animate="visible" variants={animations.container}>
       {/* Enhanced Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 3,
-            mb: 3,
-            borderRadius: 4,
-            background: '#4F46E5',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              top: -50,
-              right: -50,
-              width: 150,
-              height: 150,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none',
-            },
-          }}
-        >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'flex-start', sm: 'center' }}
-            spacing={2}
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
-              <motion.div
-                initial={{ scale: 0, rotate: -180 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0, duration: 0.25, type: 'tween', ease: 'easeOut' }}
-              >
-                <Box
-                  sx={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 3,
-                    background: 'rgba(255,255,255,0.2)',
-                    backdropFilter: 'blur(10px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <EventIcon sx={{ fontSize: 28 }} />
-                </Box>
-              </motion.div>
-              <Box>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0, duration: 0.2 }}
-                >
-                  <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
-                    Appointments
-                  </Typography>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.03, duration: 0.2 }}
-                >
-                  <Typography variant="body2" sx={{ opacity: 0.9, mt: 0.5 }}>
-                    {doctorName ? `${doctorName} • ` : ''}Manage and schedule patient appointments
-                  </Typography>
-                </motion.div>
-              </Box>
-            </Stack>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.05, duration: 0.2 }}
-            >
-              <Button
-                component={motion.button}
-                whileHover={{ scale: 1.03, y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={() => setOpen(true)}
-                sx={{
-                  backgroundColor: 'rgba(255,255,255,0.2) !important',
-                  backdropFilter: 'blur(10px)',
-                  color: '#ffffff !important',
-                  fontWeight: 600,
-                  px: 2.5,
-                  py: 1.2,
-                  borderRadius: 2.5,
-                  textTransform: 'none',
-                  border: '1px solid rgba(255,255,255,0.3)',
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.2)',
-                  transition: 'all 0.2s ease',
-                  '&:hover': {
-                    backgroundColor: 'rgba(255,255,255,0.3) !important',
-                    boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
-                  },
-                }}
-              >
-                New Appointment
-              </Button>
-            </motion.div>
-          </Stack>
-        </Paper>
-      </motion.div>
+      <PageBar title="Appointments" subtitle={doctorName}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen(true)}>
+          New appointment
+        </Button>
+      </PageBar>
 
       {/* View Toggle */}
       <Stack
@@ -542,10 +430,10 @@ function Appointments() {
                 borderRadius: 1.5,
                 fontWeight: 600,
                 fontSize: 13,
-                color: view === btn.key ? 'white' : 'text.secondary',
-                bgcolor: view === btn.key ? '#4F46E5' : 'transparent',
+                color: view === btn.key ? 'primary.onSoft' : 'text.secondary',
+                bgcolor: view === btn.key ? 'primary.soft' : 'transparent',
                 '&:hover': {
-                  bgcolor: view === btn.key ? '#4F46E5' : 'divider',
+                  bgcolor: view === btn.key ? 'primary.soft' : 'divider',
                 },
               }}
             >
@@ -667,7 +555,7 @@ function Appointments() {
                       const statusColors = getStatusColor(apt.status);
                       const procColor = apt.procedure_code
                         ? getColorByProcedureCode(apt.procedure_code)
-                        : '#4F46E5';
+                        : '#4338CA';
 
                       return (
                         <motion.div
@@ -904,10 +792,10 @@ function Appointments() {
                   py: 0.75,
                   fontWeight: 600,
                   fontSize: 13,
-                  bgcolor: agendaFilter === f.key ? '#4F46E5' : 'action.hover',
+                  bgcolor: agendaFilter === f.key ? '#4338CA' : 'action.hover',
                   color: agendaFilter === f.key ? 'white' : 'text.secondary',
                   textTransform: 'none',
-                  '&:hover': { bgcolor: agendaFilter === f.key ? '#4F46E5' : 'divider' },
+                  '&:hover': { bgcolor: agendaFilter === f.key ? '#4338CA' : 'divider' },
                 }}
               >
                 {f.label}
@@ -931,7 +819,7 @@ function Appointments() {
                 p: 2,
                 mb: 2,
                 borderRadius: 3,
-                bgcolor: agendaFilter === 'today' ? '#EEF2FF' : 'action.hover',
+                bgcolor: agendaFilter === 'today' ? '#EEECFB' : 'action.hover',
                 border: '1px solid',
                 borderColor: agendaFilter === 'today' ? '#bae6fd' : 'divider',
               }}
@@ -980,7 +868,7 @@ function Appointments() {
                 const statusColors = getStatusColor(apt.status);
                 const procColor = apt.procedure_code
                   ? getColorByProcedureCode(apt.procedure_code)
-                  : '#4F46E5';
+                  : '#4338CA';
 
                 return (
                   <motion.div
@@ -1071,7 +959,7 @@ function Appointments() {
                               )}
                               {apt.duration && (
                                 <Typography variant="caption" color="text.secondary">
-                                  Duration: {apt.duration} min
+                                  {apt.duration} minutes{' '}
                                 </Typography>
                               )}
                               <ProviderChip appointment={apt} />

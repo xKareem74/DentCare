@@ -29,7 +29,6 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import RepeatIcon from '@mui/icons-material/Repeat';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
-import EventIcon from '@mui/icons-material/Event';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import NotesIcon from '@mui/icons-material/Notes';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
@@ -508,66 +507,12 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
           },
         }}
       >
-        {/* Gradient Header */}
-        <Box
-          sx={{
-            p: 2.5,
-            background: '#4F46E5',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: -30,
-              right: -30,
-              width: 100,
-              height: 100,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.08)',
-              pointerEvents: 'none',
-            },
-          }}
-        >
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <Box
-              sx={{
-                width: 40,
-                height: 40,
-                borderRadius: 2,
-                bgcolor: 'rgba(255,255,255,0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <EventIcon sx={{ fontSize: 22 }} />
-            </Box>
-            <Box>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.2 }}>
-                  {isEditing ? 'Edit Appointment' : 'New Appointment'}
-                </Typography>
-                {isRecurringSeries && (
-                  <Chip
-                    icon={<RepeatIcon sx={{ fontSize: '14px !important' }} />}
-                    label="Series"
-                    size="small"
-                    sx={{
-                      bgcolor: 'rgba(255,255,255,0.2)',
-                      color: 'white',
-                      height: 20,
-                      fontSize: 11,
-                    }}
-                  />
-                )}
-              </Stack>
-              <Typography variant="body2" sx={{ opacity: 0.85, fontSize: 13 }}>
-                {isEditing ? 'Update appointment details' : 'Schedule a new patient visit'}
-              </Typography>
-            </Box>
+        <DialogTitle sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <span>{isEditing ? 'Edit appointment' : 'New appointment'}</span>
+            {isRecurringSeries && <Chip icon={<RepeatIcon />} label="Series" size="small" />}
           </Stack>
-        </Box>
+        </DialogTitle>
 
         <DialogContent sx={{ p: 3, bgcolor: 'background.default' }}>
           <Stack spacing={0}>
@@ -671,7 +616,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                                 width: 10,
                                 height: 10,
                                 borderRadius: '50%',
-                                bgcolor: provider.color || '#4F46E5',
+                                bgcolor: provider.color || '#4338CA',
                               }}
                             />
                             <span>{provider.name}</span>
@@ -841,7 +786,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                     p: 1.5,
                     borderRadius: 2,
                     bgcolor: 'primary.soft',
-                    border: '1px solid #EEF2FF',
+                    border: '1px solid #EEECFB',
                   }}
                 >
                   <Stack direction="row" spacing={1} alignItems="center">
@@ -1121,7 +1066,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
                 textTransform: 'none',
                 fontWeight: 700,
                 px: 3,
-                background: '#4F46E5',
+                background: '#4338CA',
                 boxShadow: '0 2px 8px rgba(124,58,237,0.3)',
                 '&:hover': {
                   background: '#4338CA',
@@ -1144,8 +1089,9 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <Box
           sx={{
             p: 2.5,
-            background: '#DC2626',
-            color: 'white',
+            bgcolor: 'background.paper',
+            borderBottom: '1px solid',
+            borderColor: 'divider',
           }}
         >
           <Stack direction="row" spacing={1.5} alignItems="center">
@@ -1191,8 +1137,9 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <Box
           sx={{
             p: 2.5,
-            background: '#4F46E5',
-            color: 'white',
+            bgcolor: 'background.paper',
+            borderBottom: '1px solid',
+            borderColor: 'divider',
           }}
         >
           <Stack direction="row" spacing={1.5} alignItems="center">
@@ -1240,7 +1187,7 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
               borderRadius: 2,
               textTransform: 'none',
               fontWeight: 600,
-              background: '#4F46E5',
+              background: '#4338CA',
             }}
           >
             {saving ? 'Saving...' : 'Update'}
@@ -1259,8 +1206,9 @@ function AppointmentEditor({ open, onClose, onSave, appointment = null, initialD
         <Box
           sx={{
             p: 2.5,
-            background: '#DC2626',
-            color: 'white',
+            bgcolor: 'background.paper',
+            borderBottom: '1px solid',
+            borderColor: 'divider',
           }}
         >
           <Stack direction="row" spacing={1.5} alignItems="center">

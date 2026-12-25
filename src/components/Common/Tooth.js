@@ -80,7 +80,7 @@ export const highlightPath = (state, paths) =>
  *                              dark panel where the heavy border overwhelms them
  * @param {string} outlineColor the stroke colour when outline is 'stroke'
  */
-function Tooth({ paths, toothData, outline = 'filled', outlineColor = '#64748b' }) {
+function Tooth({ paths, toothData, outline = 'filled', outlineColor = '#5B616E' }) {
   if (!paths) return null;
   const s = toothState(toothData);
 

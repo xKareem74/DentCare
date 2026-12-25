@@ -77,22 +77,28 @@ export default function ChangePassword() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#1E293B',
+        bgcolor: 'background.default',
         p: 2,
       }}
     >
       <Paper
-        elevation={24}
-        sx={{ width: '100%', maxWidth: 420, borderRadius: 3, overflow: 'hidden' }}
+        elevation={0}
+        sx={{
+          width: '100%',
+          maxWidth: 420,
+          borderRadius: 4,
+          border: '1px solid',
+          borderColor: 'divider',
+        }}
       >
         {/* Header */}
-        <Box sx={{ background: gradients.primary, p: 4, textAlign: 'center' }}>
+        <Box sx={{ pt: 5, px: 4, textAlign: 'center' }}>
           <Box
             sx={{
               width: 56,
               height: 56,
               borderRadius: 2,
-              background: 'rgba(255,255,255,0.2)',
+              bgcolor: 'primary.main',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -102,17 +108,14 @@ export default function ChangePassword() {
           >
             <LockResetIcon sx={{ fontSize: 28, color: 'white' }} />
           </Box>
-          <Typography variant="h6" fontWeight={700} color="white">
+          <Typography variant="h6" fontWeight={700}>
             Change Your Password
           </Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.5 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             You must set a new password before continuing.
           </Typography>
           {user?.username && (
-            <Typography
-              variant="caption"
-              sx={{ color: 'rgba(255,255,255,0.5)', mt: 0.5, display: 'block' }}
-            >
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
               Signed in as <strong>{user.username}</strong>
             </Typography>
           )}

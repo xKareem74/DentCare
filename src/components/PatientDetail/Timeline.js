@@ -78,8 +78,8 @@ const eventTypeConfig = {
   },
   lab_request: {
     icon: ScienceIcon,
-    color: '#4F46E5',
-    bgColor: '#EEF2FF',
+    color: '#4338CA',
+    bgColor: '#EEECFB',
     label: 'Lab Request',
   },
 };

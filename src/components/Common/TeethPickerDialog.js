@@ -36,7 +36,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
   const isDark = useTheme().palette.mode === 'dark';
   const ink = {
     number: isDark ? '#cbd5e1' : '#475569',
-    outline: isDark ? '#94a3b8' : '#64748b',
+    outline: isDark ? '#8A909C' : '#5B616E',
   };
   const [selected, setSelected] = useState(new Set());
   const [hoveredTooth, setHoveredTooth] = useState(null);
@@ -227,7 +227,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 y1="30"
                 x2="290"
                 y2="218"
-                stroke="#e2e8f0"
+                stroke="#E4E5E9"
                 strokeWidth="0.3"
                 strokeDasharray="2,2"
                 opacity="0.35"
@@ -241,7 +241,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 fontSize="4.5"
                 fontWeight="700"
                 fontFamily="system-ui, sans-serif"
-                fill="#64748B"
+                fill="#5B616E"
                 letterSpacing="1"
                 transform="rotate(-90, 14, 124)"
               >
@@ -254,7 +254,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                 fontSize="4.5"
                 fontWeight="700"
                 fontFamily="system-ui, sans-serif"
-                fill="#64748B"
+                fill="#5B616E"
                 letterSpacing="1"
                 transform="rotate(90, 566, 124)"
               >
@@ -270,7 +270,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                   fontSize="4"
                   fontWeight="700"
                   fontFamily="system-ui, sans-serif"
-                  fill="#64748B"
+                  fill="#5B616E"
                   letterSpacing="2"
                   style={{ textTransform: 'uppercase' }}
                 >
@@ -322,7 +322,7 @@ function TeethPickerDialog({ open, onClose, selectedTeeth = '', onSelect, dental
                   fontSize="4"
                   fontWeight="700"
                   fontFamily="system-ui, sans-serif"
-                  fill="#64748B"
+                  fill="#5B616E"
                   letterSpacing="2"
                   style={{ textTransform: 'uppercase' }}
                 >

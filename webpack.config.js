@@ -38,6 +38,10 @@ module.exports = {
         use: ['style-loader', 'css-loader']
       },
       {
+        test: /\.woff2$/,
+        type: 'asset/inline'
+      },
+      {
         test: /\.svg$/,
         type: 'asset/source'
       }

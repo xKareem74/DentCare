@@ -31,7 +31,6 @@ import {
   useTheme,
 } from '@mui/material';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
-import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
@@ -80,6 +79,7 @@ import { currencySymbol, formatCurrency } from '../../utils/currency';
 import { matchesPatient } from '../../utils/patientSearch';
 import DateField from '../Common/DateField';
 import { documentName, patientFullName } from '../../utils/documentName';
+import PageBar from '../Layout/PageBar';
 
 // Generate time slots in 12-hour format
 const generateTimeSlots = () => {
@@ -292,20 +292,20 @@ function PatientList() {
           <title>${documentName('Patient Summary', patientFullName(patient))}</title>
           <style>
             body { font-family: 'Segoe UI', Arial, sans-serif; padding: 40px; color: #333; max-width: 700px; margin: 0 auto; }
-            .header { border-bottom: 3px solid #4F46E5; padding-bottom: 20px; margin-bottom: 30px; }
-            .header h1 { color: #4F46E5; margin: 0 0 5px 0; font-size: 24px; }
+            .header { border-bottom: 3px solid #4338CA; padding-bottom: 20px; margin-bottom: 30px; }
+            .header h1 { color: #4338CA; margin: 0 0 5px 0; font-size: 24px; }
             .header p { margin: 0; color: #666; }
-            .patient-name { font-size: 28px; font-weight: bold; color: #1e293b; margin-bottom: 5px; }
-            .patient-code { color: #64748b; font-family: monospace; margin-bottom: 20px; }
+            .patient-name { font-size: 28px; font-weight: bold; color: #1F2229; margin-bottom: 5px; }
+            .patient-code { color: #5B616E; font-family: monospace; margin-bottom: 20px; }
             .section { margin: 25px 0; }
-            .section-title { font-weight: 600; color: #667eea; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 15px; }
+            .section-title { font-weight: 600; color: #667eea; border-bottom: 1px solid #E4E5E9; padding-bottom: 8px; margin-bottom: 15px; }
             .alert-section { border: 2px solid #b91c1c; border-radius: 6px; padding: 12px 16px; background: #fef2f2; }
             .alert-section .section-title { color: #b91c1c; border-bottom-color: #fecaca; }
             .alert-section p { margin: 4px 0; }
             .info-row { display: flex; margin: 8px 0; }
-            .info-label { font-weight: 600; color: #64748b; width: 150px; }
-            .info-value { color: #1e293b; }
-            .footer { margin-top: 50px; padding-top: 20px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 12px; }
+            .info-label { font-weight: 600; color: #5B616E; width: 150px; }
+            .info-value { color: #1F2229; }
+            .footer { margin-top: 50px; padding-top: 20px; border-top: 1px solid #E4E5E9; color: #8A909C; font-size: 12px; }
           </style>
         </head>
         <body>
@@ -722,141 +722,11 @@ function PatientList() {
   return (
     <motion.div initial="hidden" animate="visible" variants={animations.container}>
       {/* Enhanced Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: { xs: 2.5, md: 3.5 },
-            mb: 3,
-            borderRadius: 4,
-            background: '#4F46E5',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 100% 0%, rgba(255,255,255,0.12) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              bottom: -40,
-              right: -40,
-              width: 150,
-              height: 150,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.06)',
-              pointerEvents: 'none',
-            },
-          }}
-        >
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
-              <motion.div
-                initial={{ scale: 0, rotate: -180 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0, duration: 0.25, type: 'tween', ease: 'easeOut' }}
-              >
-                <Box
-                  sx={{
-                    width: 56,
-                    height: 56,
-                    borderRadius: 3,
-                    bgcolor: 'rgba(255,255,255,0.15)',
-                    backdropFilter: 'blur(10px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <PeopleAltIcon sx={{ fontSize: 28 }} />
-                </Box>
-              </motion.div>
-              <Box>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0, duration: 0.2 }}
-                >
-                  <Typography variant="h4" fontWeight={700} sx={{ letterSpacing: '-0.02em' }}>
-                    Patients
-                  </Typography>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.03, duration: 0.2 }}
-                >
-                  <Typography variant="body1" sx={{ opacity: 0.95, fontWeight: 500 }}>
-                    <Box
-                      component="span"
-                      sx={{
-                        fontWeight: 700,
-                        background: 'rgba(255,255,255,0.2)',
-                        px: 1,
-                        py: 0.25,
-                        borderRadius: 1,
-                      }}
-                    >
-                      {patients.length}
-                    </Box>{' '}
-                    total patients
-                  </Typography>
-                </motion.div>
-              </Box>
-            </Stack>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.05, duration: 0.2 }}
-            >
-              <Button
-                component={motion.button}
-                whileHover={{ scale: 1.03, y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                variant="contained"
-                startIcon={<PersonAddIcon />}
-                onClick={() => setOpen(true)}
-                sx={{
-                  background: 'rgba(255,255,255,0.2) !important',
-                  backdropFilter: 'blur(10px)',
-                  color: '#ffffff !important',
-                  fontWeight: 700,
-                  px: 3,
-                  py: 1.25,
-                  borderRadius: 2.5,
-                  textTransform: 'none',
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.15)',
-                  border: '2px solid rgba(255,255,255,0.4)',
-                  '& .MuiSvgIcon-root': {
-                    color: '#ffffff !important',
-                  },
-                  '&:hover': {
-                    background: 'rgba(255,255,255,0.3) !important',
-                    boxShadow: '0 8px 25px rgba(0,0,0,0.2)',
-                    borderColor: 'rgba(255,255,255,0.6)',
-                  },
-                }}
-              >
-                Add Patient
-              </Button>
-            </motion.div>
-          </Stack>
-        </Paper>
-      </motion.div>
+      <PageBar title="Patients" subtitle={`${patients.length} in total`}>
+        <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setOpen(true)}>
+          Add patient
+        </Button>
+      </PageBar>
 
       {/* Recent Patients */}
       {(() => {
@@ -1093,8 +963,9 @@ function PatientList() {
             mb: 2,
             p: 1.5,
             borderRadius: 2,
-            background: '#4F46E5',
-            color: 'white',
+            bgcolor: 'primary.soft',
+            border: '1px solid',
+            borderColor: 'primary.softBorder',
           }}
         >
           <Stack direction="row" spacing={1.5} alignItems="center">
@@ -1105,11 +976,6 @@ function PatientList() {
               size="small"
               startIcon={<FileDownloadIcon />}
               onClick={handleBulkExportCSV}
-              sx={{
-                color: 'white',
-                borderColor: 'rgba(255,255,255,0.5)',
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' },
-              }}
               variant="outlined"
             >
               Export CSV
@@ -1121,11 +987,6 @@ function PatientList() {
                 setBulkTagSelection([]);
                 setBulkTagDialog(true);
               }}
-              sx={{
-                color: 'white',
-                borderColor: 'rgba(255,255,255,0.5)',
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' },
-              }}
               variant="outlined"
             >
               Add Tag
@@ -1135,22 +996,12 @@ function PatientList() {
                 size="small"
                 startIcon={<DeleteSweepIcon />}
                 onClick={() => setBulkDeleteDialog(true)}
-                sx={{
-                  color: 'white',
-                  borderColor: 'rgba(255,255,255,0.5)',
-                  '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' },
-                }}
                 variant="outlined"
               >
                 Archive Selected
               </Button>
             )}
-            <IconButton
-              aria-label="Close"
-              size="small"
-              onClick={() => setSelectedIds(new Set())}
-              sx={{ color: 'white' }}
-            >
+            <IconButton aria-label="Close" size="small" onClick={() => setSelectedIds(new Set())}>
               <CloseIcon fontSize="small" />
             </IconButton>
           </Stack>

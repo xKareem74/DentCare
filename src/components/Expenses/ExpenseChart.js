@@ -3,14 +3,14 @@ import { formatCurrency } from '../../utils/currency';
 import { Box, Card, CardContent, Stack, Typography } from '@mui/material';
 
 const defaultColors = [
-  '#4F46E5',
+  '#4338CA',
   '#059669',
   '#B45309',
   '#DC2626',
-  '#4F46E5',
-  '#4F46E5',
+  '#4338CA',
+  '#4338CA',
   '#ec4899',
-  '#64748b',
+  '#5B616E',
 ];
 
 function ExpenseChart({ data = [] }) {

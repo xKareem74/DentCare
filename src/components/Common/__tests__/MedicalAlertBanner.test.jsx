@@ -93,9 +93,9 @@ describe('<MedicalAlertBanner />', () => {
     expect(screen.getByText(/Allergies field is\s+empty/i)).toBeInTheDocument();
   });
 
-  it('drops the title in dense mode but keeps the chips', () => {
+  it('drops the title in dense mode but still names the allergy', () => {
     render(<MedicalAlertBanner patient={{ allergies: 'Penicillin' }} dense />);
     expect(screen.queryByText('Medical alert')).not.toBeInTheDocument();
-    expect(screen.getByText('Penicillin')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Allergies: Penicillin');
   });
 });

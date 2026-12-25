@@ -63,3 +63,19 @@ it('ignores a tab name it does not recognise rather than showing nothing', async
   openAt({ tab: 'not-a-tab' });
   await waitFor(async () => expect(await selectedTab()).toMatch(/overview/i));
 });
+
+it('opens a grouped section on the exact list that was asked for', async () => {
+  openAt({ tab: 'notes' });
+  await waitFor(async () => expect(await selectedTab()).toMatch(/files and notes/i));
+  expect(screen.getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('keeps the balance and next visit in view on every tab', async () => {
+  window.electronAPI.database.getPatientById.mockResolvedValue({
+    ...PATIENT,
+    outstanding_balance: 350,
+  });
+  openAt({ tab: 'notes' });
+  await waitFor(() => expect(screen.getByText(/350/)).toBeInTheDocument());
+  expect(screen.getByText('Next visit')).toBeInTheDocument();
+});

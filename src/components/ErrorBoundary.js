@@ -77,7 +77,7 @@ class ErrorBoundary extends React.Component {
             <button
               onClick={this.handleReload}
               style={{
-                background: '#4F46E5',
+                background: '#4338CA',
                 color: '#fff',
                 border: 'none',
                 borderRadius: 8,

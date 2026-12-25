@@ -227,7 +227,7 @@ function PriceListManagement() {
                     justifyContent: 'center',
                   }}
                 >
-                  <ListAltIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                  <ListAltIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                 </Box>
                 <Box>
                   <Typography variant="subtitle1" fontWeight={700}>

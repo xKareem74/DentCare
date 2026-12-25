@@ -4,16 +4,16 @@ import { createTheme, alpha } from '@mui/material/styles';
 const colors = {
   // The one accent. Buttons, selection and links - nothing else.
   primary: {
-    main: '#4F46E5',
-    light: '#6366F1',
-    dark: '#4338CA',
-    50: '#EEF2FF',
-    100: '#E0E7FF',
+    main: '#4338CA',
+    light: '#818CF8',
+    dark: '#3730A3',
+    50: '#EEECFB',
+    100: '#DEDAF7',
     200: '#C7D2FE',
     300: '#A5B4FC',
     400: '#818CF8',
     500: '#6366F1',
-    600: '#4F46E5',
+    600: '#4338CA',
     700: '#4338CA',
     800: '#3730A3',
     900: '#312E81',
@@ -23,26 +23,26 @@ const colors = {
   // resolve to the one accent - a component that asks for "secondary" now
   // gets the same quiet indigo instead of introducing a third hue.
   secondary: {
-    main: '#4F46E5',
-    light: '#6366F1',
-    dark: '#4338CA',
-    50: '#EEF2FF',
-    100: '#E0E7FF',
+    main: '#4338CA',
+    light: '#818CF8',
+    dark: '#3730A3',
+    50: '#EEECFB',
+    100: '#DEDAF7',
     200: '#C7D2FE',
     300: '#A5B4FC',
     400: '#818CF8',
     500: '#6366F1',
-    600: '#4F46E5',
+    600: '#4338CA',
     700: '#4338CA',
     800: '#3730A3',
     900: '#312E81',
   },
   accent: {
-    main: '#4F46E5',
-    light: '#6366F1',
-    dark: '#4338CA',
-    50: '#EEF2FF',
-    100: '#E0E7FF',
+    main: '#4338CA',
+    light: '#818CF8',
+    dark: '#3730A3',
+    50: '#EEECFB',
+    100: '#DEDAF7',
     200: '#C7D2FE',
     // Chart series keep distinct hues on purpose: categorical data is the one
     // place several colours carry meaning rather than decoration.
@@ -77,24 +77,24 @@ const colors = {
   },
   // Info - Blue
   info: {
-    main: '#4F46E5',
-    light: '#6366F1',
-    dark: '#4338CA',
-    50: '#EFF6FF',
-    100: '#DBEAFE',
+    main: '#4338CA',
+    light: '#818CF8',
+    dark: '#3730A3',
+    50: '#EEECFB',
+    100: '#DEDAF7',
   },
-  // Neutral - Slate
+  // Neutral - plain grey, so the one accent is the only colour on the page
   neutral: {
-    50: '#F8FAFC',
-    100: '#F1F5F9',
-    200: '#E2E8F0',
-    300: '#CBD5E1',
-    400: '#94A3B8',
-    500: '#64748B',
-    600: '#475569',
-    700: '#334155',
-    800: '#1E293B',
-    900: '#0F172A',
+    50: '#F6F6F8',
+    100: '#ECEDF0',
+    200: '#E4E5E9',
+    300: '#CDD0D8',
+    400: '#8A909C',
+    500: '#5B616E',
+    600: '#454A55',
+    700: '#343842',
+    800: '#1F2229',
+    900: '#16181D',
   },
 };
 
@@ -105,32 +105,32 @@ const colors = {
 // sidebar. Keeping the keys and returning solid colours retires all of them
 // at once, without touching the components that ask for them.
 const gradients = {
-  primary: '#4F46E5',
-  primaryHover: '#4338CA',
+  primary: '#4338CA',
+  primaryHover: '#3730A3',
   primarySoft: '#EEF2FF',
 
-  secondary: '#4F46E5',
-  secondaryHover: '#4338CA',
+  secondary: '#4338CA',
+  secondaryHover: '#3730A3',
 
-  accent: '#4F46E5',
+  accent: '#4338CA',
   accentWarm: '#B45309',
 
   success: '#059669',
   warning: '#B45309',
   error: '#DC2626',
-  info: '#4F46E5',
+  info: '#4338CA',
 
   dark: '#1E293B',
   sidebar: '#111827',
   sidebarActive: 'rgba(255, 255, 255, 0.08)',
 
-  cardPrimary: '#4F46E5',
-  cardSecondary: '#4F46E5',
-  cardAccent: '#4F46E5',
+  cardPrimary: '#4338CA',
+  cardSecondary: '#4338CA',
+  cardAccent: '#4338CA',
   cardSuccess: '#059669',
   cardWarning: '#B45309',
   cardError: '#DC2626',
-  cardInfo: '#4F46E5',
+  cardInfo: '#4338CA',
 
   subtle: '#F8FAFC',
   subtlePrimary: '#EEF2FF',
@@ -259,9 +259,13 @@ function buildPalette(mode) {
     paper: isDark ? colors.neutral[800] : '#ffffff',
   };
   palette.text = {
-    primary: isDark ? colors.neutral[100] : colors.neutral[800],
-    secondary: isDark ? colors.neutral[400] : colors.neutral[500],
+    primary: isDark ? colors.neutral[100] : colors.neutral[900],
+    secondary: isDark ? '#A3A9B5' : colors.neutral[500],
   };
+  // Text and icons sitting on a soft fill of the accent.
+  palette.primary.onSoft = isDark ? colors.primary[200] : colors.primary.main;
+  // The outline of something you can press or type in: darker than a divider.
+  palette.border = { control: isDark ? '#4A505C' : colors.neutral[300] };
   palette.divider = isDark ? colors.neutral[700] : colors.neutral[200];
   palette.action = {
     // A touch stronger in dark mode: the same 4% over a dark ground is
@@ -279,8 +283,12 @@ const theme = createTheme({
   spacing: 8,
   // One radius for the whole app. Eight different values were in use, which
   // is why nothing looked like it belonged to the same family.
+  //
+  // The unit is 4, because that is what sx multiplies: `borderRadius: 2` is 8px
+  // for a button and `3` is 12px for a card. At 8 the same numbers in the
+  // components came out as 16 and 24, which is why every box looked inflated.
   shape: {
-    borderRadius: 8,
+    borderRadius: 4,
   },
   shadows: [
     'none',
@@ -364,7 +372,7 @@ const theme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          borderRadius: 8,
+          borderRadius: 12,
           boxShadow: 'none',
           border: `1px solid ${colors.neutral[200]}`,
           // The lift-on-hover fired on every card on the page as the pointer
@@ -392,6 +400,7 @@ const theme = createTheme({
         root: {
           backgroundImage: 'none',
         },
+        rounded: { borderRadius: 12 },
         elevation1: {
           boxShadow: shadows.DEFAULT,
         },
@@ -408,15 +417,18 @@ const theme = createTheme({
         root: {
           textTransform: 'none',
           fontWeight: 600,
-          borderRadius: 10,
+          borderRadius: 8,
+          minHeight: 40,
           padding: '6px 16px',
-          fontSize: '0.875rem',
-          lineHeight: 1.75,
+          fontSize: '0.9375rem',
+          lineHeight: 1.5,
+          '@media (pointer: coarse)': { minHeight: 44 },
           minWidth: 64,
           transition: 'all 0.12s ease',
         },
         sizeSmall: {
-          padding: '4px 10px',
+          minHeight: 34,
+          padding: '4px 12px',
           fontSize: '0.8125rem',
         },
         sizeLarge: {
@@ -426,11 +438,7 @@ const theme = createTheme({
         contained: {
           boxShadow: 'none',
           '&:hover': {
-            boxShadow: shadows.primary,
-            transform: 'translateY(-2px)',
-          },
-          '&:active': {
-            transform: 'translateY(0)',
+            boxShadow: 'none',
           },
         },
         containedPrimary: {
@@ -447,19 +455,19 @@ const theme = createTheme({
           },
         },
         outlined: {
-          borderWidth: '1.5px',
-          '&:hover': {
-            borderWidth: '1.5px',
-            backgroundColor: alpha(colors.primary.main, 0.04),
-          },
+          borderWidth: 1,
         },
-        outlinedPrimary: {
-          borderColor: colors.primary.main,
+        // Quiet by default: ink on white with a grey edge. The one filled button
+        // on a page is the one to press; the rest should not compete with it.
+        outlinedPrimary: ({ theme: t }) => ({
+          color: t.palette.text.primary,
+          borderColor: t.palette.border?.control || t.palette.divider,
+          backgroundColor: t.palette.background.paper,
           '&:hover': {
-            borderColor: colors.primary.dark,
-            backgroundColor: colors.primary[50],
+            borderColor: t.palette.text.secondary,
+            backgroundColor: t.palette.background.default,
           },
-        },
+        }),
         text: {
           '&:hover': {
             backgroundColor: alpha(colors.primary.main, 0.08),
@@ -496,11 +504,10 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           padding: 8,
-          borderRadius: 10,
+          borderRadius: 8,
           transition: 'all 0.12s ease',
           '&:hover': {
             backgroundColor: alpha(colors.primary.main, 0.08),
-            transform: 'scale(1.05)',
           },
           // Fingers are not mouse pointers, and much of this app is small icon
           // buttons at 34px. `pointer: coarse` picks out touch specifically, so
@@ -527,7 +534,7 @@ const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: ({ theme: t }) => ({
-          borderRadius: 20,
+          borderRadius: 16,
           boxShadow: shadows['2xl'],
           [t.breakpoints.down('sm')]: {
             margin: 0,
@@ -585,6 +592,8 @@ const theme = createTheme({
           border: '1px solid',
           borderColor: 'currentColor',
           opacity: 1,
+          // A plain count or label carries no status, so it gets no black box.
+          '&.MuiChip-colorDefault': { borderColor: colors.neutral[300] },
         },
         sizeSmall: {
           fontSize: '0.75rem',
@@ -636,7 +645,7 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           '& .MuiOutlinedInput-root': {
-            borderRadius: 10,
+            borderRadius: 8,
             transition: 'all 0.2s ease',
             '&:hover .MuiOutlinedInput-notchedOutline': {
               borderColor: colors.primary.main,
@@ -672,13 +681,6 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           fontSize: '1rem',
-        },
-      },
-    },
-    MuiSelect: {
-      styleOverrides: {
-        select: {
-          padding: '16.5px 14px',
         },
       },
     },
@@ -732,11 +734,25 @@ const theme = createTheme({
           minHeight: 48,
           padding: '12px 16px',
           transition: 'all 0.12s ease',
-          '&.Mui-selected': {
-            fontWeight: 600,
-            color: colors.primary.main,
-          },
+          '&.Mui-selected': { fontWeight: 600 },
         },
+      },
+    },
+    MuiToggleButton: {
+      styleOverrides: {
+        root: ({ theme: t }) => ({
+          textTransform: 'none',
+          fontWeight: 600,
+          fontSize: '0.875rem',
+          minHeight: 40,
+          borderRadius: 8,
+          color: t.palette.text.secondary,
+          borderColor: t.palette.border?.control || t.palette.divider,
+          '&.Mui-selected, &.Mui-selected:hover': {
+            color: t.palette.primary.onSoft,
+            backgroundColor: t.palette.primary.soft,
+          },
+        }),
       },
     },
     MuiTabs: {
@@ -958,15 +974,10 @@ const darkTheme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          borderRadius: 16,
-          boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.2)',
+          borderRadius: 12,
+          boxShadow: 'none',
           border: `1px solid ${colors.neutral[700]}`,
           backgroundColor: colors.neutral[800],
-          transition: 'all 0.15s ease',
-          '&:hover': {
-            transform: 'translateY(-2px)',
-            boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.2)',
-          },
         },
       },
     },
@@ -976,6 +987,7 @@ const darkTheme = createTheme({
           backgroundImage: 'none',
           backgroundColor: colors.neutral[800],
         },
+        rounded: { borderRadius: 12 },
       },
     },
     MuiTableCell: {

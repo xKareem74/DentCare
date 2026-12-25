@@ -1,10 +1,7 @@
 import React from 'react';
 import {
-  Avatar,
   Badge,
   Box,
-  Chip,
-  Divider,
   Drawer,
   IconButton,
   List,
@@ -14,10 +11,9 @@ import {
   Stack,
   Tooltip,
   Typography,
+  useTheme,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
-import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
-import HowToRegIcon from '@mui/icons-material/HowToReg';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import EventIcon from '@mui/icons-material/Event';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -27,78 +23,49 @@ import ScienceIcon from '@mui/icons-material/Science';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import SettingsIcon from '@mui/icons-material/Settings';
-import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { gradients, colors } from '../../theme';
-import { motion, AnimatePresence } from 'framer-motion';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
+import LightModeIcon from '@mui/icons-material/LightMode';
+import { useThemeMode } from '../../contexts/ThemeContext';
 import { useAuth, ROLE_NAV_ACCESS } from '../../contexts/AuthContext';
 import { useState, useEffect } from 'react';
-import {
-  getPendingReminderCountAsync,
-  getWaitingRoomAsync,
-  countAppointmentsToConfirmAsync,
-  reportReadFailure,
-} from '../../services/database';
+import { getWaitingRoomAsync, reportReadFailure } from '../../services/database';
 
-const tomorrowStr = () => {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
-const drawerWidth = 240;
+const drawerWidth = 216;
 const miniDrawerWidth = 72;
 
+/**
+ * Nine places, short enough to fit without scrolling.
+ *
+ * Waiting Room, To Confirm and Reminders left the menu when the Dashboard
+ * started showing the same people and the same work; their full lists still
+ * open from there. Instructions lives in Settings.
+ */
 const ALL_NAV_ITEMS = [
-  { label: 'Dashboard', icon: <DashboardIcon />, path: '/', section: 'Today' },
-  {
-    label: 'Waiting Room',
-    icon: <MeetingRoomIcon />,
-    path: '/waiting-room',
-    badgeKey: 'waiting',
-    section: 'Today',
-  },
-  {
-    label: 'To Confirm',
-    icon: <HowToRegIcon />,
-    path: '/to-confirm',
-    badgeKey: 'toConfirm',
-    section: 'Today',
-  },
-  { label: 'Patients', icon: <PeopleAltIcon />, path: '/patients', section: 'Clinic' },
-  { label: 'Appointments', icon: <EventIcon />, path: '/appointments', section: 'Clinic' },
-  { label: 'Billing', icon: <ReceiptLongIcon />, path: '/billing', section: 'Money' },
-  { label: 'Lab Requests', icon: <ScienceIcon />, path: '/lab-requests', section: 'Clinic' },
-  { label: 'Inventory', icon: <Inventory2Icon />, path: '/inventory', section: 'Manage' },
-  { label: 'Expenses', icon: <AccountBalanceWalletIcon />, path: '/expenses', section: 'Money' },
-  { label: 'Reports', icon: <AssessmentIcon />, path: '/reports', section: 'Money' },
-  {
-    label: 'Reminders',
-    icon: <NotificationsActiveIcon />,
-    path: '/reminders',
-    badgeKey: 'reminders',
-    section: 'Manage',
-  },
-  {
-    label: 'Instructions',
-    icon: <AssignmentIcon />,
-    path: '/instructions',
-    section: 'Manage',
-  },
-  { label: 'Settings', icon: <SettingsIcon />, path: '/settings', section: 'Manage' },
+  { label: 'Dashboard', icon: <DashboardIcon />, path: '/', badgeKey: 'waiting' },
+  { label: 'Appointments', icon: <EventIcon />, path: '/appointments' },
+  { label: 'Patients', icon: <PeopleAltIcon />, path: '/patients' },
+  { label: 'Billing', icon: <ReceiptLongIcon />, path: '/billing' },
+  { label: 'Expenses', icon: <AccountBalanceWalletIcon />, path: '/expenses' },
+  { label: 'Lab requests', icon: <ScienceIcon />, path: '/lab-requests' },
+  { label: 'Inventory', icon: <Inventory2Icon />, path: '/inventory' },
+  { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
+  // Only for people who cannot open Settings, where the sheets otherwise live.
+  // Without this the front desk would lose them altogether.
+  { label: 'Instructions', icon: <AssignmentIcon />, path: '/instructions', without: '/settings' },
+  { label: 'Settings', icon: <SettingsIcon />, path: '/settings' },
 ];
 
-// Section order: roughly the shape of a working day, then the money, then the
-// things you set up once.
-const NAV_SECTIONS = ['Today', 'Clinic', 'Money', 'Manage'];
+/** Screens opened from the Dashboard light up Dashboard in the menu. */
+const DASHBOARD_PATHS = ['/', '/waiting-room', '/to-confirm', '/reminders'];
 
 const ROLE_LABELS = {
-  admin: { label: 'Administrator', color: 'error' },
-  provider: { label: 'Provider', color: 'primary' },
-  receptionist: { label: 'Receptionist', color: 'default' },
+  admin: 'Administrator',
+  provider: 'Provider',
+  receptionist: 'Receptionist',
 };
 
 function Sidebar({
@@ -111,25 +78,18 @@ function Sidebar({
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const [reminderBadge, setReminderBadge] = useState(0);
   const [waitingBadge, setWaitingBadge] = useState(0);
-  const [confirmBadge, setConfirmBadge] = useState(0);
+  const { toggleTheme } = useThemeMode();
+  const isDark = useTheme().palette.mode === 'dark';
 
   // One lookup per badge key, so adding a screen with a badge does not mean
   // extending a ternary chain.
-  const BADGES = {
-    reminders: reminderBadge || undefined,
-    waiting: waitingBadge || undefined,
-    toConfirm: confirmBadge || undefined,
-  };
+  const BADGES = { waiting: waitingBadge || undefined };
 
   useEffect(() => {
     const refresh = () => {
-      getPendingReminderCountAsync()
-        .then((c) => setReminderBadge(c || 0))
-        .catch((e) => reportReadFailure('getPendingReminderCount', e));
       // How many people are sitting in the waiting room right now. Checked on
-      // the same beat as reminders, and again on any write, so the badge does
+      // a one-minute beat, and again on any write, so the badge does
       // not lag a check-in by a minute.
       getWaitingRoomAsync()
         .then((rows) =>
@@ -139,12 +99,6 @@ function Sidebar({
           )
         )
         .catch((e) => reportReadFailure('getWaitingRoom', e));
-      // Tomorrow's bookings still to be confirmed — the badge is the whole
-      // prompt to do the round of calls, so it has to be right without anyone
-      // opening the screen.
-      countAppointmentsToConfirmAsync(tomorrowStr())
-        .then((c) => setConfirmBadge(c || 0))
-        .catch((e) => reportReadFailure('countAppointmentsToConfirm', e));
     };
 
     refresh();
@@ -158,12 +112,15 @@ function Sidebar({
 
   const role = user?.role || 'receptionist';
   const allowedPaths = ROLE_NAV_ACCESS[role] || ROLE_NAV_ACCESS.receptionist;
-  const navItems = ALL_NAV_ITEMS.filter((item) => allowedPaths.includes(item.path));
+  const navItems = ALL_NAV_ITEMS.filter(
+    (item) =>
+      allowedPaths.includes(item.path) && !(item.without && allowedPaths.includes(item.without))
+  );
 
   const currentWidth = collapsed && !isMobile ? miniDrawerWidth : drawerWidth;
 
   const isActive = (path) => {
-    if (path === '/') return location.pathname === '/';
+    if (path === '/') return DASHBOARD_PATHS.includes(location.pathname);
     return location.pathname.startsWith(path);
   };
 
@@ -181,63 +138,33 @@ function Sidebar({
     onCollapseChange?.(!collapsed);
   };
 
-  const userInitials = user?.name
-    ? user.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2)
-    : 'U';
-
-  const roleInfo = ROLE_LABELS[role] || ROLE_LABELS.receptionist;
-
   const NavItem = ({ item, showLabel }) => {
     const active = isActive(item.path);
 
     const button = (
       <ListItemButton
         onClick={() => handleNavClick(item.path)}
+        aria-current={active ? 'page' : undefined}
         sx={{
           borderRadius: 2,
           mb: 0.5,
-          py: 1.25,
-          px: showLabel ? 2 : 0,
+          py: 0,
+          px: showLabel ? 1.5 : 0,
           justifyContent: showLabel ? 'flex-start' : 'center',
-          transition: 'all 0.2s ease',
-          position: 'relative',
-          overflow: 'hidden',
           minHeight: 44,
-          ...(active
-            ? {
-                background: 'rgba(255, 255, 255, 0.10)',
-                '&::before': {
-                  content: '""',
-                  position: 'absolute',
-                  left: 0,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 3,
-                  height: '60%',
-                  background: gradients.primary,
-                  borderRadius: '0 4px 4px 0',
-                },
-                '&:hover': {
-                  background: 'rgba(255, 255, 255, 0.14)',
-                },
-              }
-            : { '&:hover': { background: 'rgba(255,255,255,0.08)' } }),
+          bgcolor: active ? 'primary.soft' : 'transparent',
+          '&:hover': { bgcolor: active ? 'primary.soft' : 'action.hover' },
         }}
       >
         <ListItemIcon
           sx={{
             minWidth: showLabel ? 36 : 0,
-            color: active ? colors.primary.light : 'rgba(255,255,255,0.6)',
-            transition: 'color 0.2s ease',
+            color: active ? 'primary.onSoft' : 'text.secondary',
+            '& .MuiSvgIcon-root': { fontSize: 21 },
             justifyContent: 'center',
           }}
         >
-          {item.badge !== undefined && item.badge !== null ? (
+          {!showLabel && item.badge ? (
             <Badge badgeContent={item.badge} color="error" max={99}>
               {item.icon}
             </Badge>
@@ -250,10 +177,31 @@ function Sidebar({
             primary={item.label}
             primaryTypographyProps={{
               fontWeight: active ? 600 : 500,
-              fontSize: 14,
-              color: active ? 'white' : 'rgba(255,255,255,0.8)',
+              fontSize: 15,
+              color: active ? 'primary.onSoft' : 'text.primary',
             }}
           />
+        )}
+        {showLabel && item.badge && (
+          <Tooltip title={`${item.badge} waiting to be seen`}>
+            <Box
+              component="span"
+              sx={{
+                minWidth: 22,
+                height: 22,
+                px: 0.75,
+                borderRadius: 11 / 4,
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
+                fontSize: 13,
+                fontWeight: 600,
+                lineHeight: '22px',
+                textAlign: 'center',
+              }}
+            >
+              {item.badge}
+            </Box>
+          </Tooltip>
         )}
       </ListItemButton>
     );
@@ -270,73 +218,28 @@ function Sidebar({
 
   const drawerContent = (
     <Box
+      component="nav"
+      aria-label="Main menu"
       sx={{
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        background: gradients.sidebar,
-        transition: 'width 0.3s ease',
+        bgcolor: 'background.paper',
       }}
     >
-      {/* Logo Section */}
-      <Box sx={{ p: collapsed && !isMobile ? 1.5 : 2.5, pb: 2 }}>
-        <Stack
-          direction="row"
-          alignItems="center"
-          spacing={collapsed && !isMobile ? 0 : 1.5}
-          justifyContent={collapsed && !isMobile ? 'center' : 'flex-start'}
-        >
-          <Box
-            sx={{
-              width: 40,
-              height: 40,
-              borderRadius: 2,
-              background: gradients.primary,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 12px rgba(99, 102, 241, 0.4)',
-              flexShrink: 0,
-            }}
-          >
-            <Typography sx={{ fontSize: 20, fontWeight: 800, color: 'white' }}>D</Typography>
-          </Box>
-          <AnimatePresence>
-            {(!collapsed || isMobile) && (
-              <motion.div
-                initial={{ opacity: 0, width: 0 }}
-                animate={{ opacity: 1, width: 'auto' }}
-                exit={{ opacity: 0, width: 0 }}
-                transition={{ duration: 0.2 }}
-              >
-                <Box>
-                  <Typography
-                    variant="h6"
-                    sx={{
-                      fontWeight: 700,
-                      color: 'white',
-                      lineHeight: 1.2,
-                      letterSpacing: '-0.01em',
-                      whiteSpace: 'nowrap',
-                      fontSize: 18,
-                    }}
-                  >
-                    DentCare
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    sx={{ color: 'rgba(255,255,255,0.5)', fontSize: 10, whiteSpace: 'nowrap' }}
-                  >
-                    Clinic Management
-                  </Typography>
-                </Box>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </Stack>
-      </Box>
-
-      <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', mx: collapsed && !isMobile ? 1 : 2 }} />
+      <Typography
+        sx={{
+          px: collapsed && !isMobile ? 0 : 3,
+          pt: 2.75,
+          pb: 2.25,
+          fontSize: 20,
+          fontWeight: 700,
+          lineHeight: 1.2,
+          textAlign: collapsed && !isMobile ? 'center' : 'left',
+        }}
+      >
+        {collapsed && !isMobile ? 'D' : 'DentCare'}
+      </Typography>
 
       {/* Navigation */}
       <Box
@@ -350,141 +253,57 @@ function Sidebar({
         }}
       >
         <List sx={{ p: 0 }}>
-          {NAV_SECTIONS.map((section) => {
-            const sectionItems = navItems.filter((item) => item.section === section);
-            if (sectionItems.length === 0) return null;
-            return (
-              <Box key={section} sx={{ mb: 2 }}>
-                {/* Hidden while collapsed: with no labels beside them the
-                    headings would caption nothing. */}
-                {(!collapsed || isMobile) && (
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      display: 'block',
-                      px: 1.5,
-                      pb: 0.75,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      letterSpacing: '0.08em',
-                      textTransform: 'uppercase',
-                      color: 'rgba(255,255,255,0.35)',
-                    }}
-                  >
-                    {section}
-                  </Typography>
-                )}
-                {sectionItems.map((item) => (
-                  <NavItem
-                    key={item.label}
-                    item={{
-                      ...item,
-                      badge: BADGES[item.badgeKey] || undefined,
-                    }}
-                    showLabel={!collapsed || isMobile}
-                  />
-                ))}
-              </Box>
-            );
-          })}
+          {navItems.map((item) => (
+            <NavItem
+              key={item.label}
+              item={{ ...item, badge: BADGES[item.badgeKey] || undefined }}
+              showLabel={!collapsed || isMobile}
+            />
+          ))}
         </List>
       </Box>
 
-      {/* Collapse Toggle - Desktop only */}
-      {!isMobile && (
-        <Box sx={{ px: collapsed ? 1 : 1.5, pb: 1 }}>
-          <IconButton
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-expanded={!collapsed}
-            onClick={toggleCollapse}
-            sx={{
-              width: '100%',
-              borderRadius: 2,
-              py: 1,
-              color: 'rgba(255,255,255,0.5)',
-              bgcolor: 'rgba(255,255,255,0.05)',
-              '&:hover': { bgcolor: 'rgba(255,255,255,0.1)', color: 'white' },
-            }}
-          >
-            {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
-          </IconButton>
-        </Box>
-      )}
-
-      {/* User Profile + Logout */}
-      <Box sx={{ p: collapsed && !isMobile ? 1 : 1.5 }}>
-        <Box
-          sx={{
-            p: collapsed && !isMobile ? 1 : 1.5,
-            borderRadius: 2,
-            background: 'rgba(255,255,255,0.05)',
-            border: '1px solid rgba(255,255,255,0.08)',
-          }}
-        >
-          <Stack
-            direction={collapsed && !isMobile ? 'column' : 'row'}
-            alignItems="center"
-            spacing={collapsed && !isMobile ? 1 : 1.5}
-          >
-            <Tooltip title={collapsed && !isMobile ? user?.name || '' : ''} placement="right">
-              <Avatar
-                sx={{
-                  width: 36,
-                  height: 36,
-                  background: gradients.secondary,
-                  fontSize: 13,
-                  fontWeight: 700,
-                  boxShadow: '0 2px 8px rgba(6, 182, 212, 0.3)',
-                  flexShrink: 0,
-                }}
-              >
-                {userInitials}
-              </Avatar>
-            </Tooltip>
-
-            <AnimatePresence>
-              {(!collapsed || isMobile) && (
-                <motion.div
-                  initial={{ opacity: 0, width: 0 }}
-                  animate={{ opacity: 1, width: 'auto' }}
-                  exit={{ opacity: 0, width: 0 }}
-                  transition={{ duration: 0.2 }}
-                  style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}
-                >
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography
-                      variant="body2"
-                      sx={{ fontWeight: 600, color: 'white', fontSize: 13 }}
-                      noWrap
-                    >
-                      {user?.name || user?.username || 'User'}
-                    </Typography>
-                    <Chip
-                      label={roleInfo.label}
-                      size="small"
-                      color={roleInfo.color}
-                      sx={{ height: 16, fontSize: 10, mt: 0.25 }}
-                    />
-                  </Box>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <Tooltip title="Sign Out" placement="right">
+      {/* Who is signed in, and the few controls that belong to no page. */}
+      <Box
+        sx={{ p: collapsed && !isMobile ? 1 : 1.5, borderTop: '1px solid', borderColor: 'divider' }}
+      >
+        {(!collapsed || isMobile) && (
+          <Box sx={{ px: 1.5, pb: 0.5, minWidth: 0 }}>
+            <Typography noWrap sx={{ fontSize: 14, fontWeight: 600 }}>
+              {user?.name || user?.username || 'User'}
+            </Typography>
+            <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
+              {ROLE_LABELS[role] || ROLE_LABELS.receptionist}
+            </Typography>
+          </Box>
+        )}
+        <Stack direction={collapsed && !isMobile ? 'column' : 'row'} alignItems="center">
+          <Tooltip title="Sign out">
+            <IconButton aria-label="Sign out" onClick={handleLogout}>
+              <LogoutIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+            <IconButton
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleTheme}
+            >
+              {isDark ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
+            </IconButton>
+          </Tooltip>
+          {!isMobile && (
+            <Tooltip title={collapsed ? 'Show menu names' : 'Make the menu smaller'}>
               <IconButton
-                size="small"
-                onClick={handleLogout}
-                sx={{
-                  color: 'rgba(255,255,255,0.5)',
-                  flexShrink: 0,
-                  '&:hover': { color: 'white', bgcolor: 'rgba(255,255,255,0.1)' },
-                }}
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!collapsed}
+                onClick={toggleCollapse}
+                sx={{ ml: collapsed ? 0 : 'auto' }}
               >
-                <LogoutIcon fontSize="small" />
+                {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
               </IconButton>
             </Tooltip>
-          </Stack>
-        </Box>
+          )}
+        </Stack>
       </Box>
     </Box>
   );
@@ -502,7 +321,6 @@ function Sidebar({
             width: drawerWidth,
             boxSizing: 'border-box',
             border: 'none',
-            background: gradients.sidebar,
           },
         }}
       >
@@ -522,10 +340,10 @@ function Sidebar({
         [`& .MuiDrawer-paper`]: {
           width: currentWidth,
           boxSizing: 'border-box',
-          border: 'none',
+          borderRight: '1px solid',
+          borderColor: 'divider',
           transition: 'width 0.3s ease',
           overflowX: 'hidden',
-          background: gradients.sidebar,
         },
       }}
     >

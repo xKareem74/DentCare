@@ -102,6 +102,9 @@ import PriceListManagement from './PriceListManagement';
 import NetworkAccessCard from './NetworkAccessCard';
 import ListAltIcon from '@mui/icons-material/ListAlt';
 import { useAuth } from '../../contexts/AuthContext';
+import PageBar from '../Layout/PageBar';
+import Instructions from '../Instructions/Instructions';
+import AssignmentIcon from '@mui/icons-material/Assignment';
 
 // Use enhanced animations from theme
 const containerVariants = animations.container;
@@ -760,91 +763,7 @@ function Settings() {
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible">
       {/* Enhanced Header */}
-      <motion.div variants={animations.header}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 3,
-            mb: 3,
-            borderRadius: 4,
-            background: '#1E293B',
-            color: 'white',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background:
-                'radial-gradient(circle at 30% 50%, rgba(99, 102, 241, 0.2) 0%, transparent 50%)',
-              pointerEvents: 'none',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              top: -50,
-              right: -50,
-              width: 150,
-              height: 150,
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.05)',
-              pointerEvents: 'none',
-            },
-          }}
-        >
-          <Stack
-            direction="row"
-            spacing={2}
-            alignItems="center"
-            sx={{ position: 'relative', zIndex: 1 }}
-          >
-            <motion.div
-              initial={{ scale: 0, rotate: -180 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ delay: 0, duration: 0.25, type: 'tween', ease: 'easeOut' }}
-            >
-              <Box
-                sx={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 3,
-                  background: 'rgba(255,255,255,0.1)',
-                  backdropFilter: 'blur(10px)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.2)',
-                }}
-              >
-                <SettingsIcon sx={{ fontSize: 28 }} />
-              </Box>
-            </motion.div>
-            <Box>
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0, duration: 0.2 }}
-              >
-                <Typography variant="h4" fontWeight={800} sx={{ letterSpacing: '-0.02em' }}>
-                  Settings
-                </Typography>
-              </motion.div>
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.03, duration: 0.2 }}
-              >
-                <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                  Manage clinic settings and data backup
-                </Typography>
-              </motion.div>
-            </Box>
-          </Stack>
-        </Paper>
-      </motion.div>
+      <PageBar title="Settings" />
       {/* Sidebar + Content layout */}
       {/* Side by side on a desktop; stacked on a phone, where a fixed 220px
           navigation column beside the content left the settings themselves
@@ -863,7 +782,8 @@ function Settings() {
             elevation={0}
             sx={{
               borderRadius: 3,
-              border: `1px solid ${colors.neutral[200]}`,
+              border: '1px solid',
+              borderColor: 'divider',
               overflow: 'hidden',
               width: { xs: '100%', md: 220 },
               // Sticky only where there is a column for it to sit in; on a
@@ -912,6 +832,7 @@ function Settings() {
                 { label: 'Reminders', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Security', icon: <SecurityIcon sx={{ fontSize: 20 }} /> },
                 { label: 'Network', icon: <WifiIcon sx={{ fontSize: 20 }} /> },
+                { label: 'Instructions', icon: <AssignmentIcon sx={{ fontSize: 20 }} /> },
                 ...(hasPermission('all')
                   ? [{ label: 'Users', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }]
                   : []),
@@ -927,8 +848,8 @@ function Settings() {
                     py: 0.9,
                     '&.Mui-selected': {
                       bgcolor: 'primary.soft',
-                      color: 'primary.dark',
-                      '& .MuiListItemIcon-root': { color: 'primary.dark' },
+                      color: 'primary.onSoft',
+                      '& .MuiListItemIcon-root': { color: 'primary.onSoft' },
                     },
                     '&.Mui-selected:hover': { bgcolor: 'primary.soft' },
                     '&:hover': {
@@ -1023,7 +944,7 @@ function Settings() {
                                   justifyContent: 'center',
                                 }}
                               >
-                                <BusinessIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                                <BusinessIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1154,7 +1075,7 @@ function Settings() {
                                   justifyContent: 'center',
                                 }}
                               >
-                                <StorageIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                                <StorageIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1427,7 +1348,7 @@ function Settings() {
                                   justifyContent: 'center',
                                 }}
                               >
-                                <PaletteIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                                <PaletteIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1740,7 +1661,7 @@ function Settings() {
                                   justifyContent: 'center',
                                 }}
                               >
-                                <LabelIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                                <LabelIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -1841,7 +1762,7 @@ function Settings() {
                                   justifyContent: 'center',
                                 }}
                               >
-                                <MedicalServicesIcon sx={{ color: '#64748B', fontSize: 18 }} />
+                                <MedicalServicesIcon sx={{ color: '#5B616E', fontSize: 18 }} />
                               </Box>
                               <Box>
                                 <Typography variant="subtitle1" fontWeight={700}>
@@ -2485,7 +2406,9 @@ function Settings() {
             {/* Users Tab */}
             {activeTab === 7 && <NetworkAccessCard />}
 
-            {activeTab === 8 && hasPermission('all') && <UserManagement />}
+            {activeTab === 8 && <Instructions embedded />}
+
+            {activeTab === 9 && hasPermission('all') && <UserManagement />}
           </motion.div>
         </Box>{' '}
         {/* end right content */}

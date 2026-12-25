@@ -244,8 +244,8 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
       <Box
         sx={{
           p: 2.5,
-          background: '#4F46E5',
-          color: 'white',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
         }}
       >
         <Stack direction="row" spacing={1.5} alignItems="center">
@@ -254,18 +254,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
             Import Patients from CSV
           </Typography>
         </Stack>
-        <Stepper
-          activeStep={step}
-          sx={{
-            mt: 2,
-            '& .MuiStepLabel-label': { color: 'rgba(255,255,255,0.7)' },
-            '& .MuiStepLabel-label.Mui-active': { color: 'white', fontWeight: 700 },
-            '& .MuiStepIcon-root': { color: 'rgba(255,255,255,0.3)' },
-            '& .MuiStepIcon-root.Mui-active': { color: 'white' },
-            '& .MuiStepIcon-root.Mui-completed': { color: '#86efac' },
-            '& .MuiStepConnector-line': { borderColor: 'rgba(255,255,255,0.3)' },
-          }}
-        >
+        <Stepper activeStep={step} sx={{ mt: 2 }}>
           {STEPS.map((label) => (
             <Step key={label}>
               <StepLabel>{label}</StepLabel>
@@ -480,7 +469,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
               sx={{
                 textTransform: 'none',
                 fontWeight: 700,
-                background: '#4F46E5',
+                background: '#4338CA',
               }}
             >
               Preview →
@@ -516,7 +505,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
               sx={{
                 textTransform: 'none',
                 fontWeight: 700,
-                background: '#4F46E5',
+                background: '#4338CA',
               }}
             >
               {importing ? (
@@ -535,7 +524,7 @@ export default function PatientImportDialog({ open, onClose, onImported }) {
             sx={{
               textTransform: 'none',
               fontWeight: 700,
-              background: '#4F46E5',
+              background: '#4338CA',
             }}
           >
             Done
